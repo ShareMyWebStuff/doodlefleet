@@ -36,6 +36,8 @@ The Integrations menu links to Etsy and PrintShrimp's public websites and labels
 
 The header pairs `public/peppypress-icon.png` (extracted from the approved favicon) with a text wordmark. A full approved logo can be placed at `public/peppypress-logo.svg` and used in `components/brand.tsx`.
 
+The public footer is mounted once in `app/(public)/layout.tsx`; seller/admin layouts keep their own navigation. `components/public-footer.tsx` is a server component with hourly caching for the current copyright year. It reuses the icon, a light text wordmark, and shadcn Button on scoped aubergine/mint theme tokens. Footer groups and legal destinations live in `lib/public-footer.ts`; missing links and empty groups are omitted. Currently only account and recovery links are public. Product design, listing creation, shop setup, publishing, order management, fulfilment, accounting, help/company pages, legal pages, and verified social profiles still need public destinations before appearing.
+
 Brand tokens are in `app/globals.css`, including success surfaces, input borders, opaque keyboard focus outlines, and the existing automatic system dark mode. Light mode uses the supplied brand colors. Dark mode uses lighter violet for readable primary text and focus. Primary buttons use opaque hover colors to maintain contrast. Shared components are configured by `components.json`; add more with `npx shadcn add <component>` following the [official existing Next.js setup](https://ui.shadcn.com/docs/installation/next).
 
 Run the project checks with:

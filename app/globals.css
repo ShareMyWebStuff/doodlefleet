@@ -149,6 +149,18 @@
   }
 }
 
+/* Reuse the semantic component tokens on a consistently dark public footer. */
+.public-footer {
+  color-scheme: dark;
+  --background: #241642;
+  --foreground: #f5f1ff;
+  --muted-foreground: #d6cbe7;
+  --secondary: #b8f2da;
+  --secondary-foreground: #241642;
+  --ring: #b8f2da;
+  --border: #594a71;
+}
+
 /* Keep keyboard focus opaque even when a component supplies its own ring utilities. */
 :is(a, button, summary, input, select, textarea, [tabindex]):focus-visible {
   outline: 2px solid var(--ring);
