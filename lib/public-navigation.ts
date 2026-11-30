@@ -50,8 +50,8 @@ export const publicNavigation: {
     { label: "Pricing", href: null },
   ],
   account: {
-    login: { label: "Log in", href: null },
-    signup: { label: "Get started", href: null },
+    login: { label: "Log in", href: "/sign-in" },
+    signup: { label: "Get started", href: "/sign-up" },
   },
 };
 

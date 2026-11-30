@@ -1,0 +1,170 @@
+generator client {
+  provider            = "prisma-client"
+  output              = "../generated/prisma"
+  moduleFormat        = "esm"
+  importFileExtension = "ts"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// Auth model fields generated/verified with Better Auth 1.7.29 and Admin roles.
+// SQL mappings retain existing user IDs, ownership columns, and table names.
+model User {
+  id            String    @id
+  name          String
+  email         String    @unique
+  emailVerified Boolean   @default(false)
+  image         String?
+  createdAt     DateTime  @default(now()) @db.Timestamptz(6)
+  updatedAt     DateTime  @default(now()) @updatedAt @db.Timestamptz(6)
+  role          String    @default("seller")
+  banned        Boolean   @default(false)
+  banReason     String?
+  banExpires    DateTime? @db.Timestamptz(6)
+
+  sessions              Session[]
+  accounts              Account[]
+  listings              Listing[]
+  shops                 Shop[]
+  orders                Order[]
+  marketplaceConnections MarketplaceConnection[]
+  adminRoleAudits        AdminRoleAudit[]
+
+  @@map("user")
+}
+
+model Session {
+  id             String   @id
+  expiresAt      DateTime @db.Timestamptz(6)
+  token          String   @unique
+  createdAt      DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt      DateTime @default(now()) @updatedAt @db.Timestamptz(6)
+  ipAddress      String?
+  userAgent      String?
+  userId         String
+  impersonatedBy String?
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([userId], map: "session_user_id_idx")
+  @@map("session")
+}
+
+model Account {
+  id                    String    @id
+  accountId             String
+  providerId            String
+  userId                String
+  accessToken           String?
+  refreshToken          String?
+  idToken               String?
+  accessTokenExpiresAt  DateTime? @db.Timestamptz(6)
+  refreshTokenExpiresAt DateTime? @db.Timestamptz(6)
+  scope                 String?
+  password              String?
+  createdAt             DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt             DateTime @default(now()) @updatedAt @db.Timestamptz(6)
+  user                  User     @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@unique([providerId, accountId])
+  @@index([userId], map: "account_user_id_idx")
+  @@map("account")
+}
+
+model Verification {
+  id         String   @id
+  identifier String
+  value      String
+  expiresAt  DateTime @db.Timestamptz(6)
+  createdAt  DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt  DateTime @default(now()) @updatedAt @db.Timestamptz(6)
+
+  @@index([identifier], map: "verification_identifier_idx")
+  @@map("verification")
+}
+
+model RateLimit {
+  id          String @id
+  key         String @unique
+  count       Int
+  lastRequest BigInt
+
+  @@map("rateLimit")
+}
+
+model AdminRoleAudit {
+  id           String   @id @default(uuid()) @db.Uuid
+  userId       String   @map("user_id")
+  previousRole String   @map("previous_role")
+  newRole      String   @map("new_role")
+  source       String
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  user         User     @relation(fields: [userId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@map("admin_role_audit")
+}
+
+model Listing {
+  id        String   @id
+  ownerId   String   @map("owner_id")
+  title     String
+  status    String   @default("draft")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  owner     User     @relation(fields: [ownerId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  orders    Order[]
+
+  @@unique([id, ownerId])
+  @@index([ownerId], map: "listings_owner_idx")
+  @@map("listings")
+}
+
+model Shop {
+  id        String   @id
+  ownerId   String   @map("owner_id")
+  name      String
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  owner     User     @relation(fields: [ownerId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  orders    Order[]
+  connections MarketplaceConnection[]
+
+  @@unique([id, ownerId])
+  @@index([ownerId], map: "shops_owner_idx")
+  @@map("shops")
+}
+
+model Order {
+  id        String   @id
+  ownerId   String   @map("owner_id")
+  shopId    String   @map("shop_id")
+  listingId String?  @map("listing_id")
+  reference String
+  status    String   @default("pending")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  owner     User     @relation(fields: [ownerId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  shop      Shop     @relation(fields: [shopId, ownerId], references: [id, ownerId], onDelete: NoAction, onUpdate: NoAction)
+  listing   Listing? @relation(fields: [listingId, ownerId], references: [id, ownerId], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([ownerId], map: "orders_owner_idx")
+  @@map("orders")
+}
+
+model MarketplaceConnection {
+  id             String   @id
+  ownerId        String   @map("owner_id")
+  shopId         String   @map("shop_id")
+  marketplace    String
+  externalShopId String   @map("external_shop_id")
+  status         String   @default("pending")
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  owner          User     @relation(fields: [ownerId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  shop           Shop     @relation(fields: [shopId, ownerId], references: [id, ownerId], onDelete: NoAction, onUpdate: NoAction)
+
+  @@unique([ownerId, marketplace, externalShopId])
+  @@index([ownerId], map: "marketplace_connections_owner_idx")
+  @@map("marketplace_connections")
+}

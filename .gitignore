@@ -32,6 +32,13 @@ yarn-error.log*
 
 # env files (can opt-in for committing if needed)
 .env*
+!.env.example
+
+# Generated Prisma client and local database exports
+/generated/prisma/
+/backups/
+*.dump
+*.sql.gz
 
 # vercel
 .vercel
