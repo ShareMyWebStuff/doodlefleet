@@ -8,8 +8,8 @@ import { promoteAdmin } from "../scripts/promote-admin.mjs";
 
 const baseURL = "http://localhost:3000";
 const email = "seller-auth-test@example.test";
-const password = "Test-only original password 42!";
-const newPassword = "Test-only replacement password 63!";
+const password = "Peppy1234!";
+const newPassword = "Reset1234!";
 
 describe("Better Auth Prisma adapter against disposable PostgreSQL", { concurrency: false }, () => {
   let database: TestDatabase;

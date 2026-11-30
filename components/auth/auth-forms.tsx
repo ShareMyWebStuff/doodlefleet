@@ -20,7 +20,7 @@ function errorMessage(error: AuthError, fallback: string) {
     case "INVALID_EMAIL_OR_PASSWORD": return "The email or password is incorrect.";
     case "USER_ALREADY_EXISTS":
     case "USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL": return "We could not create this account. Try signing in or resetting your password.";
-    case "PASSWORD_TOO_SHORT": return "Use at least 12 characters for your password.";
+    case "PASSWORD_TOO_SHORT": return "Use at least 10 characters for your password.";
     case "PASSWORD_TOO_LONG": return "Use no more than 128 characters for your password.";
     case "INVALID_TOKEN":
     case "TOKEN_EXPIRED": return "This link is invalid or has expired. Please request a new one.";
@@ -163,9 +163,9 @@ export function SignUpForm({ googleEnabled }: { googleEnabled: boolean }) {
           <input id="email" name="email" type="email" autoComplete="email" required maxLength={254} disabled={busy} className={inputClassName} />
         </label>
         <label className="block text-sm font-medium" htmlFor="password">Password
-          <input id="password" name="password" type="password" autoComplete="new-password" required minLength={12} maxLength={128} aria-describedby="password-help" disabled={busy} className={inputClassName} />
+          <input id="password" name="password" type="password" autoComplete="new-password" required minLength={10} maxLength={128} aria-describedby="password-help" disabled={busy} className={inputClassName} />
         </label>
-        <p id="password-help" className="text-sm text-muted-foreground">Use 12–128 characters. A long, unique passphrase works well.</p>
+        <p id="password-help" className="text-sm text-muted-foreground">Use 10–128 characters. A long, unique passphrase works well.</p>
         <Message error={error} />
         <SubmitButton busy={busy}>Create your account</SubmitButton>
       </form>
@@ -250,11 +250,11 @@ export function ResetPasswordForm() {
   return (
     <form onSubmit={submit} className="space-y-5" aria-describedby={error ? "auth-error" : undefined}>
       <label className="block text-sm font-medium" htmlFor="password">New password
-        <input id="password" name="password" type="password" autoComplete="new-password" required minLength={12} maxLength={128} aria-describedby="password-help" disabled={busy} className={inputClassName} />
+        <input id="password" name="password" type="password" autoComplete="new-password" required minLength={10} maxLength={128} aria-describedby="password-help" disabled={busy} className={inputClassName} />
       </label>
-      <p id="password-help" className="text-sm text-muted-foreground">Use 12–128 characters and choose a password you do not use elsewhere.</p>
+      <p id="password-help" className="text-sm text-muted-foreground">Use 10–128 characters and choose a password you do not use elsewhere.</p>
       <label className="block text-sm font-medium" htmlFor="confirm-password">Confirm new password
-        <input id="confirm-password" name="confirmPassword" type="password" autoComplete="new-password" required minLength={12} maxLength={128} disabled={busy} className={inputClassName} />
+        <input id="confirm-password" name="confirmPassword" type="password" autoComplete="new-password" required minLength={10} maxLength={128} disabled={busy} className={inputClassName} />
       </label>
       <Message error={error} />
       <SubmitButton busy={busy}>Reset password</SubmitButton>
