@@ -277,6 +277,53 @@ Changed-file map:
 | UI/navigation | `components/seller/approval-forms.tsx`, `approval-draft-panel.tsx`, `approval-notifications.tsx`, `seller-navigation.tsx`, `seller-header.tsx`, `workspace-picker.tsx` |
 | Verification/docs | `tests/workspace-approvals.integration.test.ts`, `README.md` |
 
+## PP-006: first visit and returning Home
+
+`/dashboard` remains the verified seller's personal entry point. `/workspaces/{workspaceId}` is explicit workspace Home. Both render the same branded Home component inside the existing seller header/footer, navigation, mobile Sheet and sign-out. The active workspace is named above the workspace picker. Navigation to Home, listings, draft creation, My work and Approvals now keeps the explicit shared context; task, approval and exact draft screens provide **Return to Home**. Existing `#your-listings` and `#create-draft` destinations remain available where permitted.
+
+An empty personal workspace offers **Start a draft** and **Set up my shop**. The first focuses the existing title-only draft form. The second opens the small owner-only local shop step at `/workspaces/{workspaceId}/shops/setup`: saving a name uses the existing `Shop` model and returns to personal Home, where that saved name appears. A local shop name does not authorise a marketplace; the screen states that authorisation is a later step. Either starting point works first. Empty/returning state is computed from current permitted database records, without a first-visit flag.
+
+**Needs your attention** appears before Workspace summary. It combines current, actionable approvals awaiting this person with outstanding tasks assigned to them. Due dates sort ascending, so overdue work precedes the nearest future date; undated work follows dated work. Same-date ties put approvals first, then sort by stable ID. The Europe/London calendar determines the overdue label, and a task due today is still current. Pending approval work items are deduplicated: the named authorised approver sees one direct approval action, rather than a second task action. A custodial task assigned to someone else links to the request for inspection, without granting them a decision. Requested-change work remains an assigned correction task. Completed, superseded and already-decided review actions are excluded.
+
+When there is no attention item, Home offers the most recently edited accessible draft, or **Start a draft** for someone permitted to create one. Recent drafts sort by `updatedAt` descending and ID ascending, with six preview rows. Shops show at most five rows; attention shows at most eight. Database aggregate counts remain exact regardless of these limits. Owners receive all owned listing, shop, order and connection counts; Operators and Reviewers receive draft-only listing counts. Owner/Operator task totals respect their existing task permission. The approvals count is this person's actionable pending decisions. Reviewer responses contain no task/order/shop/connection totals or launch-task metadata; owner-only shop setup and restricted navigation actions are hidden.
+
+There was no earlier launch milestone field. Migration `20261201210000_workspace_launch_milestones` adds an optional, explicit link from a workspace to a task. An owner can select or clear an actual task from **Set launch milestone** on Home. The same-workspace composite foreign key prevents selecting another workspace's task. Current task status is shown beside the next action; a completed designated milestone remains recorded as completed. Without an explicit selection, Home says **No launch milestone set**. Nothing infers a milestone from task titles, dates or unrelated due work. The selection stores the authenticated owner and server timestamp. Reviewers do not receive the designation or its task details.
+
+`lib/workspaces/home.ts` queries aggregate counts and bounded previews under the existing fresh account/membership guard and workspace lock. Actionable approval queries check the current named actor, explicit Reviewer authority, pending state, draft state and exact title/version. Every destination rechecks its own grant, so revocation also denies the next Home or deep-link request. Personal draft and seller API writes retain their established personal workspace scope.
+
+The new explicit APIs are `/api/workspaces/{workspaceId}/home` (`GET`), `/milestone` (`GET` owner options, `PATCH` with `{taskId}` or `{taskId:null}` to clear), and `/shops` (`GET` owner preview, `POST` with `{name}` to save a local shop). Writes require a same-origin verified session and independently enforce owner permission. Responses are private and uncached. Unsupported ownership, role and credential fields are rejected.
+
+Apply the new migration locally by stopping the dev server, running `npm run db:up`, then `npm run db:migrate`, and restarting. No existing records are reassigned and no milestone is seeded. For a release, use the existing `npm run db:migrate:deploy` process before starting the updated application. No environment variables or marketplace credentials are added.
+
+First-time seller walkthrough:
+
+1. Sign in as a new verified seller and open `/dashboard`. Confirm both starting buttons and **No launch milestone set**.
+2. Choose **Start a draft**, enter a title and save. Refresh Home and reopen that exact draft from Your listings.
+3. Choose **Set up my shop**, save a local shop name and confirm it on the returned Home after refresh. A second fresh seller can start with shop setup instead, then create a draft.
+
+Returning/managed workspace walkthrough:
+
+Use separate browser profiles for a verified owner and their invited Operator, keeping both signed in.
+
+1. Give an Operator a task in each of two workspaces, including an overdue task in the first. Open the first shared Home and check Needs your attention, due order and active workspace name. Open the task and use **Return to Home**.
+2. In the owner profile, create or select a launch task under **Set launch milestone**. Open the same client Home as the Operator and confirm that exact milestone appears, independently of unrelated due tasks.
+3. Request owner approval for a T-Rex draft. Open owner Home and check there is one approval action for the linked request/work item. Follow it, request changes with a reason, then return Home; that decision leaves the owner's attention list. The Operator sees their correction work instead.
+4. Switch workspaces and confirm the name, actions, recent drafts, milestone and totals all change to that workspace. A Reviewer sees only permitted drafts and explicitly assigned decisions. A revoked member's next Home/deep-link request is denied.
+
+`tests/workspace-home.integration.test.ts` uses disposable PostgreSQL and real verified sessions to prove empty setup, fresh draft/shop persistence, 105 accessible listings with a six-row preview, exact shop/task counts, date/tie ordering, eight attention rows versus the full action count, approval deduplication, explicit milestones, workspace isolation, Reviewer redaction and revoked access. It also migrates genuine PP-005 data, verifies preservation and checks the migrated database against Prisma to catch unexpected extra migration prompts.
+
+Verification on 1 December 2026: `npm run lint`, `npm run typecheck`, `npm test` (113 passed) and `npm run build` passed. A separate production-server walkthrough using disposable data also exercised native shop/milestone/approval forms, both starting orders, owner/Operator/Reviewer views, 105-listing totals and revocation. Real Chrome checks passed keyboard draft/shop saves and refresh, mobile menu focus, workspace switching, all three detail-page Home returns, Reviewer navigation and sign-out. Empty, populated, Operator and Reviewer Home had no horizontal overflow at 360px; the 1280px desktop shell also passed. No browser console or hydration errors occurred. All temporary servers/databases were stopped; the development database was not reset or used for these checks.
+
+Changed-file map:
+
+| Area | Files |
+| --- | --- |
+| Schema/data | `prisma/schema.prisma`, `prisma/migrations/20261201210000_workspace_launch_milestones/migration.sql`, `lib/workspaces/home.ts`, `shops.ts`, `home-links.ts` |
+| Home/setup UI | `components/seller/workspace-home.tsx`, `milestone-form.tsx`, `shop-setup-form.tsx`, `app/(seller)/dashboard/page.tsx`, `app/(seller)/workspaces/[workspaceId]/page.tsx`, `home-actions.ts`, `shops/setup/{page.tsx,actions.ts}` |
+| API | `app/api/workspaces/[workspaceId]/home/route.ts`, `milestone/route.ts`, `shops/route.ts` |
+| Navigation/returns | `app/(seller)/layout.tsx`, `components/seller/seller-header.tsx`, `seller-navigation.tsx`, `workspace-picker.tsx`, task/approval/exact draft detail pages |
+| Verification/docs | `tests/workspace-home.integration.test.ts`, `README.md` |
+
 ## Environment settings
 
 Use different databases **and different auth secrets** for local development, Railway development, and production. Keep each environment's secret stable across its own deployments/replicas. Do not copy `.env.local` or its example database credentials to Railway. Real environment files, generated Prisma Client, and database dumps are ignored by Git; `.env.example` contains placeholders/local examples only.

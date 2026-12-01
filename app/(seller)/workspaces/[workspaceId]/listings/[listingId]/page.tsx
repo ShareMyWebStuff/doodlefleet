@@ -9,6 +9,7 @@ import { getWorkspaceAccess, WorkspaceAccessError } from "@/lib/workspaces/acces
 import { createDraftRepository } from "@/lib/workspaces/drafts";
 import { requireWorkspacePageSession } from "@/lib/workspaces/pages";
 import { safeWorkReturnTo } from "@/lib/workspaces/work-links";
+import { workspaceHomeHref } from "@/lib/workspaces/home-links";
 
 export const metadata = { title: "Draft listing | PeppyPress", robots: { index: false, follow: false } };
 
@@ -33,6 +34,7 @@ async function DraftListing({ params, searchParams }: DraftPageProps) {
   })();
   const { access, draft } = data;
   const canEdit = access.role !== "reviewer";
+  const homeHref = workspaceHomeHref(workspaceId, access.ownerId, user.id);
   const returnTo = safeWorkReturnTo((await searchParams).returnTo, workspaceId);
   const returningToTask = returnTo.split("?")[0] !== `/workspaces/${workspaceId}/work`;
 
@@ -41,9 +43,10 @@ async function DraftListing({ params, searchParams }: DraftPageProps) {
       <p className="text-sm font-medium text-primary [overflow-wrap:anywhere]">{access.name} · Draft listing</p>
       <h1 className="mt-3 text-3xl font-semibold [overflow-wrap:anywhere]">{draft.title}</h1>
       <div className="mt-5 flex flex-wrap gap-4">
+        <Link prefetch={false} href={homeHref} className="font-medium text-primary underline underline-offset-4">Return to Home</Link>
         {canEdit && <Link prefetch={false} href={returnTo} className="font-medium text-primary underline underline-offset-4">{returningToTask ? "Return to task" : "Work → My work"}</Link>}
         <Link prefetch={false} href={`/workspaces/${workspaceId}/approvals`} className="font-medium text-primary underline underline-offset-4">Work → Approvals</Link>
-        <Link prefetch={false} href={`/workspaces/${workspaceId}`} className="font-medium text-primary underline underline-offset-4">All workspace drafts</Link>
+        <Link prefetch={false} href={`${homeHref}#your-listings`} className="font-medium text-primary underline underline-offset-4">All workspace drafts</Link>
       </div>
       <section className="mt-6 rounded-xl border bg-card p-6" aria-labelledby="draft-heading">
         <h2 id="draft-heading" className="text-xl font-semibold">{canEdit ? "Edit this draft" : "Draft details"}</h2>

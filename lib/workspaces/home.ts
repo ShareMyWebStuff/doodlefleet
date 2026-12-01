@@ -1,0 +1,171 @@
+import "server-only";
+
+import { Prisma, type PrismaClient } from "@/generated/prisma/client";
+import {
+  getVerifiedWorkspaceActor, withWorkspaceAccess, WorkspaceAccessError,
+  type WorkspaceAccess, type WorkspaceActor,
+} from "@/lib/workspaces/access";
+import { taskToday } from "@/lib/workspaces/task-policy";
+
+export type HomeAttention = {
+  id: string; kind: "approval" | "task"; title: string; dueDate: string | null;
+  status: string; href: string; overdue: boolean;
+};
+export type HomeMilestone = { taskId: string; title: string; status: string; href: string; selectedAt: Date };
+export type HomeCounts = {
+  listings: number; drafts: number; approvals: number; tasks?: number; shops?: number; orders?: number; connections?: number;
+};
+export type HomeRecord = {
+  access: WorkspaceAccess;
+  permissions: { canCreateDraft: boolean; canManageShop: boolean; canManageMilestone: boolean; canViewWork: boolean };
+  isEmpty: boolean; counts: HomeCounts;
+  recentDrafts: { id: string; title: string; updatedAt: Date }[];
+  shops: { id: string; name: string }[];
+  attention: HomeAttention[]; attentionCount: number; milestone: HomeMilestone | null;
+};
+const previewLimit = { drafts: 6, shops: 5, attention: 8 } as const;
+const milestoneSelect = {
+  taskId: true, selectedAt: true, task: { select: { title: true, status: true } },
+} as const satisfies Prisma.WorkspaceLaunchMilestoneSelect;
+type StoredMilestone = Prisma.WorkspaceLaunchMilestoneGetPayload<{ select: typeof milestoneSelect }>;
+type ApprovalPreview = { id: string; submitted_title: string; due_date: Date };
+
+function milestoneRecord(workspaceId: string, selected: StoredMilestone | null): HomeMilestone | null {
+  return selected ? {
+    taskId: selected.taskId, title: selected.task.title, status: selected.task.status,
+    href: `/workspaces/${encodeURIComponent(workspaceId)}/work/${encodeURIComponent(selected.taskId)}`, selectedAt: selected.selectedAt,
+  } : null;
+}
+
+// This is the exact PP-005 decision boundary, expressed once for both COUNT
+// and the bounded preview. Cross-row version/title comparisons stay in SQL.
+function approvalPredicate(access: WorkspaceAccess, actor: WorkspaceActor): Prisma.Sql {
+  return Prisma.sql`
+    request.workspace_id = ${access.id}
+    AND request.status = 'pending' AND request.approver_id = ${actor.id}
+    AND listing.status = 'draft'
+    AND listing.title_version = request.title_version
+    AND listing.title = request.submitted_title
+    AND (${access.role === "owner"} OR (
+      ${access.role === "reviewer"} AND request.authorized_by_id = ${access.ownerId}
+      AND request.authorized_at IS NOT NULL
+    ))
+  `;
+}
+
+function assignedTaskWhere(workspaceId: string, actor: WorkspaceActor): Prisma.WorkspaceTaskWhereInput {
+  return {
+    workspaceId, assigneeId: actor.id, status: { not: "completed" },
+    OR: [
+      { kind: "checklist" },
+      // A pending review assigned to someone else still leaves the assignee a
+      // custodial action: inspect the request or manage its named approver.
+      // The named actor receives the approval row instead of a duplicate task.
+      { kind: "approval", approvalRequest: { is: { status: "pending", approverId: { not: actor.id } } } },
+      // A requested-change task is actionable correction work for its assignee.
+      { kind: "approval", approvalRequest: { is: { status: "changes_requested" } } },
+    ],
+  };
+}
+
+function attentionOrder(a: HomeAttention, b: HomeAttention): number {
+  return (a.dueDate ?? "9999-99-99").localeCompare(b.dueDate ?? "9999-99-99")
+    || Number(a.kind === "task") - Number(b.kind === "task") || a.id.localeCompare(b.id);
+}
+
+export function createHomeRepository(database: PrismaClient, config: { now?: () => Date } = {}) {
+  const clock = config.now ?? (() => new Date());
+  function now() {
+    const date = new Date(clock().getTime());
+    if (!Number.isFinite(date.getTime())) throw new WorkspaceAccessError(400, "A valid server date is required.");
+    return date;
+  }
+  return {
+    get(actor: WorkspaceActor, workspaceId: string): Promise<HomeRecord> {
+      return withWorkspaceAccess(database, actor, workspaceId, "read", async (transaction, access) => {
+        const owner = access.role === "owner";
+        const work = owner || access.role === "operator";
+        const predicate = approvalPredicate(access, actor);
+        const taskWhere = assignedTaskWhere(workspaceId, actor);
+        const [listings, drafts, recentDrafts, approvalCounts, approvalRows, approvalHistory, taskCount, assignedTasks,
+          taskRows, shopCount, orderCount, connectionCount, shops, selected] = await Promise.all([
+          transaction.listing.count({ where: { workspaceId, ...(owner ? {} : { status: "draft" }) } }),
+          transaction.listing.count({ where: { workspaceId, status: "draft" } }),
+          transaction.listing.findMany({ where: { workspaceId, status: "draft" }, select: { id: true, title: true, updatedAt: true }, orderBy: [{ updatedAt: "desc" }, { id: "asc" }], take: previewLimit.drafts }),
+          transaction.$queryRaw<{ count: bigint }[]>(Prisma.sql`
+            SELECT count(*) AS count FROM approval_requests AS request
+            JOIN listings AS listing ON listing.id = request.listing_id AND listing.workspace_id = request.workspace_id
+            WHERE ${predicate}
+          `),
+          transaction.$queryRaw<ApprovalPreview[]>(Prisma.sql`
+            SELECT request.id, request.submitted_title, request.due_date FROM approval_requests AS request
+            JOIN listings AS listing ON listing.id = request.listing_id AND listing.workspace_id = request.workspace_id
+            WHERE ${predicate} ORDER BY request.due_date ASC, request.id ASC LIMIT ${previewLimit.attention}
+          `),
+          transaction.approvalRequest.count({ where: { workspaceId, ...(access.role === "reviewer" ? { approverId: actor.id } : {}) } }),
+          work ? transaction.workspaceTask.count({ where: { workspaceId } }) : Promise.resolve(undefined),
+          work ? transaction.workspaceTask.count({ where: taskWhere }) : Promise.resolve(0),
+          work ? transaction.workspaceTask.findMany({ where: taskWhere, select: { id: true, title: true, status: true, dueDate: true, kind: true, approvalRequest: { select: { id: true, status: true } } }, orderBy: [{ dueDate: { sort: "asc", nulls: "last" } }, { id: "asc" }], take: previewLimit.attention }) : Promise.resolve([]),
+          owner ? transaction.shop.count({ where: { workspaceId } }) : Promise.resolve(undefined),
+          owner ? transaction.order.count({ where: { workspaceId } }) : Promise.resolve(undefined),
+          owner ? transaction.marketplaceConnection.count({ where: { workspaceId } }) : Promise.resolve(undefined),
+          owner ? transaction.shop.findMany({ where: { workspaceId }, select: { id: true, name: true }, orderBy: [{ createdAt: "desc" }, { id: "asc" }], take: previewLimit.shops }) : Promise.resolve([]),
+          work ? transaction.workspaceLaunchMilestone.findUnique({ where: { workspaceId }, select: milestoneSelect }) : Promise.resolve(null),
+        ]);
+        const approvals = Number(approvalCounts[0]?.count ?? 0n);
+        const today = taskToday(now());
+        const attention: HomeAttention[] = [
+          ...approvalRows.map((request): HomeAttention => {
+            const dueDate = request.due_date.toISOString().slice(0, 10);
+            return { id: request.id, kind: "approval", title: request.submitted_title, dueDate, status: "pending", overdue: dueDate < today, href: `/workspaces/${encodeURIComponent(workspaceId)}/approvals/${encodeURIComponent(request.id)}` };
+          }),
+          ...taskRows.map((task): HomeAttention => {
+            const dueDate = task.dueDate?.toISOString().slice(0, 10) ?? null;
+            const destination = task.kind === "approval" && task.approvalRequest?.status === "pending"
+              ? `approvals/${encodeURIComponent(task.approvalRequest.id)}` : `work/${encodeURIComponent(task.id)}`;
+            return { id: task.id, kind: "task", title: task.title, dueDate, status: task.status, overdue: dueDate !== null && dueDate < today, href: `/workspaces/${encodeURIComponent(workspaceId)}/${destination}` };
+          }),
+        ].sort(attentionOrder).slice(0, previewLimit.attention);
+        return {
+          access, permissions: { canCreateDraft: work, canManageShop: owner, canManageMilestone: owner, canViewWork: work },
+          isEmpty: listings + (taskCount ?? 0) + approvalHistory + (shopCount ?? 0) + (orderCount ?? 0) + (connectionCount ?? 0) === 0,
+          counts: {
+            listings, drafts, approvals, ...(work ? { tasks: taskCount! } : {}),
+            ...(owner ? { shops: shopCount!, orders: orderCount!, connections: connectionCount! } : {}),
+          },
+          recentDrafts, shops, attention, attentionCount: approvals + assignedTasks, milestone: milestoneRecord(workspaceId, selected),
+        };
+      });
+    },
+    milestoneOptions(actor: WorkspaceActor, workspaceId: string) {
+      return withWorkspaceAccess(database, actor, workspaceId, "manage", async (transaction) => {
+        const [tasks, selected] = await Promise.all([
+          transaction.workspaceTask.findMany({ where: { workspaceId }, select: { id: true, title: true, status: true }, orderBy: [{ title: "asc" }, { id: "asc" }] }),
+          transaction.workspaceLaunchMilestone.findUnique({ where: { workspaceId }, select: { taskId: true } }),
+        ]);
+        return { tasks, currentTaskId: selected?.taskId ?? null };
+      });
+    },
+    setMilestone(actor: WorkspaceActor, workspaceId: string, input: unknown): Promise<{ milestone: HomeMilestone | null }> {
+      return withWorkspaceAccess(database, actor, workspaceId, "manage", async (transaction) => {
+        if (!input || typeof input !== "object" || Array.isArray(input) || ![Object.prototype, null].includes(Object.getPrototypeOf(input)) || Object.keys(input).some((key) => key !== "taskId")) {
+          throw new WorkspaceAccessError(400, "Choose a task as the launch milestone, or explicitly clear it.");
+        }
+        const { taskId } = input as Record<string, unknown>;
+        if (taskId === null) {
+          await transaction.workspaceLaunchMilestone.deleteMany({ where: { workspaceId } });
+          return { milestone: null };
+        }
+        if (typeof taskId !== "string" || !taskId.trim() || taskId.length > 200) throw new WorkspaceAccessError(400, "Choose a task from this workspace.");
+        if (!await transaction.workspaceTask.findFirst({ where: { id: taskId, workspaceId }, select: { id: true } })) throw new WorkspaceAccessError(404, "Task not found in this workspace.");
+        const person = await getVerifiedWorkspaceActor(transaction, actor);
+        const selectedAt = now();
+        const selected = await transaction.workspaceLaunchMilestone.upsert({
+          where: { workspaceId }, create: { workspaceId, taskId, selectedById: person.id, selectedByName: person.name, selectedAt },
+          update: { taskId, selectedById: person.id, selectedByName: person.name, selectedAt }, select: milestoneSelect,
+        });
+        return { milestone: milestoneRecord(workspaceId, selected) };
+      });
+    },
+  };
+}

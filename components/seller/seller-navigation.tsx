@@ -29,13 +29,25 @@ const sellerLinks = [
 
 export type SellerTarget = (typeof sellerLinks)[number]["target"];
 type Destination = SellerTarget | "public-page";
-type SellerNavigationProps = { activeTarget: SellerTarget | null; onSelect: (target: SellerTarget) => void; workHref?: string; approvalsHref?: string };
+type NavigationDestinations = { homeHref?: string; workHref?: string; approvalsHref?: string };
+type SellerNavigationProps = NavigationDestinations & {
+  activeTarget: SellerTarget | null; onSelect: (target: SellerTarget) => void; canCreateDraft?: boolean; canViewWork?: boolean;
+};
 
-export function SellerDesktopNavigation({ activeTarget, onSelect, workHref = "/work", approvalsHref = "/approvals" }: SellerNavigationProps) {
+function navigationHref(target: SellerTarget, fallback: string, { homeHref = "/dashboard", workHref = "/work", approvalsHref = "/approvals" }: NavigationDestinations) {
+  if (target === "main") return homeHref;
+  if (target === "your-listings" || target === "create-draft") return `${homeHref}#${target}`;
+  if (target === "work") return workHref;
+  if (target === "approvals") return approvalsHref;
+  return fallback;
+}
+
+export function SellerDesktopNavigation({ activeTarget, onSelect, canCreateDraft = true, canViewWork = true, ...destinations }: SellerNavigationProps) {
+  const links = sellerLinks.filter((link) => link.target === "create-draft" ? canCreateDraft : link.target === "work" ? canViewWork : true);
   return (
     <nav aria-label="Seller navigation" className="hidden flex-wrap items-center gap-2 pb-1 md:flex">
-      {sellerLinks.map(({ label, href, target, icon: Icon }) => (
-        <Link key={href} href={target === "work" ? workHref : target === "approvals" ? approvalsHref : href} prefetch={target === "work" || target === "approvals" ? false : undefined} onNavigate={() => onSelect(target)} aria-current={activeTarget === target ? (target === "main" || target === "people" || target === "work" || target === "approvals" ? "page" : "location") : undefined} className="inline-flex min-h-12 items-center gap-2 rounded-t-lg border-b-2 border-transparent px-4 py-3 text-sm font-medium hover:bg-accent hover:text-primary aria-[current]:border-secondary aria-[current]:text-secondary">
+      {links.map(({ label, href, target, icon: Icon }) => (
+        <Link key={href} href={navigationHref(target, href, destinations)} prefetch={target === "work" || target === "approvals" ? false : undefined} onNavigate={() => onSelect(target)} aria-current={activeTarget === target ? (target === "main" || target === "people" || target === "work" || target === "approvals" ? "page" : "location") : undefined} className="inline-flex min-h-12 items-center gap-2 rounded-t-lg border-b-2 border-transparent px-4 py-3 text-sm font-medium hover:bg-accent hover:text-primary aria-[current]:border-secondary aria-[current]:text-secondary">
           <Icon className="size-4 shrink-0" aria-hidden="true" />
           {label}
         </Link>
@@ -44,7 +56,8 @@ export function SellerDesktopNavigation({ activeTarget, onSelect, workHref = "/w
   );
 }
 
-export function SellerMobileNavigation({ activeTarget, onSelect, workHref = "/work", approvalsHref = "/approvals" }: SellerNavigationProps) {
+export function SellerMobileNavigation({ activeTarget, onSelect, canCreateDraft = true, canViewWork = true, ...destinations }: SellerNavigationProps) {
+  const links = sellerLinks.filter((link) => link.target === "create-draft" ? canCreateDraft : link.target === "work" ? canViewWork : true);
   const [open, setOpen] = useState(false);
   const destination = useRef<Destination | null>(null);
 
@@ -113,8 +126,8 @@ export function SellerMobileNavigation({ activeTarget, onSelect, workHref = "/wo
         </SheetHeader>
 
         <nav aria-label="Seller mobile navigation" className="flex-1 space-y-2 px-5 py-5">
-          {sellerLinks.map(({ label, href, target, icon: Icon }) => (
-            <Link key={href} href={target === "work" ? workHref : target === "approvals" ? approvalsHref : href} prefetch={target === "work" || target === "approvals" ? false : undefined} onNavigate={() => navigate(target)} aria-current={activeTarget === target ? (target === "main" || target === "people" || target === "work" || target === "approvals" ? "page" : "location") : undefined} className="flex min-h-12 items-center gap-3 rounded-t-lg border-b-2 border-transparent px-3 py-3 text-base font-medium hover:bg-accent hover:text-primary aria-[current]:border-secondary aria-[current]:text-secondary">
+          {links.map(({ label, href, target, icon: Icon }) => (
+            <Link key={href} href={navigationHref(target, href, destinations)} prefetch={target === "work" || target === "approvals" ? false : undefined} onNavigate={() => navigate(target)} aria-current={activeTarget === target ? (target === "main" || target === "people" || target === "work" || target === "approvals" ? "page" : "location") : undefined} className="flex min-h-12 items-center gap-3 rounded-t-lg border-b-2 border-transparent px-3 py-3 text-base font-medium hover:bg-accent hover:text-primary aria-[current]:border-secondary aria-[current]:text-secondary">
               <Icon className="size-5 shrink-0" aria-hidden="true" />
               {label}
             </Link>

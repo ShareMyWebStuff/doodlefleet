@@ -7,6 +7,7 @@ import { getWorkspaceAccess, WorkspaceAccessError } from "@/lib/workspaces/acces
 import { createApprovalRepository } from "@/lib/workspaces/approvals";
 import { APPROVAL_STATUS_LABELS as approvalStatusLabel } from "@/lib/workspaces/approval-policy";
 import { requireWorkspacePageSession } from "@/lib/workspaces/pages";
+import { workspaceHomeHref } from "@/lib/workspaces/home-links";
 
 export const metadata = { title: "Review title version | PeppyPress", robots: { index: false, follow: false } };
 type Props = { params: Promise<{ workspaceId: string; requestId: string }>; searchParams: Promise<{ view?: string | string[] }> };
@@ -31,7 +32,10 @@ async function Review({ params, searchParams }: Props) {
   const { access, request, options, view } = data;
   const isCurrent = request.currentTitleVersion === request.titleVersion;
   return <main id="main-content" tabIndex={-1} className="mx-auto w-full max-w-6xl flex-1 px-4 py-10 sm:px-6 lg:px-8">
-    <Link href={`/workspaces/${workspaceId}/approvals?view=${view}`} prefetch={false} className="inline-flex min-h-11 items-center text-primary underline underline-offset-4">Back to Approvals</Link>
+    <div className="flex flex-wrap gap-5">
+      <Link href={workspaceHomeHref(workspaceId, access.ownerId, user.id)} prefetch={false} className="inline-flex min-h-11 items-center text-primary underline underline-offset-4">Return to Home</Link>
+      <Link href={`/workspaces/${workspaceId}/approvals?view=${view}`} prefetch={false} className="inline-flex min-h-11 items-center text-primary underline underline-offset-4">Back to Approvals</Link>
+    </div>
     <p className="mt-4 text-sm font-medium text-primary">{access.name} · Listing title approval</p>
     <h1 className="mt-3 text-3xl font-semibold">Review version {request.titleVersion}</h1>
     <p className="mt-3 font-medium">{approvalStatusLabel[request.status] ?? request.status}</p>

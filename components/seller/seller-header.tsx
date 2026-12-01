@@ -7,7 +7,9 @@ import { Brand } from "@/components/brand";
 import { SignOutButton } from "@/components/sign-out-button";
 import { SellerDesktopNavigation, SellerMobileNavigation, type SellerTarget } from "@/components/seller/seller-navigation";
 
-export function SellerHeader() {
+export function SellerHeader({ workspaceRoles = {}, platformRole }: {
+  workspaceRoles?: Record<string, "owner" | "operator" | "reviewer">; platformRole?: string | null;
+} = {}) {
   const pathname = usePathname();
   const [target, setTarget] = useState<SellerTarget>("main");
 
@@ -24,16 +26,21 @@ export function SellerHeader() {
       window.removeEventListener("hashchange", syncTarget);
       window.removeEventListener("popstate", syncTarget);
     };
-  }, []);
+  }, [pathname]);
 
   const workRoute = pathname.match(/^\/workspaces\/([a-zA-Z0-9_-]+)\/work(?:\/[a-zA-Z0-9_-]+)?$/);
   const approvalRoute = pathname.match(/^\/workspaces\/([a-zA-Z0-9_-]+)\/approvals(?:\/[a-zA-Z0-9_-]+)?$/);
   const workspaceRoute = pathname.match(/^\/workspaces\/([a-zA-Z0-9_-]+)(?:\/|$)/);
+  const homeHref = workspaceRoute ? `/workspaces/${workspaceRoute[1]}` : "/dashboard";
+  const role = workspaceRoute ? workspaceRoles[workspaceRoute[1]] : platformRole === "seller" ? "owner" : undefined;
   const navigation = {
-    activeTarget: approvalRoute || pathname === "/approvals" ? "approvals" as const : workRoute || pathname === "/work" ? "work" as const : pathname === "/settings/people" ? "people" as const : pathname === "/dashboard" ? target : null,
+    activeTarget: approvalRoute || pathname === "/approvals" ? "approvals" as const : workRoute || pathname === "/work" ? "work" as const : pathname === "/settings/people" ? "people" as const : pathname === homeHref ? target : null,
     onSelect: setTarget,
-    workHref: workRoute ? `/workspaces/${workRoute[1]}/work` : "/work",
+    homeHref,
+    workHref: workspaceRoute ? `/workspaces/${workspaceRoute[1]}/work` : "/work",
     approvalsHref: workspaceRoute ? `/workspaces/${workspaceRoute[1]}/approvals` : "/approvals",
+    canCreateDraft: role === "owner" || role === "operator",
+    canViewWork: role === "owner" || role === "operator",
   };
 
   return (

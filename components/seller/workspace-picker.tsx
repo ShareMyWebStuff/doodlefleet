@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { workspaceHomeHref } from "@/lib/workspaces/home-links";
 
 type WorkspaceChoice = { id: string; name: string; ownerId: string; role: string };
 
@@ -11,7 +12,7 @@ export function WorkspacePicker({ workspaces, activeId, userId, platformRole, de
       <ul className="mt-3 flex flex-wrap gap-2">
         {workspaces.map((workspace) => (
           <li key={workspace.id}>
-            <Link prefetch={false} href={destination !== "drafts" ? `/workspaces/${workspace.id}/${destination}` : workspace.ownerId === userId ? "/dashboard" : `/workspaces/${workspace.id}`} aria-current={workspace.id === activeId ? "page" : undefined} className="inline-flex min-h-11 items-center rounded-lg border px-3 py-2 text-sm hover:bg-accent aria-[current]:border-primary aria-[current]:bg-accent">
+            <Link prefetch={false} href={destination !== "drafts" ? `/workspaces/${workspace.id}/${destination}` : workspaceHomeHref(workspace.id, workspace.ownerId, userId)} aria-current={workspace.id === activeId ? "page" : undefined} className="inline-flex min-h-11 items-center rounded-lg border px-3 py-2 text-sm hover:bg-accent aria-[current]:border-primary aria-[current]:bg-accent">
               {workspace.name}{workspace.ownerId === userId ? " (personal)" : ` (${workspace.role})`}
             </Link>
           </li>

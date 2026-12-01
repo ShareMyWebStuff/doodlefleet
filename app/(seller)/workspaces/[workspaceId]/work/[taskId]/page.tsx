@@ -8,6 +8,7 @@ import { WorkspaceAccessError } from "@/lib/workspaces/access";
 import { requireWorkspacePageSession } from "@/lib/workspaces/pages";
 import { CHECKLIST_ITEMS, parseTaskFilters, taskQueryString, TaskPolicyError, TASK_STATUS_LABELS } from "@/lib/workspaces/task-policy";
 import { createTaskRepository } from "@/lib/workspaces/tasks";
+import { workspaceHomeHref } from "@/lib/workspaces/home-links";
 
 export const metadata = { title: "Work task | PeppyPress", robots: { index: false, follow: false } };
 type Props = { params: Promise<{ workspaceId: string; taskId: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> };
@@ -36,7 +37,10 @@ async function WorkTask({ params, searchParams }: Props) {
     const taskPath = `/workspaces/${workspaceId}/work/${task.id}${suffix}`;
     const source = CHECKLIST_ITEMS.find((item) => item.id === task.checklistSourceId);
     return <main id="main-content" tabIndex={-1} className="mx-auto w-full max-w-7xl flex-1 px-4 py-10 sm:px-6 lg:px-8">
-      <Link href={`/workspaces/${workspaceId}/work${suffix}`} prefetch={false} className="inline-flex min-h-11 items-center text-primary underline underline-offset-4">Back to My work</Link>
+      <div className="flex flex-wrap gap-5">
+        <Link href={workspaceHomeHref(workspaceId, options.access.ownerId, user.id)} prefetch={false} className="inline-flex min-h-11 items-center text-primary underline underline-offset-4">Return to Home</Link>
+        <Link href={`/workspaces/${workspaceId}/work${suffix}`} prefetch={false} className="inline-flex min-h-11 items-center text-primary underline underline-offset-4">Back to My work</Link>
+      </div>
       <p className="mt-4 text-sm font-medium text-primary">{approvalTask ? "Approval work item" : `${task.checklistSourceId} · ${source?.title ?? "Checklist task"}`}</p>
       <h1 className="mt-3 text-3xl font-semibold [overflow-wrap:anywhere]">{task.title}</h1>
       <p className="mt-3 font-medium [overflow-wrap:anywhere]">Active workspace: {options.access.name}</p>
