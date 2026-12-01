@@ -38,6 +38,7 @@ model User {
   intakeGrant            IntakeGrant?
   assignedEnquiryWorkflows EnquiryWorkflow[]
   serviceRepresentativeGrants ServiceRepresentativeGrant[]
+  assignedBriefIssues BriefIssue[]
 
   @@map("user")
 }
@@ -133,6 +134,7 @@ model Workspace {
   approvalRequests       ApprovalRequest[]
   launchMilestone        WorkspaceLaunchMilestone?
   serviceEngagements     ServiceEngagement[]
+  brandBriefs            BrandBrief[]
 
   // Retaining the legacy owner on resources also proves workspace assignment.
   @@unique([id, ownerId])
@@ -216,6 +218,7 @@ model WorkspaceTask {
   events            WorkspaceTaskEvent[]
   approvalRequest   ApprovalRequest?
   launchMilestone   WorkspaceLaunchMilestone?
+  briefIssue        BriefIssue?
 
   @@unique([id, workspaceId], map: "workspace_tasks_id_workspace_key")
   @@index([workspaceId, status, dueDate], map: "workspace_tasks_workspace_status_due_idx")
@@ -286,6 +289,7 @@ model Listing {
   tasks     WorkspaceTask[]
   titleVersions ListingTitleVersion[]
   approvalRequests ApprovalRequest[]
+  briefRangeItems BriefRangeItem[]
 
   @@unique([id, ownerId])
   @@unique([id, workspaceId])
@@ -717,4 +721,182 @@ model EnquiryRateLimit {
 
   @@index([windowStartedAt], map: "enquiry_rate_limits_window_idx")
   @@map("enquiry_rate_limits")
+}
+
+model BrandBrief {
+  id String @id @default(uuid())
+  workspaceId String @map("workspace_id")
+  title String @db.VarChar(200)
+  content Json @default("{}")
+  editRevision Int @default(1) @map("edit_revision")
+  currentAcceptedVersion Int? @map("current_accepted_version")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  rangeItems BriefRangeItem[]
+  findings BriefFinding[]
+  nameChecks BriefNameCheck[]
+  issues BriefIssue[]
+  versions BriefVersion[] @relation("BriefVersions")
+  currentAccepted BriefVersion? @relation("CurrentAcceptedBrief", fields: [id, currentAcceptedVersion], references: [briefId, version], onDelete: NoAction, onUpdate: NoAction)
+  events BriefEvent[]
+
+  @@unique([id, workspaceId], map: "brand_briefs_id_workspace_key")
+  @@unique([id, currentAcceptedVersion], map: "brand_briefs_current_accepted_key")
+  @@index([workspaceId, updatedAt], map: "brand_briefs_workspace_updated_idx")
+  @@map("brand_briefs")
+}
+
+model BriefRangeItem {
+  id String @id @default(uuid())
+  briefId String @map("brief_id")
+  workspaceId String @map("workspace_id")
+  title String @db.VarChar(200)
+  description String? @db.VarChar(4000)
+  launchPriority Int? @map("launch_priority")
+  formats String? @db.VarChar(4000)
+  variants String? @db.VarChar(4000)
+  rationale String? @db.VarChar(4000)
+  salesChannels String? @map("sales_channels") @db.VarChar(4000)
+  deliveryCountries String? @map("delivery_countries") @db.VarChar(4000)
+  listingId String? @map("listing_id")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  brief BrandBrief @relation(fields: [briefId, workspaceId], references: [id, workspaceId], onDelete: Cascade, onUpdate: NoAction)
+  listing Listing? @relation(fields: [listingId, workspaceId], references: [id, workspaceId], onDelete: NoAction, onUpdate: NoAction)
+  issues BriefIssue[]
+
+  @@unique([id, briefId, workspaceId], map: "brief_range_items_id_brief_workspace_key")
+  @@map("brief_range_items")
+}
+
+model BriefFinding {
+  id String @id @default(uuid())
+  briefId String @map("brief_id")
+  type String @db.VarChar(32)
+  basis String @db.VarChar(16)
+  statement String @db.VarChar(4000)
+  source String? @db.VarChar(4000)
+  url String? @db.VarChar(2048)
+  actorId String @map("actor_id")
+  actorName String @map("actor_name")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  brief BrandBrief @relation(fields: [briefId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@map("brief_findings")
+}
+
+model BriefNameCheck {
+  id String @id @default(uuid())
+  briefId String @map("brief_id")
+  kind String @db.VarChar(16)
+  value String @db.VarChar(4000)
+  result String @db.VarChar(4000)
+  source String? @db.VarChar(4000)
+  url String? @db.VarChar(2048)
+  checkedById String @map("checked_by_id")
+  checkedByName String @map("checked_by_name")
+  checkedAt DateTime @default(now()) @map("checked_at") @db.Timestamptz(6)
+  sequence Int @default(autoincrement())
+  brief BrandBrief @relation(fields: [briefId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@map("brief_name_checks")
+}
+
+model BriefIssue {
+  id String @id @default(uuid())
+  briefId String @map("brief_id")
+  workspaceId String @map("workspace_id")
+  requestKey String @map("request_key") @db.Uuid
+  rangeItemId String? @map("range_item_id")
+  kind String @db.VarChar(24)
+  title String @db.VarChar(200)
+  assigneeId String @map("assignee_id")
+  status String @default("open") @db.VarChar(24)
+  nextAction String @map("next_action") @db.VarChar(2000)
+  expectedEvidence String @map("expected_evidence") @db.VarChar(2000)
+  version Int @default(1)
+  taskId String? @unique @map("task_id")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  brief BrandBrief @relation(fields: [briefId, workspaceId], references: [id, workspaceId], onDelete: Cascade, onUpdate: NoAction)
+  rangeItem BriefRangeItem? @relation(fields: [rangeItemId, briefId, workspaceId], references: [id, briefId, workspaceId], onDelete: NoAction, onUpdate: NoAction)
+  assignee User @relation(fields: [assigneeId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  task WorkspaceTask? @relation(fields: [taskId, workspaceId], references: [id, workspaceId], onDelete: NoAction, onUpdate: NoAction)
+  completions BriefIssueCompletion[]
+
+  @@unique([briefId, requestKey], map: "brief_issues_request_key")
+  @@unique([taskId, workspaceId], map: "brief_issues_task_workspace_key")
+  @@map("brief_issues")
+}
+
+model BriefIssueCompletion {
+  id String @id @default(uuid())
+  issueId String @map("issue_id")
+  issueVersion Int @map("issue_version")
+  evidence String @db.VarChar(4000)
+  actorId String @map("actor_id")
+  actorName String @map("actor_name")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  issue BriefIssue @relation(fields: [issueId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@unique([issueId, issueVersion], map: "brief_issue_completions_version_key")
+  @@map("brief_issue_completions")
+}
+
+model BriefVersion {
+  briefId String @map("brief_id")
+  workspaceId String @map("workspace_id")
+  version Int
+  sourceRevision Int @map("source_revision")
+  status String @default("pending") @db.VarChar(24)
+  scope String @db.VarChar(4000)
+  changeSummary String @map("change_summary") @db.VarChar(4000)
+  snapshot Json
+  changesSincePrevious Json @map("changes_since_previous")
+  reviewerId String @map("reviewer_id")
+  reviewerName String @map("reviewer_name")
+  authorizedById String? @map("authorized_by_id")
+  authorizedAt DateTime? @map("authorized_at") @db.Timestamptz(6)
+  submittedById String @map("submitted_by_id")
+  submittedByName String @map("submitted_by_name")
+  submittedAt DateTime @default(now()) @map("submitted_at") @db.Timestamptz(6)
+  brief BrandBrief @relation("BriefVersions", fields: [briefId, workspaceId], references: [id, workspaceId], onDelete: Cascade, onUpdate: NoAction)
+  currentFor BrandBrief? @relation("CurrentAcceptedBrief")
+  decision BriefDecision?
+
+  @@id([briefId, version])
+  @@unique([briefId, sourceRevision], map: "brief_versions_source_revision_key")
+  @@index([workspaceId, reviewerId], map: "brief_versions_workspace_reviewer_idx")
+  @@map("brief_versions")
+}
+
+model BriefDecision {
+  briefId String @map("brief_id")
+  version Int
+  decision String @db.VarChar(24)
+  actorId String @map("actor_id")
+  actorName String @map("actor_name")
+  comments String @db.VarChar(4000)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  briefVersion BriefVersion @relation(fields: [briefId, version], references: [briefId, version], onDelete: Cascade, onUpdate: NoAction)
+
+  @@id([briefId, version])
+  @@map("brief_decisions")
+}
+
+model BriefEvent {
+  id String @id @default(uuid())
+  briefId String @map("brief_id")
+  version Int?
+  event String @db.VarChar(32)
+  actorId String @map("actor_id")
+  actorName String @map("actor_name")
+  details Json
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  sequence Int @default(autoincrement())
+  brief BrandBrief @relation(fields: [briefId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@map("brief_events")
 }

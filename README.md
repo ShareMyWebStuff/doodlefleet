@@ -433,6 +433,41 @@ Changed-file map:
 | Navigation/transport | Seller and Admin layouts, `components/seller/seller-header.tsx`, `seller-navigation.tsx`, workspace My work page, `lib/data/http.ts` (larger bounded plan bodies; existing default preserved) |
 | Verification | `tests/service-plans.integration.test.ts`, `README.md` |
 
+## PP-009: Brand and range briefs
+
+Open **Work → Brand and range** in the active workspace. Owners and Operators can save incomplete briefs, record research as evidence or assumptions with sources, propose range items before listings exist, and record name/domain/handle checks. Check attribution and dates come from the authenticated account and server. A managed-service plan is not required.
+
+Owners and Operators can submit a dated snapshot to the workspace owner. Only the owner can explicitly authorise a current Reviewer for that specific brief version. An owner editing the brief can name a Reviewer at submission. Reviewers see only briefs assigned to them, can read retained history, and can decide only a current version assigned to them while their workspace membership remains valid. Platform Admin, intake and service-plan assignments grant no brief access by themselves.
+
+Submission freezes the creative wording, proposed range, research, checks, review scope and outstanding work at that time. Changes since the previous submission appear alongside the snapshot. Material edits supersede a pending review; an unchanged save preserves it. Acceptance and requested changes retain the original actor, server timestamp and comments. Accepted wording stays available while later revisions are prepared. Requested changes require comments. Repeated and competing decisions cannot create two outcomes.
+
+Missing assets, unresolved rights and open decisions have their own responsible person, status and next action. They remain visible in the review summary and beside the affected range item after acceptance. A range item linked to a real workspace draft uses a PP-004 task; provisional items and overall-brief issues work without creating a listing. Linked task progress remains canonical, and its completion never accepts the brief. Reviewers cannot open tasks or read their completion evidence through a brief. Revoked assignees remain visible for reassignment and their historical actions are retained.
+
+Migration: `prisma/migrations/20261202030000_brand_discovery_briefs/migration.sql` adds brief, range, research, check, issue, completion, version, decision and audit records. It preserves existing workspaces, drafts, tasks, approvals and service plans. Composite foreign keys enforce workspace boundaries; uniqueness and database guards protect review snapshots. With the dev server stopped, run `npm run db:up`, then `npm run db:migrate`, and restart. The migration is already named; do not create another one for this feature. Releases use `npm run db:migrate:deploy`. No new environment variables are required.
+
+Two-profile walkthrough:
+
+1. Use a verified workspace owner as the editor. Invite another verified account as a Reviewer through **Settings → People and permissions**, then accept the invitation in the second profile. No service plan is needed.
+2. In the owner's workspace, create a T-Rex nursery draft. Open **Work → Brand and range**, start **CosyHousePrints**, and save a partial brief. Refresh, then add UK nursery buyers, Etsy as the initial channel, UK delivery, a buyer observation with its source, a comparable listing link and a proposed palette.
+3. Add three proposed prints. Link the T-Rex item to the real draft; leave the other two provisional. Add an **Unresolved right** against T-Rex: font licence outstanding, responsible owner or Operator, next action to obtain the commercial licence, and the evidence expected. It appears beside T-Rex and creates one genuine My work task.
+4. Choose the Reviewer, state that review covers the audience, opening range and visual direction while the font licence remains outstanding, and submit version 1. In the Reviewer profile, open **Brand and range** and request a warmer palette with comments.
+5. In the editor profile, open the working brief, revise the palette and submit version 2 to the same Reviewer. The Reviewer checks the before/after wording and accepts that exact version. Refresh both profiles: version 2's palette is accepted, version 1 retains the correction reason, and the T-Rex font licence remains open beside the print and in the summary.
+6. Open the linked My work task as an editor and use **Return to brief** to return. Task completion records evidence only; it cannot decide a review. A later creative edit requires another submitted version and leaves the accepted wording in history.
+
+Verification uses disposable PostgreSQL and locally captured invitation emails. `tests/workspace-briefs.integration.test.ts` covers the two-version nursery journey, exact snapshots and provenance, task separation and privacy, incomplete drafts, unchanged saves, stale and concurrent decisions, revoked access, workspace and brief assignment boundaries, and migration preservation from the genuine PP-008 schema. Later task linkage preserves in-progress, waiting and blocked states; completed issues must be reopened explicitly before linking.
+
+Verification on 1 December 2026: `npm run lint`, `npm run typecheck`, `npm test` (**165 passed**, including **20 brief checks**) and `npm run build` passed. The production Chrome walkthrough passed **21 checks** in separate owner/editor and Reviewer contexts: warm-palette correction and exact version 2 acceptance, retained version 1 feedback, live T-Rex rights work, task completion remaining separate from acceptance, revocation, keyboard-operated form disclosure controls, and 360px/desktop layouts. There were no browser/runtime errors, horizontal overflow or same-client PostgreSQL warnings. All temporary application, browser and database processes were cleaned up. The persistent development database was not reset or migrated.
+
+Changed-file map:
+
+| Area | Files |
+| --- | --- |
+| Schema and migration | `prisma/schema.prisma`, `prisma/migrations/20261202030000_brand_discovery_briefs/migration.sql` |
+| Permissions and workflow | `lib/workspaces/access.ts`, `brief-policy.ts`, `briefs.ts`, `brief-runtime.ts`, `brief-commands.ts`, `tasks.ts` |
+| Brief UI and API | `app/(seller)/work/brand-range/page.tsx`, `app/(seller)/workspaces/[workspaceId]/brand-range/{page.tsx,actions.ts,[briefId]/page.tsx}`, `components/briefs/*`, `app/api/workspaces/[workspaceId]/briefs/{route.ts,[briefId]/route.ts}` |
+| Navigation and return links | `components/seller/{seller-header.tsx,seller-navigation.tsx,workspace-picker.tsx}`, workspace My work and task detail pages |
+| Verification | `tests/workspace-briefs.integration.test.ts`, `README.md` |
+
 ## Environment settings
 
 Use different databases **and different auth secrets** for local development, Railway development, and production. Keep each environment's secret stable across its own deployments/replicas. Do not copy `.env.local` or its example database credentials to Railway. Real environment files, generated Prisma Client, and database dumps are ignored by Git; `.env.example` contains placeholders/local examples only.

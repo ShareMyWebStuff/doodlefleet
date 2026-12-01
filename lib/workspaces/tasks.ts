@@ -1,7 +1,7 @@
 import "server-only";
 
 import type { Prisma, PrismaClient } from "@/generated/prisma/client";
-import { WorkspaceAccessError, withWorkspaceAccess, type WorkspaceAccess, type WorkspaceActor } from "@/lib/workspaces/access";
+import { assertWorkspacePermission, WorkspaceAccessError, withWorkspaceAccess, type WorkspaceAccess, type WorkspaceActor } from "@/lib/workspaces/access";
 import {
   CHECKLIST_ITEMS, TASK_STATUSES, TaskPolicyError, isTaskOverdue, parseTaskFilters, validateTaskDate,
   type TaskStatus,
@@ -16,6 +16,7 @@ const taskSelect = {
   creator: { select: personSelect }, assignee: { select: personSelect },
   listing: { select: { id: true, title: true, status: true } },
   approvalRequest: { select: { id: true, status: true, titleVersion: true } },
+  briefIssue: { select: { briefId: true, brief: { select: { title: true } } } },
   completions: {
     select: { id: true, evidence: true, actorId: true, actorName: true, createdAt: true },
     orderBy: [{ taskVersion: "asc" }, { id: "asc" }],
@@ -165,6 +166,45 @@ function orderTasks(a: TaskRecord, b: TaskRecord): number {
   return status || a.createdAt.getTime() - b.createdAt.getTime() || a.id.localeCompare(b.id);
 }
 
+// Server-only composition for a caller already holding this workspace's lock
+// and fresh access. Reuse the normal PP-004 validation and audit path without
+// nesting an interactive transaction on the same workspace.
+export async function createWorkspaceTaskInTransaction(
+  transaction: Prisma.TransactionClient, access: WorkspaceAccess, actor: WorkspaceActor, input: unknown,
+  config: { now?: () => Date; initialNextAction?: string; initialStatus?: string } = {},
+): Promise<TaskRecord> {
+  assertWorkspacePermission(access, "tasks:manage");
+  const workspaceId = access.id;
+  const fields = inputFields(input, ["checklistSourceId", "title", "expectedEvidence", "evidenceRequired", "dueDate", "assigneeId", "listingId"]);
+  const source = CHECKLIST_ITEMS.find((item) => item.id === fields.checklistSourceId);
+  if (!source) throw new WorkspaceAccessError(400, "Choose one of the available checklist items.");
+  const listingId = text(fields.listingId, "Draft listing", 200);
+  const listing = await transaction.listing.findFirst({ where: { id: listingId, workspaceId, status: "draft" }, select: { id: true } });
+  if (!listing) throw new WorkspaceAccessError(404, "Draft not found in this workspace.");
+  const assigneeId = await validAssignee(transaction, access, fields.assigneeId ?? null);
+  const at = config.now ? config.now() : new Date();
+  if (!Number.isFinite(at.getTime())) throw new WorkspaceAccessError(400, "A valid server date is required.");
+  const person = await actorSnapshot(transaction, actor);
+  const initialNextAction = config.initialNextAction === undefined ? undefined : text(config.initialNextAction, "Next action", 2000);
+  const initialStatus = config.initialStatus ?? "open";
+  if (!(TASK_STATUSES as readonly string[]).includes(initialStatus) || initialStatus === "completed") {
+    throw new WorkspaceAccessError(400, "Choose a valid unfinished initial task status.");
+  }
+  requireNextAction(initialStatus, initialNextAction ?? null);
+  const task = await transaction.workspaceTask.create({
+    data: {
+      workspaceId, listingId, creatorId: person.id, assigneeId, checklistSourceId: source.id,
+      title: text(fields.title === undefined ? source.taskTitle : fields.title, "Task title", 200),
+      expectedEvidence: text(fields.expectedEvidence === undefined ? source.expectedEvidence : fields.expectedEvidence, "Expected evidence", 2000),
+      evidenceRequired: boolean(fields.evidenceRequired), dueDate: dueDate(fields.dueDate === undefined ? null : fields.dueDate),
+      status: initialStatus, nextAction: initialNextAction, version: 1, createdAt: at, updatedAt: at,
+    }, select: { id: true },
+  });
+  await appendEvent(transaction, task.id, person, "created", { checklistSourceId: source.id, listingId, assigneeId, status: initialStatus, ...(initialNextAction === undefined ? {} : { nextAction: initialNextAction }) }, at);
+  if (assigneeId) await appendEvent(transaction, task.id, person, "assigned", { from: null, to: assigneeId }, at);
+  return recordFor(transaction, access, await storedTask(transaction, workspaceId, task.id));
+}
+
 export function createTaskRepository(database: PrismaClient, config: { now?: () => Date } = {}) {
   const clock = config.now ?? (() => new Date());
   function now() {
@@ -214,29 +254,7 @@ export function createTaskRepository(database: PrismaClient, config: { now?: () 
     },
 
     create(actor: WorkspaceActor, workspaceId: string, input: unknown): Promise<TaskRecord> {
-      return withWorkspaceAccess(database, actor, workspaceId, "tasks:manage", async (transaction, access) => {
-        const fields = inputFields(input, ["checklistSourceId", "title", "expectedEvidence", "evidenceRequired", "dueDate", "assigneeId", "listingId"]);
-        const source = CHECKLIST_ITEMS.find((item) => item.id === fields.checklistSourceId);
-        if (!source) throw new WorkspaceAccessError(400, "Choose one of the available checklist items.");
-        const listingId = text(fields.listingId, "Draft listing", 200);
-        const listing = await transaction.listing.findFirst({ where: { id: listingId, workspaceId, status: "draft" }, select: { id: true } });
-        if (!listing) throw new WorkspaceAccessError(404, "Draft not found in this workspace.");
-        const assigneeId = await validAssignee(transaction, access, fields.assigneeId ?? null);
-        const at = now();
-        const person = await actorSnapshot(transaction, actor);
-        const task = await transaction.workspaceTask.create({
-          data: {
-            workspaceId, listingId, creatorId: person.id, assigneeId, checklistSourceId: source.id,
-            title: text(fields.title === undefined ? source.taskTitle : fields.title, "Task title", 200),
-            expectedEvidence: text(fields.expectedEvidence === undefined ? source.expectedEvidence : fields.expectedEvidence, "Expected evidence", 2000),
-            evidenceRequired: boolean(fields.evidenceRequired), dueDate: dueDate(fields.dueDate === undefined ? null : fields.dueDate),
-            status: "open", version: 1, createdAt: at, updatedAt: at,
-          }, select: { id: true },
-        });
-        await appendEvent(transaction, task.id, person, "created", { checklistSourceId: source.id, listingId, assigneeId }, at);
-        if (assigneeId) await appendEvent(transaction, task.id, person, "assigned", { from: null, to: assigneeId }, at);
-        return recordFor(transaction, access, await storedTask(transaction, workspaceId, task.id));
-      });
+      return withWorkspaceAccess(database, actor, workspaceId, "tasks:manage", (transaction, access) => createWorkspaceTaskInTransaction(transaction, access, actor, input, { now }));
     },
 
     update(actor: WorkspaceActor, workspaceId: string, id: string, input: unknown): Promise<TaskRecord> {

@@ -40,6 +40,7 @@ async function WorkTask({ params, searchParams }: Props) {
       <div className="flex flex-wrap gap-5">
         <Link href={workspaceHomeHref(workspaceId, options.access.ownerId, user.id)} prefetch={false} className="inline-flex min-h-11 items-center text-primary underline underline-offset-4">Return to Home</Link>
         <Link href={`/workspaces/${workspaceId}/work${suffix}`} prefetch={false} className="inline-flex min-h-11 items-center text-primary underline underline-offset-4">Back to My work</Link>
+        {task.briefIssue && <Link href={`/workspaces/${workspaceId}/brand-range/${task.briefIssue.briefId}`} prefetch={false} className="inline-flex min-h-11 items-center text-primary underline underline-offset-4">Return to brief: {task.briefIssue.brief.title}</Link>}
       </div>
       <p className="mt-4 text-sm font-medium text-primary">{approvalTask ? "Approval work item" : `${task.checklistSourceId} · ${source?.title ?? "Checklist task"}`}</p>
       <h1 className="mt-3 text-3xl font-semibold [overflow-wrap:anywhere]">{task.title}</h1>
