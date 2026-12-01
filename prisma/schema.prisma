@@ -397,6 +397,9 @@ model Shop {
   channelConfirmations ShopChannelConfirmation[]
   buyerReviews ShopBuyerReview[]
   setupEvents ShopSetupEvent[]
+  etsyConnection EtsyShopConnection?
+  etsyAttempts EtsyOAuthAttempt[]
+  etsyEvents EtsyConnectionEvent[]
 
   @@unique([id, ownerId])
   @@unique([id, workspaceId])
@@ -438,8 +441,10 @@ model MarketplaceConnection {
   owner          User     @relation(fields: [ownerId], references: [id], onDelete: Cascade, onUpdate: NoAction)
   workspace      Workspace @relation(fields: [workspaceId, ownerId], references: [id, ownerId], onDelete: Cascade, onUpdate: NoAction)
   shop           Shop     @relation(fields: [shopId, workspaceId], references: [id, workspaceId], onDelete: NoAction, onUpdate: NoAction)
+  etsyVerification EtsyShopConnection?
 
   @@unique([ownerId, marketplace, externalShopId])
+  @@unique([id, shopId, workspaceId], map: "marketplace_connections_verified_scope_key")
   @@unique([workspaceId, marketplace, externalShopId], map: "marketplace_connections_workspace_external_key")
   @@index([ownerId], map: "marketplace_connections_owner_idx")
   @@index([workspaceId], map: "marketplace_connections_workspace_idx")
@@ -1087,4 +1092,73 @@ model ShopSetupEvent {
 
   @@index([shopId, createdAt], map: "shop_setup_events_shop_created_idx")
   @@map("shop_setup_events")
+}
+
+// Provider-verified authority is separate from user-entered metadata.
+model EtsyShopConnection {
+  shopId String @id @map("shop_id")
+  workspaceId String @map("workspace_id")
+  connectionId String? @unique @map("connection_id")
+  verifiedShopId String? @map("verified_shop_id") @db.VarChar(80)
+  verifiedShopName String? @map("verified_shop_name") @db.VarChar(200)
+  etsyUserId String? @map("etsy_user_id") @db.VarChar(80)
+  appFingerprint String? @map("app_fingerprint") @db.VarChar(64)
+  status String @default("pending") @db.VarChar(24)
+  encryptedTokens String? @map("encrypted_tokens")
+  credentialVersion Int @default(0) @map("credential_version")
+  generation Int @default(0)
+  operationId String? @map("operation_id") @db.Uuid
+  operationExpiresAt DateTime? @map("operation_expires_at") @db.Timestamptz(6)
+  lastSuccessfulCheck DateTime? @map("last_successful_check") @db.Timestamptz(6)
+  lastCheckAt DateTime? @map("last_check_at") @db.Timestamptz(6)
+  checkOutcome String? @map("check_outcome") @db.VarChar(32)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @default(now()) @map("updated_at") @db.Timestamptz(6)
+  shop Shop @relation(fields: [shopId, workspaceId], references: [id, workspaceId], onDelete: Cascade, onUpdate: NoAction)
+  metadata MarketplaceConnection? @relation(fields: [connectionId, shopId, workspaceId], references: [id, shopId, workspaceId], onDelete: NoAction, onUpdate: NoAction)
+
+  @@unique([connectionId, shopId, workspaceId], map: "etsy_connections_metadata_scope_key")
+  @@unique([shopId, workspaceId], map: "etsy_connections_shop_scope_key")
+  @@map("etsy_shop_connections")
+}
+
+model EtsyOAuthAttempt {
+  id String @id @default(uuid()) @db.Uuid
+  shopId String @map("shop_id")
+  workspaceId String @map("workspace_id")
+  actorId String @map("actor_id")
+  sessionHash String @map("session_hash") @db.VarChar(64)
+  stateHash String @unique @map("state_hash") @db.VarChar(64)
+  appFingerprint String @map("app_fingerprint") @db.VarChar(64)
+  encryptedVerifier String? @map("encrypted_verifier")
+  encryptedCandidateTokens String? @map("encrypted_candidate_tokens")
+  generation Int
+  status String @default("pending") @db.VarChar(24)
+  discoveredShopId String? @map("discovered_shop_id") @db.VarChar(80)
+  discoveredShopName String? @map("discovered_shop_name") @db.VarChar(200)
+  discoveredUserId String? @map("discovered_user_id") @db.VarChar(80)
+  healthCheckedAt DateTime? @map("health_checked_at") @db.Timestamptz(6)
+  failureReason String? @map("failure_reason") @db.VarChar(32)
+  expiresAt DateTime @map("expires_at") @db.Timestamptz(6)
+  consumedAt DateTime? @map("consumed_at") @db.Timestamptz(6)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  shop Shop @relation(fields: [shopId, workspaceId], references: [id, workspaceId], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([shopId, actorId, status], map: "etsy_attempts_shop_actor_status_idx")
+  @@map("etsy_oauth_attempts")
+}
+
+model EtsyConnectionEvent {
+  id String @id @default(uuid())
+  shopId String @map("shop_id")
+  workspaceId String @map("workspace_id")
+  actorId String @map("actor_id")
+  actorName String @map("actor_name")
+  event String @db.VarChar(40)
+  details Json @db.JsonB
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  shop Shop @relation(fields: [shopId, workspaceId], references: [id, workspaceId], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([shopId, createdAt], map: "etsy_events_shop_created_idx")
+  @@map("etsy_connection_events")
 }

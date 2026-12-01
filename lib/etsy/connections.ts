@@ -1,0 +1,244 @@
+import "server-only";
+
+import { createHash, randomBytes, randomUUID } from "node:crypto";
+import type { EtsyOAuthAttempt, Prisma, PrismaClient } from "@/generated/prisma/client";
+import { getVerifiedWorkspaceActor, withWorkspaceAccess, WorkspaceAccessError, type WorkspaceAccess, type WorkspaceActor } from "@/lib/workspaces/access";
+import { assertEtsyIdentityAllowed, assertEtsyInitiatorAllowed, EtsyConfigurationError, etsyDeploymentSummary, type EtsyConfiguration } from "@/lib/etsy/config";
+import { EtsyCredentialError, type createEtsyCrypto } from "@/lib/etsy/crypto";
+import { EtsyProviderError, type EtsyIdentity, type EtsyProvider, type EtsyTokens } from "@/lib/etsy/provider";
+
+type Crypto = ReturnType<typeof createEtsyCrypto>;
+type StoredTokens = { accessToken: string; refreshToken: string; expiresAt: string; scopes: string[]; userId: string };
+type FailureCode = "consent_denied" | "expired" | "superseded" | "shop_mismatch" | "app_not_permitted" | "credential_unusable" | "provider_unavailable" | "provider_forbidden" | "invalid_callback";
+type CallbackResult = { workspaceId: string; shopId: string; attemptId: string; outcome: "confirmation_required" | "failed"; messageCode: FailureCode | "confirm_shop" };
+const activeAttemptStatuses = ["pending", "processing", "candidate", "confirming"];
+const attemptLifetime = 10 * 60_000;
+const operationLifetime = 120_000;
+const identitySelect = { id: true, name: true } as const;
+function hash(value: string) { return createHash("sha256").update(value).digest("hex"); }
+function context(kind: string, workspaceId: string, shopId: string, attemptId?: string) { return JSON.stringify(["etsy", kind, workspaceId, shopId, ...(attemptId ? [attemptId] : [])]); }
+function fields(input: unknown, allowed: readonly string[]): Record<string, unknown> {
+  if (!input || typeof input !== "object" || Array.isArray(input) || ![Object.prototype, null].includes(Object.getPrototypeOf(input)) || Object.keys(input).some((key) => !allowed.includes(key))) throw new WorkspaceAccessError(400, "Provide only the supported Etsy connection fields.");
+  return input as Record<string, unknown>;
+}
+function sessionHash(value: string) { if (typeof value !== "string" || !value || value.length > 500) throw new WorkspaceAccessError(403, "The initiating sign-in session is required."); return hash(value); }
+function attemptId(value: unknown) { if (typeof value !== "string" || !/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/iu.test(value)) throw new WorkspaceAccessError(400, "Choose a current Etsy consent attempt."); return value; }
+function failure(error: unknown): FailureCode {
+  if (error instanceof EtsyShopMismatchError) return "shop_mismatch";
+  if (error instanceof EtsyConfigurationError) return "app_not_permitted";
+  if (error instanceof EtsyCredentialError) return "credential_unusable";
+  if (error instanceof EtsyProviderError && ["unauthorized", "revoked"].includes(error.kind)) return "credential_unusable";
+  if (error instanceof EtsyProviderError && error.kind === "forbidden") return "provider_forbidden";
+  return "provider_unavailable";
+}
+class EtsyShopMismatchError extends Error { constructor() { super("The authorised Etsy shop differs from the shop previously verified for this local shop."); } }
+async function shop(tx: Prisma.TransactionClient, workspaceId: string, shopId: string) {
+  if (typeof shopId !== "string" || !shopId || shopId.length > 200) throw new WorkspaceAccessError(404, "Shop not found.");
+  const row = await tx.shop.findFirst({ where: { id: shopId, workspaceId }, select: identitySelect });
+  if (!row) throw new WorkspaceAccessError(404, "Shop not found."); return row;
+}
+function callbackResult(attempt: EtsyOAuthAttempt, messageCode: FailureCode | "confirm_shop"): CallbackResult { return { workspaceId: attempt.workspaceId, shopId: attempt.shopId, attemptId: attempt.id, outcome: messageCode === "confirm_shop" ? "confirmation_required" : "failed", messageCode }; }
+
+export function createEtsyConnectionService(config: { database: PrismaClient; provider: EtsyProvider; crypto: Crypto; configuration: EtsyConfiguration; now?: () => Date }) {
+  const { database, provider, crypto, configuration } = config;
+  const clock = config.now ?? (() => new Date());
+  const appFingerprint = hash(configuration.clientId);
+  function now() { const value = new Date(clock().getTime()); if (!Number.isFinite(value.getTime())) throw new WorkspaceAccessError(400, "A valid server time is required."); return value; }
+  function initiate(actor: WorkspaceActor) { try { assertEtsyInitiatorAllowed(configuration, actor.id); } catch { throw new WorkspaceAccessError(403, "This deployment or account is not permitted to start Etsy consent. Check the recorded app approval and permitted own-shop accounts."); } }
+  function identityAllowed(userId: string) { assertEtsyIdentityAllowed(configuration, userId); }
+  function storeTokens(tokens: EtsyTokens): StoredTokens { return { accessToken: tokens.accessToken, refreshToken: tokens.refreshToken, userId: tokens.userId, scopes: [...tokens.scopes], expiresAt: new Date(now().getTime() + tokens.expiresIn * 1000).toISOString() }; }
+  function decryptTokens(value: string, aad: string): StoredTokens {
+    try {
+      const tokens = JSON.parse(crypto.decrypt(value, aad)) as StoredTokens;
+      if (!tokens || typeof tokens.accessToken !== "string" || !tokens.accessToken || typeof tokens.refreshToken !== "string" || !tokens.refreshToken || typeof tokens.userId !== "string" || !/^[1-9]\d*$/u.test(tokens.userId) || !Array.isArray(tokens.scopes) || tokens.scopes.length !== 1 || tokens.scopes[0] !== "shops_r" || !Number.isFinite(Date.parse(tokens.expiresAt))) throw new Error();
+      return tokens;
+    } catch { throw new EtsyCredentialError(); }
+  }
+  function encryptTokens(tokens: StoredTokens, aad: string) { return crypto.encrypt(JSON.stringify(tokens), aad); }
+  async function audit(tx: Prisma.TransactionClient, access: WorkspaceAccess, actor: WorkspaceActor, shopId: string, event: string, details: Prisma.InputJsonObject, at: Date) {
+    const current = await getVerifiedWorkspaceActor(tx, actor);
+    await tx.etsyConnectionEvent.create({ data: { shopId, workspaceId: access.id, actorId: current.id, actorName: current.name, event, details, createdAt: at } });
+  }
+  async function view(tx: Prisma.TransactionClient, access: WorkspaceAccess, actor: WorkspaceActor, shopId: string, sessionId?: string) {
+    const localShop = await shop(tx, access.id, shopId); const at = now();
+    const link = await tx.etsyShopConnection.findUnique({ where: { shopId } });
+    const pendingHints = await tx.marketplaceConnection.findMany({ where: { workspaceId: access.id, shopId, marketplace: { equals: "etsy", mode: "insensitive" }, ...(link?.connectionId ? { id: { not: link.connectionId } } : {}) }, select: { id: true, externalShopId: true }, orderBy: [{ createdAt: "asc" }, { id: "asc" }], take: 20 });
+    const latestAttempt = sessionId ? await tx.etsyOAuthAttempt.findFirst({ where: { shopId, workspaceId: access.id, actorId: actor.id, sessionHash: sessionHash(sessionId) }, orderBy: [{ generation: "desc" }, { createdAt: "desc" }, { id: "desc" }] }) : null;
+    const currentAttempt = latestAttempt && latestAttempt.generation === link?.generation && latestAttempt.appFingerprint === appFingerprint;
+    const candidate = currentAttempt && latestAttempt.status === "candidate" && latestAttempt.expiresAt > at && latestAttempt.discoveredShopId && latestAttempt.discoveredShopName && latestAttempt.discoveredUserId && latestAttempt.healthCheckedAt
+      ? { attemptId: latestAttempt.id, shopId: latestAttempt.discoveredShopId, shopName: latestAttempt.discoveredShopName, userId: latestAttempt.discoveredUserId, expiresAt: latestAttempt.expiresAt, healthCheckedAt: latestAttempt.healthCheckedAt } : null;
+    let candidateAllowed = true;
+    if (candidate) { try { identityAllowed(candidate.userId); } catch { candidateAllowed = false; } }
+    const deployment = etsyDeploymentSummary(configuration, actor.id);
+    const appChanged = Boolean(link?.verifiedShopId && link.appFingerprint !== appFingerprint && link.status !== "disconnected");
+    let knownIdentityAllowed = true;
+    if (link?.etsyUserId) { try { identityAllowed(link.etsyUserId); } catch { knownIdentityAllowed = false; } }
+    const identityRestricted = Boolean(link?.verifiedShopId && link.status !== "disconnected" && !knownIdentityAllowed);
+    const status = appChanged || identityRestricted ? "reconnect_required" : link?.status === "connected" && link.encryptedTokens && link.verifiedShopId && link.connectionId && link.lastSuccessfulCheck ? "connected" : link?.status === "reconnect_required" ? "reconnect_required" : link?.status === "disconnected" ? "disconnected" : link || pendingHints.length ? "pending" : "not_connected";
+    const operationInProgress = Boolean(link?.operationId && link.operationExpiresAt && link.operationExpiresAt > at);
+    const events = await tx.etsyConnectionEvent.findMany({ where: { shopId, workspaceId: access.id }, select: { id: true, event: true, actorName: true, createdAt: true, details: true }, orderBy: [{ createdAt: "desc" }, { id: "desc" }], take: 20 });
+    return {
+      access, shop: localShop, connection: { status, verifiedShop: link?.verifiedShopId && link.verifiedShopName && link.etsyUserId ? { id: link.verifiedShopId, name: link.verifiedShopName, userId: link.etsyUserId } : null, lastSuccessfulCheck: link?.lastSuccessfulCheck ?? null, lastCheckAt: link?.lastCheckAt ?? null, checkOutcome: link?.checkOutcome ?? null, accessIssue: identityRestricted ? "app_not_permitted" : null, operationInProgress },
+      pendingHints, candidate: candidate ? { ...candidate, accessIssue: candidateAllowed ? null : "app_not_permitted" } : null, attempt: latestAttempt ? { status: activeAttemptStatuses.includes(latestAttempt.status) && latestAttempt.expiresAt <= at ? "expired" : latestAttempt.status, failureReason: latestAttempt.failureReason } : null,
+      deployment, actions: { canStart: deployment.canInitiate && !operationInProgress, canCheck: deployment.canInitiate && Boolean(link?.encryptedTokens) && !appChanged && knownIdentityAllowed && !operationInProgress, canDisconnect: Boolean(link && (link.status !== "disconnected" || currentAttempt && activeAttemptStatuses.includes(latestAttempt!.status))), canConfirm: Boolean(candidate && candidateAllowed && deployment.canInitiate && !operationInProgress) }, events,
+    };
+  }
+  async function healthy(initial: StoredTokens, expectedShopId: string | null) {
+    let tokens = initial; let rotated = false; let identity: EtsyIdentity | null = null;
+    try {
+      identityAllowed(initial.userId);
+      async function refresh() {
+        const updated = storeTokens(await provider.refresh(tokens.refreshToken));
+        if (updated.userId !== initial.userId) throw new EtsyProviderError("invalid_response");
+        tokens = updated; rotated = true;
+      }
+      if (Date.parse(tokens.expiresAt) <= now().getTime() + 30_000) await refresh();
+      try { identity = await provider.verify(tokens.accessToken); }
+      catch (error) { if (!(error instanceof EtsyProviderError) || error.kind !== "unauthorized" || rotated) throw error; await refresh(); identity = await provider.verify(tokens.accessToken); }
+      if (identity.userId !== tokens.userId) throw new EtsyProviderError("invalid_response");
+      identityAllowed(identity.userId);
+      if (expectedShopId && identity.shopId !== expectedShopId) throw new EtsyShopMismatchError();
+      return { tokens, rotated, identity, error: null };
+    } catch (error) { return { tokens, rotated, identity: null, error }; }
+  }
+  async function failAttempt(actor: WorkspaceActor, attempt: EtsyOAuthAttempt, code: FailureCode) {
+    return withWorkspaceAccess(database, actor, attempt.workspaceId, "manage", async (tx, access) => {
+      const current = await tx.etsyOAuthAttempt.findUnique({ where: { id: attempt.id } });
+      const link = await tx.etsyShopConnection.findUnique({ where: { shopId: attempt.shopId } });
+      if (current && ["processing", "confirming"].includes(current.status) && link?.generation === attempt.generation) {
+        await tx.etsyOAuthAttempt.update({ where: { id: attempt.id }, data: { status: "failed", failureReason: code, encryptedVerifier: null, encryptedCandidateTokens: null } });
+        await audit(tx, access, actor, attempt.shopId, "consent_failed", { attemptId: attempt.id, reason: code }, now());
+      }
+      return callbackResult(attempt, code);
+    });
+  }
+  return {
+    get(actor: WorkspaceActor, workspaceId: string, shopId: string, sessionId?: string) { return withWorkspaceAccess(database, actor, workspaceId, "manage", (tx, access) => view(tx, access, actor, shopId, sessionId)); },
+    start(actor: WorkspaceActor, workspaceId: string, shopId: string, sessionId: string) {
+      return withWorkspaceAccess(database, actor, workspaceId, "manage", async (tx, access) => {
+        await shop(tx, workspaceId, shopId); initiate(actor); const boundSession = sessionHash(sessionId); const at = now();
+        const previous = await tx.etsyShopConnection.findUnique({ where: { shopId } });
+        if (previous?.operationId && previous.operationExpiresAt && previous.operationExpiresAt > at) throw new WorkspaceAccessError(409, "An Etsy connection check is already in progress. Retry after it finishes.");
+        const link = await tx.etsyShopConnection.upsert({ where: { shopId }, create: { shopId, workspaceId, generation: 1, createdAt: at, updatedAt: at }, update: { generation: { increment: 1 }, operationId: null, operationExpiresAt: null, updatedAt: at } });
+        await tx.etsyOAuthAttempt.updateMany({ where: { shopId, status: { in: activeAttemptStatuses } }, data: { status: "cancelled", encryptedVerifier: null, encryptedCandidateTokens: null, failureReason: "superseded" } });
+        const id = randomUUID(); const state = randomBytes(32).toString("base64url"); const verifier = randomBytes(48).toString("base64url");
+        await tx.etsyOAuthAttempt.create({ data: { id, shopId, workspaceId, actorId: actor.id, sessionHash: boundSession, stateHash: hash(state), appFingerprint, encryptedVerifier: crypto.encrypt(verifier, context("verifier", workspaceId, shopId, id)), generation: link.generation, expiresAt: new Date(at.getTime() + attemptLifetime), createdAt: at } });
+        await audit(tx, access, actor, shopId, "consent_started", { attemptId: id, accessLevel: configuration.deployment.accessLevel }, at);
+        return { authorizationUrl: provider.authorizationUrl({ state, codeVerifier: verifier }), attemptId: id };
+      });
+    },
+    async callback(actor: WorkspaceActor, sessionId: string, input: unknown): Promise<CallbackResult> {
+      const data = fields(input, ["state", "code", "error"]); const boundSession = sessionHash(sessionId);
+      if (typeof data.state !== "string" || !/^[A-Za-z0-9_-]{43,128}$/u.test(data.state)) throw new WorkspaceAccessError(400, "The Etsy consent attempt is unavailable. Start a new connection attempt.");
+      const located = await database.etsyOAuthAttempt.findUnique({ where: { stateHash: hash(data.state) } });
+      if (!located || located.actorId !== actor.id || located.sessionHash !== boundSession) throw new WorkspaceAccessError(403, "Use the same verified account and sign-in session that started Etsy consent.");
+      const claim = await withWorkspaceAccess(database, actor, located.workspaceId, "manage", async (tx, access) => {
+        const attempt = await tx.etsyOAuthAttempt.findUniqueOrThrow({ where: { id: located.id } }); await shop(tx, access.id, attempt.shopId);
+        if (attempt.actorId !== actor.id || attempt.sessionHash !== boundSession || attempt.status !== "pending" || attempt.consumedAt) throw new WorkspaceAccessError(409, "This Etsy consent callback was already used. Start a new attempt.");
+        const link = await tx.etsyShopConnection.findUnique({ where: { shopId: attempt.shopId } }); const at = now();
+        const reason: FailureCode | null = attempt.expiresAt <= at ? "expired" : link?.generation !== attempt.generation || attempt.appFingerprint !== appFingerprint ? "superseded" : data.error ? "consent_denied" : typeof data.code !== "string" || !data.code ? "invalid_callback" : null;
+        await tx.etsyOAuthAttempt.update({ where: { id: attempt.id }, data: { consumedAt: at, status: reason ? "failed" : "processing", ...(reason ? { failureReason: reason, encryptedVerifier: null } : {}) } });
+        if (reason) { await audit(tx, access, actor, attempt.shopId, "consent_failed", { attemptId: attempt.id, reason }, at); return { attempt, reason, link }; }
+        initiate(actor); return { attempt, reason: null, link };
+      });
+      if (claim.reason) return callbackResult(claim.attempt, claim.reason);
+      try {
+        const verifier = crypto.decrypt(claim.attempt.encryptedVerifier!, context("verifier", claim.attempt.workspaceId, claim.attempt.shopId, claim.attempt.id));
+        const tokens = storeTokens(await provider.exchange({ code: data.code as string, codeVerifier: verifier }));
+        const health = await healthy(tokens, claim.link?.verifiedShopId ?? null);
+        if (health.error || !health.identity) return failAttempt(actor, claim.attempt, failure(health.error));
+        return withWorkspaceAccess(database, actor, claim.attempt.workspaceId, "manage", async (tx, access) => {
+          initiate(actor); identityAllowed(health.identity!.userId); const at = now();
+          const attempt = await tx.etsyOAuthAttempt.findUniqueOrThrow({ where: { id: claim.attempt.id } }); const link = await tx.etsyShopConnection.findUnique({ where: { shopId: attempt.shopId } });
+          if (attempt.status !== "processing" || link?.generation !== attempt.generation || attempt.expiresAt <= at) return callbackResult(attempt, "superseded");
+          if (link.verifiedShopId && link.verifiedShopId !== health.identity!.shopId) throw new EtsyShopMismatchError();
+          await tx.etsyOAuthAttempt.update({ where: { id: attempt.id }, data: { status: "candidate", encryptedVerifier: null, encryptedCandidateTokens: encryptTokens(health.tokens, context("candidate", access.id, attempt.shopId, attempt.id)), discoveredShopId: health.identity!.shopId, discoveredShopName: health.identity!.shopName, discoveredUserId: health.identity!.userId, healthCheckedAt: at } });
+          await audit(tx, access, actor, attempt.shopId, "shop_discovered", { attemptId: attempt.id, etsyShopId: health.identity!.shopId }, at);
+          return callbackResult(attempt, "confirm_shop");
+        });
+      } catch (error) { return failAttempt(actor, claim.attempt, failure(error)); }
+    },
+    async confirm(actor: WorkspaceActor, workspaceId: string, shopId: string, sessionId: string, input: unknown) {
+      const data = fields(input, ["attemptId"]); const id = attemptId(data.attemptId); const boundSession = sessionHash(sessionId);
+      const claim = await withWorkspaceAccess(database, actor, workspaceId, "manage", async (tx) => {
+        await shop(tx, workspaceId, shopId); initiate(actor); const attempt = await tx.etsyOAuthAttempt.findFirst({ where: { id, shopId, workspaceId, actorId: actor.id, sessionHash: boundSession } });
+        if (!attempt) throw new WorkspaceAccessError(403, "Confirm Etsy consent from its initiating shop and sign-in session.");
+        const link = await tx.etsyShopConnection.findUniqueOrThrow({ where: { shopId } });
+        if (attempt.status === "bound") return { attempt, link, alreadyBound: true };
+        if (attempt.status !== "candidate" || attempt.expiresAt <= now() || link.generation !== attempt.generation || attempt.appFingerprint !== appFingerprint || !attempt.encryptedCandidateTokens) throw new WorkspaceAccessError(409, "This Etsy shop confirmation is no longer current. Start a new consent attempt.");
+        try { identityAllowed(attempt.discoveredUserId!); }
+        catch { throw new WorkspaceAccessError(403, "The discovered Etsy account is outside this deployment's permitted app access. No stored candidate credential was used."); }
+        if (link.operationId && link.operationExpiresAt && link.operationExpiresAt > now()) throw new WorkspaceAccessError(409, "A connection operation is already in progress.");
+        await tx.etsyOAuthAttempt.update({ where: { id }, data: { status: "confirming" } });
+        return { attempt, link, alreadyBound: false };
+      });
+      if (claim.alreadyBound) return this.get(actor, workspaceId, shopId, sessionId);
+      let health: Awaited<ReturnType<typeof healthy>>;
+      try { health = await healthy(decryptTokens(claim.attempt.encryptedCandidateTokens!, context("candidate", workspaceId, shopId, id)), claim.link.verifiedShopId ?? claim.attempt.discoveredShopId); }
+      catch (error) { await failAttempt(actor, claim.attempt, failure(error)); return this.get(actor, workspaceId, shopId, sessionId); }
+      return withWorkspaceAccess(database, actor, workspaceId, "manage", async (tx, access) => {
+        await shop(tx, workspaceId, shopId); initiate(actor); const attempt = await tx.etsyOAuthAttempt.findUniqueOrThrow({ where: { id } }); const link = await tx.etsyShopConnection.findUniqueOrThrow({ where: { shopId } }); const at = now();
+        if (attempt.status !== "confirming" || link.generation !== attempt.generation || attempt.expiresAt <= at) throw new WorkspaceAccessError(409, "This Etsy confirmation was superseded. Start a current consent attempt.");
+        if (health.error || !health.identity) {
+          const code = failure(health.error); const retryable = ["provider_unavailable", "provider_forbidden"].includes(code);
+          await tx.etsyOAuthAttempt.update({ where: { id }, data: { status: retryable ? "candidate" : "failed", failureReason: code, encryptedCandidateTokens: retryable ? encryptTokens(health.tokens, context("candidate", workspaceId, shopId, id)) : null } });
+          await audit(tx, access, actor, shopId, "confirmation_failed", { reason: code, attemptId: id }, at); return view(tx, access, actor, shopId, sessionId);
+        }
+        identityAllowed(health.identity.userId);
+        if (health.identity.shopId !== attempt.discoveredShopId || link.verifiedShopId && link.verifiedShopId !== health.identity.shopId) throw new WorkspaceAccessError(409, "Etsy returned a different shop. Reconnect the shop originally verified for this local shop.");
+        const conflict = await tx.marketplaceConnection.findFirst({ where: { ownerId: access.ownerId, marketplace: { equals: "etsy", mode: "insensitive" }, externalShopId: health.identity.shopId, shopId: { not: shopId } }, select: { id: true } });
+        if (conflict) { await tx.etsyOAuthAttempt.update({ where: { id }, data: { status: "failed", failureReason: "shop_mismatch", encryptedCandidateTokens: null } }); await audit(tx, access, actor, shopId, "confirmation_failed", { reason: "shop_mismatch", attemptId: id }, at); return view(tx, access, actor, shopId, sessionId); }
+        let metadata = link.connectionId ? await tx.marketplaceConnection.findUnique({ where: { id: link.connectionId } }) : await tx.marketplaceConnection.findFirst({ where: { shopId, workspaceId, marketplace: "etsy", externalShopId: health.identity.shopId }, orderBy: [{ createdAt: "asc" }, { id: "asc" }] });
+        if (!metadata) metadata = await tx.marketplaceConnection.create({ data: { id: randomUUID(), shopId, workspaceId, ownerId: access.ownerId, marketplace: "etsy", externalShopId: health.identity.shopId, status: "connected", createdAt: at, updatedAt: at } });
+        else await tx.marketplaceConnection.update({ where: { id: metadata.id }, data: { status: "connected", updatedAt: at } });
+        await tx.etsyShopConnection.update({ where: { shopId }, data: { connectionId: metadata.id, verifiedShopId: health.identity.shopId, verifiedShopName: health.identity.shopName, etsyUserId: health.identity.userId, appFingerprint, status: "connected", encryptedTokens: encryptTokens(health.tokens, context("tokens", workspaceId, shopId)), credentialVersion: { increment: 1 }, generation: { increment: 1 }, operationId: null, operationExpiresAt: null, lastSuccessfulCheck: at, lastCheckAt: at, checkOutcome: "ok", updatedAt: at } });
+        await tx.etsyOAuthAttempt.update({ where: { id }, data: { status: "bound", encryptedCandidateTokens: null, failureReason: null } });
+        await audit(tx, access, actor, shopId, "connected", { etsyShopId: health.identity.shopId, accessLevel: configuration.deployment.accessLevel, approvalReference: configuration.deployment.approvalReference }, at);
+        return view(tx, access, actor, shopId, sessionId);
+      });
+    },
+    async check(actor: WorkspaceActor, workspaceId: string, shopId: string) {
+      const claim = await withWorkspaceAccess(database, actor, workspaceId, "manage", async (tx, access) => {
+        await shop(tx, workspaceId, shopId); initiate(actor); const link = await tx.etsyShopConnection.findUnique({ where: { shopId } }); const at = now();
+        if (!link?.encryptedTokens || link.status !== "connected" || !link.verifiedShopId) throw new WorkspaceAccessError(409, "Reconnect Etsy before checking this shop.");
+        // App-access changes must gate known identities before any stored
+        // credential is decrypted or sent to Etsy, not after the health call.
+        try { identityAllowed(link.etsyUserId!); }
+        catch { throw new WorkspaceAccessError(403, "The verified Etsy account is outside this deployment's permitted app access. Restore matching approval or use permitted consent for the original shop."); }
+        if (link.operationId && link.operationExpiresAt && link.operationExpiresAt > at) return { link, operationId: null };
+        if (link.operationId || link.appFingerprint !== appFingerprint) {
+          await tx.etsyShopConnection.update({ where: { shopId }, data: { status: "reconnect_required", encryptedTokens: null, operationId: null, operationExpiresAt: null, generation: { increment: 1 }, credentialVersion: { increment: 1 }, checkOutcome: "credential_unusable", lastCheckAt: at, updatedAt: at } });
+          if (link.connectionId) await tx.marketplaceConnection.update({ where: { id: link.connectionId }, data: { status: "reconnect_required", updatedAt: at } });
+          await audit(tx, access, actor, shopId, "credentials_paused", { reason: "credential_unusable", etsyShopId: link.verifiedShopId }, at); return { link, operationId: null };
+        }
+        const operationId = randomUUID(); await tx.etsyShopConnection.update({ where: { shopId }, data: { operationId, operationExpiresAt: new Date(at.getTime() + operationLifetime), updatedAt: at } }); return { link, operationId };
+      });
+      if (!claim.operationId) return this.get(actor, workspaceId, shopId);
+      let health: Awaited<ReturnType<typeof healthy>>;
+      try { health = await healthy(decryptTokens(claim.link.encryptedTokens!, context("tokens", workspaceId, shopId)), claim.link.verifiedShopId); }
+      catch (error) { health = { tokens: null as unknown as StoredTokens, rotated: false, identity: null, error }; }
+      return withWorkspaceAccess(database, actor, workspaceId, "manage", async (tx, access) => {
+        await shop(tx, workspaceId, shopId); const link = await tx.etsyShopConnection.findUnique({ where: { shopId } }); const at = now();
+        if (!link || link.operationId !== claim.operationId || link.generation !== claim.link.generation || link.credentialVersion !== claim.link.credentialVersion) return view(tx, access, actor, shopId);
+        const code = health.error ? failure(health.error) : null; const pause = code === "credential_unusable" || code === "shop_mismatch";
+        if (!health.error && health.identity) { initiate(actor); identityAllowed(health.identity.userId); }
+        await tx.etsyShopConnection.update({ where: { shopId }, data: { operationId: null, operationExpiresAt: null, lastCheckAt: at, checkOutcome: code ?? "ok", updatedAt: at, ...(pause ? { status: "reconnect_required", encryptedTokens: null, credentialVersion: { increment: 1 } } : health.rotated ? { encryptedTokens: encryptTokens(health.tokens, context("tokens", workspaceId, shopId)), credentialVersion: { increment: 1 } } : {}), ...(!health.error && health.identity ? { lastSuccessfulCheck: at, verifiedShopName: health.identity.shopName, etsyUserId: health.identity.userId, status: "connected" } : {}) } });
+        if (link.connectionId && (pause || !health.error)) await tx.marketplaceConnection.update({ where: { id: link.connectionId }, data: { status: pause ? "reconnect_required" : "connected", updatedAt: at } });
+        await audit(tx, access, actor, shopId, pause ? "credentials_paused" : health.error ? "check_retryable" : "connection_checked", { etsyShopId: link.verifiedShopId, ...(code ? { reason: code } : {}) }, at);
+        return view(tx, access, actor, shopId);
+      });
+    },
+    disconnect(actor: WorkspaceActor, workspaceId: string, shopId: string) {
+      return withWorkspaceAccess(database, actor, workspaceId, "manage", async (tx, access) => {
+        await shop(tx, workspaceId, shopId); const link = await tx.etsyShopConnection.findUnique({ where: { shopId } }); const at = now();
+        const cancelled = await tx.etsyOAuthAttempt.updateMany({ where: { shopId, status: { in: activeAttemptStatuses } }, data: { status: "cancelled", encryptedVerifier: null, encryptedCandidateTokens: null, failureReason: "superseded" } });
+        if (link && (link.status !== "disconnected" || link.encryptedTokens || cancelled.count)) {
+          await tx.etsyShopConnection.update({ where: { shopId }, data: { status: "disconnected", encryptedTokens: null, operationId: null, operationExpiresAt: null, credentialVersion: { increment: 1 }, generation: { increment: 1 }, updatedAt: at } });
+          if (link.connectionId) await tx.marketplaceConnection.update({ where: { id: link.connectionId }, data: { status: "disconnected", updatedAt: at } });
+          await audit(tx, access, actor, shopId, "disconnected", { etsyShopId: link.verifiedShopId }, at);
+        }
+        return view(tx, access, actor, shopId);
+      });
+    },
+  };
+}

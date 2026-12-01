@@ -27,3 +27,14 @@ test("Next development logging excludes invitation tokens and auth callbacks", (
   assert.equal(ignoreLoggingIncomingRequests({ url: "/service/enquiries" }, nextConfig.logging), false);
   assert.equal(nextConfig.logging && nextConfig.logging.serverFunctions, false);
 });
+
+test("Next development logging excludes Etsy state, authorisation codes and provider error descriptions", () => {
+  for (const url of [
+    "/api/etsy/callback?state=fixture-state&code=fixture-code",
+    "/api/etsy/callback?code=fixture-code&state=fixture-state",
+    "/api/etsy/callback?state=fixture-state&error=access_denied&error_description=private-provider-message",
+    "/api/etsy/callback?state=fixture-state&code=fixture-code&_rsc=example",
+  ]) assert.equal(ignoreLoggingIncomingRequests({ url }, nextConfig.logging), true);
+  assert.equal(ignoreLoggingIncomingRequests({ url: "/workspaces/example/shops/example/connections" }, nextConfig.logging), false);
+  assert.equal(nextConfig.logging && nextConfig.logging.serverFunctions, false, "Server Function arguments must not log OAuth or credential material.");
+});

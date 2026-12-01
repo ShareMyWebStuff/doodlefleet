@@ -33,7 +33,7 @@ export function SellerHeader({ workspaceRoles = {}, platformRole, intakeAccess =
   const approvalRoute = pathname.match(/^\/workspaces\/([a-zA-Z0-9_-]+)\/approvals(?:\/[a-zA-Z0-9_-]+)?$/);
   const brandRangeRoute = pathname.match(/^\/workspaces\/([a-zA-Z0-9_-]+)\/brand-range(?:\/[a-zA-Z0-9_-]+)?$/);
   const shopChecklistsRoute = pathname.match(/^\/workspaces\/([a-zA-Z0-9_-]+)\/(?:shop-checklists|shops\/[a-zA-Z0-9_-]+\/checklist(?:\/[a-zA-Z0-9_-]+)?)$/);
-  const shopsRoute = pathname.match(/^\/workspaces\/([a-zA-Z0-9_-]+)\/shops(?:\/setup|\/[a-zA-Z0-9_-]+\/setup)?$/);
+  const shopsRoute = pathname.match(/^\/workspaces\/([a-zA-Z0-9_-]+)\/shops(?:\/setup|\/[a-zA-Z0-9_-]+\/(?:setup|connections))?$/);
   const workspaceRoute = pathname.match(/^\/workspaces\/([a-zA-Z0-9_-]+)(?:\/|$)/);
   const homeHref = workspaceRoute ? `/workspaces/${workspaceRoute[1]}` : "/dashboard";
   const role = workspaceRoute ? workspaceRoles[workspaceRoute[1]] : platformRole === "seller" ? "owner" : undefined;

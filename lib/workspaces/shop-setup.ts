@@ -6,6 +6,7 @@ import { getVerifiedWorkspaceActor, withWorkspaceAccess, WorkspaceAccessError, t
 import { SHOP_SETUP_GROUPS, ShopSetupPolicyError, emptyShopSetupContent, normalizeShopSetupContent, normalizeShopSetupChannel, optionalShopSetupText, safeShopSetupUrl, shopSetupFields, shopSetupRequestKey, shopSetupText, type ShopSetupContent, type ShopSetupGroup } from "@/lib/workspaces/shop-setup-policy";
 import { normalizeShopChecklistDetails, validateCompletedShopChecklistDetails } from "@/lib/workspaces/shop-checklist-policy";
 import { TaskPolicyError, taskToday, validateTaskDate } from "@/lib/workspaces/task-policy";
+import { etsyProofSelect, marketplaceConnectionStatus, type ConnectionWithProof } from "@/lib/etsy/status";
 
 export type ShopSetupPolicyRecord = { itemId: string; market: { code: string; label: string }; revision: number; details: Record<string, string | null>; merchantDisposition: "completed" | "not_applicable" | null; notApplicableReason: string | null; reviewStatus: string; latestVersion: number | null; acceptedVersion: number | null; reviewerName: string | null; checklistHref: string };
 export type ShopSetupConfiguration = { revision: number; channel: string; content: ShopSetupContent; updatedAt: Date | null };
@@ -46,7 +47,12 @@ function localGroup(value: ShopSetupContent, group: ShopSetupGroup): unknown { r
 function groupRevisions(row: ShopConfiguration | null): Record<ShopSetupGroup, number> { const stored = row ? row.groupRevisions as Record<string, unknown> : {}; return Object.fromEntries(SHOP_SETUP_GROUPS.map(({ key }) => [key, typeof stored[key] === "number" ? stored[key] : row?.revision ?? 0])) as Record<ShopSetupGroup, number>; }
 function groupFingerprint(workspaceId: string, shopId: string, row: ShopConfiguration | null, group: ShopSetupGroup, records: ShopSetupPolicyRecord[]) { const current = configuration(row); return hash({ workspaceId, shopId, channel: current.channel, group, revision: groupRevisions(row)[group], value: group === "policies" ? policyValue(records) : localGroup(current.content, group) }); }
 function overallFingerprint(workspaceId: string, shopId: string, row: ShopConfiguration | null, records: ShopSetupPolicyRecord[]) { const current = configuration(row); return hash({ workspaceId, shopId, configuration: current, policies: policyValue(records) }); }
-function connection(channelName: string, records: { id: string; marketplace: string; status: string }[]) { const matching = records.filter((row) => row.marketplace.trim().toLowerCase().replace(/\s+/gu, "-") === channelName); const statuses = new Set(matching.map((row) => row.status)); return { status: matching.length === 0 ? "not_connected" : statuses.size === 1 ? matching[0].status : "multiple", records }; }
+function connection(channelName: string, rawRecords: (ConnectionWithProof & { id: string })[]) {
+  const records = rawRecords.map((row) => ({ id: row.id, marketplace: row.marketplace, status: marketplaceConnectionStatus(row) }));
+  const matching = records.filter((row) => row.marketplace.trim().toLowerCase().replace(/\s+/gu, "-") === channelName); const statuses = new Set(matching.map((row) => row.status));
+  const managed = rawRecords.filter((row) => row.marketplace.trim().toLowerCase().replace(/\s+/gu, "-") === channelName && row.etsyVerification?.verifiedShopId);
+  return { status: managed.length === 1 ? marketplaceConnectionStatus(managed[0]) : matching.length === 0 ? "not_connected" : statuses.size === 1 ? matching[0].status : "multiple", records };
+}
 async function savedConfiguration(tx: Prisma.TransactionClient, shopId: string) { const row = await tx.shopConfiguration.findUnique({ where: { shopId } }); if (!row) throw new WorkspaceAccessError(409, "Save this shop's local settings before recording channel checks or buyer reviews."); return row; }
 
 export function createShopSetupService(config: { database: PrismaClient; now?: () => Date }) {
@@ -57,7 +63,7 @@ export function createShopSetupService(config: { database: PrismaClient; now?: (
       return withWorkspaceAccess(database, actor, workspaceId, "manage", async (tx, access) => {
         const data = fields(input ?? {}, ["page"]); const currentPage = page(data.page);
         const total = await tx.shop.count({ where: { workspaceId } });
-        const records = await tx.shop.findMany({ where: { workspaceId }, include: { configuration: true, connections: { select: { id: true, marketplace: true, status: true } } }, orderBy: [{ updatedAt: "desc" }, { id: "asc" }], take: 25, skip: (currentPage - 1) * 25 });
+        const records = await tx.shop.findMany({ where: { workspaceId }, include: { configuration: true, connections: { select: { id: true, marketplace: true, status: true, etsyVerification: { select: etsyProofSelect } } } }, orderBy: [{ updatedAt: "desc" }, { id: "asc" }], take: 25, skip: (currentPage - 1) * 25 });
         return { access, records: records.map((shop) => { const current = configuration(shop.configuration); return { id: shop.id, name: shop.name, channel: current.channel, revision: current.revision, updatedAt: shop.configuration?.updatedAt ?? shop.updatedAt, connection: connection(current.channel, shop.connections) }; }), total, page: currentPage, pageSize: 25 };
       });
     },
@@ -66,7 +72,7 @@ export function createShopSetupService(config: { database: PrismaClient; now?: (
         const shop = await shopRecord(tx, workspaceId, shopId); const data = fields(input ?? {}, ["reviewsPage"]); const reviewsPage = page(data.reviewsPage);
         const row = await tx.shopConfiguration.findUnique({ where: { shopId } }); const current = configuration(row); const policyRecords = await policies(tx, workspaceId, shopId);
         const currentFingerprint = overallFingerprint(workspaceId, shopId, row, policyRecords);
-        const connections = await tx.marketplaceConnection.findMany({ where: { shopId, workspaceId }, select: { id: true, marketplace: true, status: true }, orderBy: { id: "asc" } });
+        const connections = await tx.marketplaceConnection.findMany({ where: { shopId, workspaceId }, select: { id: true, marketplace: true, status: true, etsyVerification: { select: etsyProofSelect } }, orderBy: { id: "asc" } });
         const groups = [];
         for (const group of SHOP_SETUP_GROUPS) {
           const latest = await tx.shopChannelConfirmation.findFirst({ where: { shopId, group: group.key }, orderBy: { sequence: "desc" } }); const token = groupFingerprint(workspaceId, shopId, row, group.key, policyRecords);

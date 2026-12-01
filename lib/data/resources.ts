@@ -8,6 +8,7 @@ import { getDatabase } from "@/lib/db";
 import { resolvePersonalWorkspace } from "@/lib/data/workspaces";
 import { WorkspaceAccessError, withWorkspaceAccess } from "@/lib/workspaces/access";
 import { recordInitialListingVersion, updateListingForApproval } from "@/lib/workspaces/approvals";
+import { etsyProofSelect, marketplaceConnectionStatus } from "@/lib/etsy/status";
 
 export type ResourceName = "listings" | "shops" | "orders" | "connections";
 type Value = string | null;
@@ -39,7 +40,11 @@ const baseSelect = { id: true, createdAt: true, updatedAt: true } as const;
 const listingSelect = { ...baseSelect, title: true, status: true } as const;
 const shopSelect = { ...baseSelect, name: true } as const;
 const orderSelect = { ...baseSelect, shopId: true, listingId: true, reference: true, status: true } as const;
-const connectionSelect = { ...baseSelect, shopId: true, marketplace: true, externalShopId: true, status: true } as const;
+const connectionSelect = { ...baseSelect, shopId: true, marketplace: true, externalShopId: true, status: true, etsyVerification: { select: etsyProofSelect } } as const;
+type StoredConnection = Prisma.MarketplaceConnectionGetPayload<{ select: typeof connectionSelect }>;
+function connectionRecord(row: StoredConnection): ResourceRecord {
+  return { id: row.id, shopId: row.shopId, marketplace: row.marketplace, externalShopId: row.externalShopId, status: marketplaceConnectionStatus(row), createdAt: row.createdAt, updatedAt: row.updatedAt };
+}
 type ReadDatabase = Pick<Prisma.TransactionClient, "listing" | "shop" | "order" | "marketplaceConnection">;
 
 export type ResourceRecord = {
@@ -134,7 +139,7 @@ async function findInWorkspace(database: ReadDatabase, resource: ResourceName, w
       case "listings": return database.listing.findFirst({ where, select: listingSelect });
       case "shops": return database.shop.findFirst({ where, select: shopSelect });
       case "orders": return database.order.findFirst({ where, select: orderSelect });
-      case "connections": return database.marketplaceConnection.findFirst({ where, select: connectionSelect });
+      case "connections": return database.marketplaceConnection.findFirst({ where, select: connectionSelect }).then((row) => row ? connectionRecord(row) : null);
     }
   })();
   if (!record) throw new ResourceError("Record not found.", 404);
@@ -153,6 +158,12 @@ async function verifyRelations(database: ReadDatabase, workspaceId: string, reso
   }
 }
 
+async function assertEditableConnectionMetadata(database: Prisma.TransactionClient, workspaceId: string, shopId: string) {
+  const verified = await database.etsyShopConnection.findFirst({ where: { shopId, workspaceId }, select: { verifiedShopId: true, encryptedTokens: true } });
+  const attempt = await database.etsyOAuthAttempt.findFirst({ where: { shopId, workspaceId, status: { in: ["pending", "processing", "candidate", "confirming"] } }, select: { id: true } });
+  if (verified?.verifiedShopId || verified?.encryptedTokens || attempt) throw new ResourceError("Manage this shop's Etsy link through Connections. Generic metadata cannot replace or remove provider-verified authority.", 409);
+}
+
 // Injection is for tests and server-only composition. Callers must pass the
 // authenticated session user, never an ID or role read from submitted input.
 export function createResourceRepository(database: PrismaClient) {
@@ -166,7 +177,7 @@ export function createResourceRepository(database: PrismaClient) {
         case "listings": return database.listing.findMany({ ...query, select: listingSelect });
         case "shops": return database.shop.findMany({ ...query, select: shopSelect });
         case "orders": return database.order.findMany({ ...query, select: orderSelect });
-        case "connections": return database.marketplaceConnection.findMany({ ...query, select: connectionSelect });
+        case "connections": return (await database.marketplaceConnection.findMany({ ...query, select: connectionSelect })).map(connectionRecord);
       }
     },
 
@@ -196,8 +207,10 @@ export function createResourceRepository(database: PrismaClient) {
           case "orders": return await database.order.create({
             data: { ...base, shopId: requiredString(fields, "shopId"), listingId: fields.listingId, reference: requiredString(fields, "reference"), status: optionalString(fields, "status") }, select: orderSelect,
           });
-          case "connections": return await database.marketplaceConnection.create({
-            data: { ...base, shopId: requiredString(fields, "shopId"), marketplace: requiredString(fields, "marketplace"), externalShopId: requiredString(fields, "externalShopId") }, select: connectionSelect,
+          case "connections": return await withWorkspaceAccess(database, actor, workspace.id, "manage", async (transaction) => {
+            await verifyRelations(transaction, workspace.id, resource, fields);
+            await assertEditableConnectionMetadata(transaction, workspace.id, requiredString(fields, "shopId"));
+            return connectionRecord(await transaction.marketplaceConnection.create({ data: { ...base, shopId: requiredString(fields, "shopId"), marketplace: requiredString(fields, "marketplace"), externalShopId: requiredString(fields, "externalShopId") }, select: connectionSelect }));
           });
         }
       } catch (error) {
@@ -219,6 +232,17 @@ export function createResourceRepository(database: PrismaClient) {
             return findInWorkspace(transaction, resource, workspace.id, id);
           });
         }
+        if (resource === "connections") {
+          return await withWorkspaceAccess(database, actor, workspace.id, "manage", async (transaction) => {
+            const previous = await transaction.marketplaceConnection.findFirst({ where, select: { shopId: true } });
+            if (!previous) throw new ResourceError("Record not found.", 404);
+            await assertEditableConnectionMetadata(transaction, workspace.id, previous.shopId);
+            if (fields.shopId && fields.shopId !== previous.shopId) await assertEditableConnectionMetadata(transaction, workspace.id, fields.shopId);
+            await verifyRelations(transaction, workspace.id, resource, fields);
+            await transaction.marketplaceConnection.updateMany({ where, data: { shopId: optionalString(fields, "shopId"), marketplace: optionalString(fields, "marketplace"), externalShopId: optionalString(fields, "externalShopId"), updatedAt } });
+            return findInWorkspace(transaction, resource, workspace.id, id);
+          });
+        }
         return await database.$transaction(async (transaction) => {
           await verifyRelations(transaction, workspace.id, resource, fields);
           const result = await (() => {
@@ -226,9 +250,6 @@ export function createResourceRepository(database: PrismaClient) {
               case "shops": return transaction.shop.updateMany({ where, data: { name: optionalString(fields, "name"), updatedAt } });
               case "orders": return transaction.order.updateMany({
                 where, data: { shopId: optionalString(fields, "shopId"), listingId: fields.listingId, reference: optionalString(fields, "reference"), status: optionalString(fields, "status"), updatedAt },
-              });
-              case "connections": return transaction.marketplaceConnection.updateMany({
-                where, data: { shopId: optionalString(fields, "shopId"), marketplace: optionalString(fields, "marketplace"), externalShopId: optionalString(fields, "externalShopId"), updatedAt },
               });
             }
           })();
@@ -246,12 +267,20 @@ export function createResourceRepository(database: PrismaClient) {
       const workspace = await resolvePersonalWorkspace(database, actor);
       const where = { id, workspaceId: workspace.id };
       try {
+        if (resource === "connections") {
+          await withWorkspaceAccess(database, actor, workspace.id, "manage", async (transaction) => {
+            const record = await transaction.marketplaceConnection.findFirst({ where, select: { shopId: true } });
+            if (!record) throw new ResourceError("Record not found.", 404);
+            await assertEditableConnectionMetadata(transaction, workspace.id, record.shopId);
+            await transaction.marketplaceConnection.deleteMany({ where });
+          });
+          return;
+        }
         const result = await (() => {
           switch (resource) {
             case "listings": return database.listing.deleteMany({ where });
             case "shops": return database.shop.deleteMany({ where });
             case "orders": return database.order.deleteMany({ where });
-            case "connections": return database.marketplaceConnection.deleteMany({ where });
           }
         })();
         if (result.count !== 1) throw new ResourceError("Record not found.", 404);

@@ -557,6 +557,66 @@ Changed-file map:
 | Existing journey/navigation | Original shop setup page/actions, PP-010 checklist actions (refresh related setup), workspace Home component, seller header/navigation/workspace picker, workspace My work page |
 | Verification | `tests/shop-setup.integration.test.ts`, `README.md` |
 
+## PP-012: Verify and connect an Etsy shop
+
+Open **Shops → the selected shop → Connections** from its setup screen. Only the current verified workspace owner can start consent, confirm a discovered shop, check access or disconnect. Existing Operator, Reviewer, intake, service-plan and platform Admin roles do not grant connection management. No new delegated connection-manager grant is introduced in this slice.
+
+Etsy currently requires authorization-code consent with PKCE S256 and an exact registered HTTPS callback. Requests use the app keystring and shared secret in the `x-api-key` header. This implementation requests only `shops_r`, resolves `/v3/application/users/me`, then validates the returned shop and owner through `/v3/application/shops/{shop_id}`. It requests no listing, publication, transaction or order scopes. Sources checked on 1 December 2026: [authentication](https://developers.etsy.com/documentation/essentials/authentication/), [request standards](https://developers.etsy.com/documentation/essentials/requests/) and [official endpoint specification](https://www.etsy.com/openapi/generated/oas/3.0.0.json).
+
+Existing pending marketplace records remain unverified hints. Consent creates a short-lived attempt bound to the initiating account, sign-in session, workspace and local shop. State is stored as a hash and consumed once; the PKCE verifier and candidate credentials are encrypted. Etsy's discovered name and numeric shop ID appear for explicit merchant confirmation. Confirmation performs a fresh identity/health check before binding. Later consent can reconnect only the shop originally verified for that local record. Denied, expired, superseded or wrong-shop attempts cannot replace a working connection.
+
+**Connected** requires a separate provider-verification record and a successful server check. Seller CRUD cannot set that proof, move/delete a managed connection, or replace its identity using an unverified ID. Shop setup and generic seller reads use proof-derived status; preserved pending hints cannot mask the verified primary link. The screen shows the verified Etsy shop and last successful check even when access later needs recovery.
+
+Credentials use AES-256-GCM with a separate stable encryption key and context bound to the workspace/shop or consent attempt. Token exchange and refresh stay server-side. Provider bodies, codes, tokens and credentials are excluded from client DTOs, audit details and application errors. The callback immediately redirects to a clean shop URL, uses `no-referrer`/private no-store responses, and is excluded from Next development request logging. Server Function argument logging stays disabled. Configure any deployment proxy/access logging to omit callback query strings as well; do not enable credential/header/body debug logging.
+
+Connection checks enforce current deployment permission for the already-known Etsy account before using its credentials, claim an operation before contacting Etsy, then recheck authority and the operation generation before committing. Removing an account from the permitted own-shop list blocks provider use while retaining historical check evidence. Concurrent checks share the refresh result instead of rotating a credential twice. A successful refresh followed by a timeout/rate limit retains the new encrypted token pair and the earlier successful verification, allowing a retry. Confirmed unusable credentials pause local Etsy use and require reconnecting the original shop. Disconnect clears local credentials and active consent attempts, prevents an in-flight request from restoring them, records the actor/time and preserves local drafts and shop configuration.
+
+### Deployment approval and environment
+
+Etsy distinguishes **Seller**, **Personal** and **Commercial** access. Seller access is for the registered seller's own shop; Personal access can support limited approved uses beyond that, while Commercial approval supports broader seller onboarding. PeppyPress deliberately restricts Seller/Personal deployments to explicit PeppyPress and Etsy account allowlists. Broad third-party onboarding remains closed until the operator records matching Commercial approval and permitted scope. Merchant consent cannot grant deployment approval. See [Etsy's current access guidance](https://developers.etsy.com/documentation/).
+
+| Variable | Required value / purpose |
+| --- | --- |
+| `ETSY_APP_ACCESS_LEVEL` | `disabled` by default; record the actual `seller`, `personal` or `commercial` approval. |
+| `ETSY_CLIENT_ID` | Etsy app API keystring, kept server-side. |
+| `ETSY_SHARED_SECRET` | The shared secret from the same approved Etsy app. |
+| `ETSY_REDIRECT_URI` | Exact registered `https://YOUR-DOMAIN/api/etsy/callback`, on the `BETTER_AUTH_URL` origin. |
+| `ETSY_TOKEN_ENCRYPTION_KEY` | Independent 32-byte base64 AES key; generate using `crypto.randomBytes(32).toString('base64')`. Keep it stable and back it up securely. Losing/changing it requires reconnecting credentials encrypted with the old key. |
+| `ETSY_APP_APPROVAL_REFERENCE` | Non-sensitive reference to the actual Etsy app approval record. |
+| `ETSY_APP_APPROVED_AT` | Actual approval date, `YYYY-MM-DD`. |
+| `ETSY_APP_APPROVED_SCOPES` | Scopes actually permitted by that approval; this slice requires and requests `shops_r` only. |
+| `ETSY_ALLOWED_USER_IDS` | Comma-separated permitted PeppyPress account IDs for Seller/Personal mode. |
+| `ETSY_ALLOWED_ETSY_USER_IDS` | Comma-separated approved Etsy account IDs for Seller/Personal mode; verified after consent. |
+
+Never prefix these settings with `NEXT_PUBLIC_`. App approval is operator configuration, not a merchant-editable switch. Empty/disabled configuration leaves the Connections screen readable with onboarding unavailable. Plain `http://localhost:3000` remains usable for the rest of PeppyPress; real Etsy consent requires the registered HTTPS origin, for example a development domain or HTTPS tunnel. Each environment needs its own exact registered callback, app configuration and token-encryption key.
+
+Migration: `prisma/migrations/20261202070000_etsy_verified_connections/migration.sql` adds provider-proof/credential, consent-attempt and audit records plus scoped metadata relations. Existing shops, pending connection hints, drafts, setup, checklist evidence and buyer reviews are preserved. Database guards prevent changing a verified shop's binding and protect consumed consent context and audit history. With dev stopped, run `npm run db:up`, then `npm run db:migrate`, and restart. The migration is already named. Releases use `npm run db:migrate:deploy`.
+
+### Manual own-shop smoke test
+
+1. Register/use an actually approved Etsy app in the [developer portal](https://www.etsy.com/developers). Confirm its current access level, permitted scope and callback requirements there. Populate the environment above from that app's records, using a valid HTTPS `BETTER_AUTH_URL` and exact callback. Record your permitted PeppyPress and numeric Etsy account IDs for Seller/Personal mode. A local shop ID hint or a public shop lookup is not consent.
+2. Start the migrated app on that HTTPS origin and sign in as the verified owner of an existing PeppyPress shop. Create a disposable local draft so its preservation can be checked. Open the shop's **Connections** link: an old hint remains **Pending**, never Connected.
+3. Choose **Connect Etsy**, sign in to the intended Etsy owner account and review the read-only shop consent. Back in PeppyPress, verify the discovered shop name and ID before choosing **Confirm this Etsy shop and connect**. Refresh and check that the verified identity and successful check time persist.
+4. Choose **Check connection**. Confirm a new successful check and no token values in browser responses or application/proxy logs. Saving local setup or channel confirmations must not independently change connection status.
+5. Use Etsy's own connected-app controls to revoke consent, then check again in PeppyPress. Confirm that operations pause and **Reconnect** is offered. Reconnect as the original Etsy owner and explicitly confirm the same shop. A different shop must be rejected without replacing the original binding.
+6. Choose **Disconnect Etsy**. Confirm local credentials stop being used and the draft, shop setup, policies and buyer reviews remain. Disconnection in PeppyPress stops local use; manage any provider-side app consent through Etsy itself.
+
+Verification on 1 December 2026: `npm run lint`, `npm run typecheck`, `npm test` (232 passed; none failed or skipped) and `npm run build` all passed. The focused Etsy/provider/logging run passed 28 checks. Database tests applied the real migrations to disposable PostgreSQL data; existing authentication email tests captured messages locally. The persistent development database was not migrated or reset.
+
+A separate browser fixture passed 14 checks using CosyHousePrints, isolated local HTTPS, real sign-in and mocked Etsy consent/API responses. It demonstrated Pending → discovered identity → explicit confirmation → successful health check → Connected, reload persistence, replay/wrong-shop/denied-consent rejection, rate-limit retry, revoked-access recovery, original-shop reconnection and disconnect. Drafts, setup and pending hints survived. There were no browser errors or horizontal overflow at 360px and 1280px, and actual application logs excluded fixture OAuth states, callback codes and credentials. Temporary browser, server and database resources were cleaned up.
+
+Live verification is separate from automated fixtures. No real Etsy app credentials or merchant consent were supplied in this task, so live own-shop consent, account approval and a real provider health check remain operator/merchant steps using the procedure above.
+
+Changed-file map:
+
+| Area | Files |
+| --- | --- |
+| Schema/migration | `prisma/schema.prisma`, `prisma/migrations/20261202070000_etsy_verified_connections/migration.sql` |
+| Provider/security | `lib/etsy/{config.ts,provider.ts,crypto.ts,connections.ts,status.ts,runtime.ts,commands.ts,http.ts}` |
+| Connections UI/API | `shops/[shopId]/connections/{page.tsx,actions.ts}`, `components/etsy/action-form.tsx`, `app/api/workspaces/[workspaceId]/shops/[shopId]/connections/etsy/route.ts`, `app/api/etsy/callback/route.ts` |
+| Existing journey | Selected shop setup page, seller header, `lib/data/resources.ts`, `lib/workspaces/shop-setup.ts` |
+| Configuration/verification | `.env.example`, `next.config.ts`, `tests/etsy-provider.test.ts`, `tests/etsy-connections.integration.test.ts`, `tests/invitation-logging.test.ts`, `README.md` |
+
 ## Environment settings
 
 Use different databases **and different auth secrets** for local development, Railway development, and production. Keep each environment's secret stable across its own deployments/replicas. Do not copy `.env.local` or its example database credentials to Railway. Real environment files, generated Prisma Client, and database dumps are ignored by Git; `.env.example` contains placeholders/local examples only.
