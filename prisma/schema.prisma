@@ -393,6 +393,10 @@ model Shop {
   orders    Order[]
   connections MarketplaceConnection[]
   checklists ShopChecklist[]
+  configuration ShopConfiguration?
+  channelConfirmations ShopChannelConfirmation[]
+  buyerReviews ShopBuyerReview[]
+  setupEvents ShopSetupEvent[]
 
   @@unique([id, ownerId])
   @@unique([id, workspaceId])
@@ -1000,4 +1004,87 @@ model ShopChecklistEvent {
 
   @@index([itemId, createdAt], map: "shop_checklist_events_item_idx")
   @@map("shop_checklist_events")
+}
+
+// PP-011 records local setup, separate channel confirmations and append-only
+// buyer review evidence. None of these records authorises a connection.
+model ShopConfiguration {
+  shopId String @id @map("shop_id")
+  workspaceId String @map("workspace_id")
+  channel String @db.VarChar(40)
+  revision Int @default(1)
+  content Json @db.JsonB
+  groupRevisions Json @map("group_revisions") @db.JsonB
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @default(now()) @map("updated_at") @db.Timestamptz(6)
+  shop Shop @relation(fields: [shopId, workspaceId], references: [id, workspaceId], onDelete: Cascade, onUpdate: NoAction)
+
+  @@unique([shopId, workspaceId], map: "shop_configurations_scope_key")
+  @@map("shop_configurations")
+}
+
+model ShopChannelConfirmation {
+  id String @id @default(uuid())
+  sequence Int @default(autoincrement())
+  shopId String @map("shop_id")
+  workspaceId String @map("workspace_id")
+  requestKey String @map("request_key") @db.Uuid
+  group String @db.VarChar(24)
+  channel String @db.VarChar(40)
+  fingerprint String @db.VarChar(64)
+  configurationRevision Int @map("configuration_revision")
+  confirmationDate DateTime @map("confirmation_date") @db.Date
+  reference String @db.VarChar(240)
+  actorId String @map("actor_id")
+  actorName String @map("actor_name")
+  recordedAt DateTime @default(now()) @map("recorded_at") @db.Timestamptz(6)
+  shop Shop @relation(fields: [shopId, workspaceId], references: [id, workspaceId], onDelete: Cascade, onUpdate: NoAction)
+
+  @@unique([shopId, requestKey], map: "shop_channel_confirmations_request_key")
+  @@index([shopId, group, recordedAt], map: "shop_channel_confirmations_shop_group_idx")
+  @@map("shop_channel_confirmations")
+}
+
+model ShopBuyerReview {
+  id String @id @default(uuid())
+  sequence Int @default(autoincrement())
+  shopId String @map("shop_id")
+  workspaceId String @map("workspace_id")
+  requestKey String @map("request_key") @db.Uuid
+  device String @db.VarChar(8)
+  channel String @db.VarChar(40)
+  shopUrl String @map("shop_url") @db.VarChar(2048)
+  reviewDate DateTime @map("review_date") @db.Date
+  outcome String @db.VarChar(12)
+  issues String? @db.VarChar(4000)
+  nextAction String? @map("next_action") @db.VarChar(2000)
+  configurationRevision Int @map("configuration_revision")
+  fingerprint String @db.VarChar(64)
+  followUpToId String? @map("follow_up_to_id")
+  actorId String @map("actor_id")
+  actorName String @map("actor_name")
+  recordedAt DateTime @default(now()) @map("recorded_at") @db.Timestamptz(6)
+  shop Shop @relation(fields: [shopId, workspaceId], references: [id, workspaceId], onDelete: Cascade, onUpdate: NoAction)
+  followUpTo ShopBuyerReview? @relation("ShopBuyerFollowUp", fields: [followUpToId, shopId, workspaceId, device], references: [id, shopId, workspaceId, device], onDelete: NoAction, onUpdate: NoAction)
+  followUps ShopBuyerReview[] @relation("ShopBuyerFollowUp")
+
+  @@unique([shopId, requestKey], map: "shop_buyer_reviews_request_key")
+  @@unique([id, shopId, workspaceId, device], map: "shop_buyer_reviews_scope_key")
+  @@index([shopId, recordedAt], map: "shop_buyer_reviews_shop_recorded_idx")
+  @@map("shop_buyer_reviews")
+}
+
+model ShopSetupEvent {
+  id String @id @default(uuid())
+  shopId String @map("shop_id")
+  workspaceId String @map("workspace_id")
+  event String @db.VarChar(32)
+  actorId String @map("actor_id")
+  actorName String @map("actor_name")
+  details Json @db.JsonB
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  shop Shop @relation(fields: [shopId, workspaceId], references: [id, workspaceId], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([shopId, createdAt], map: "shop_setup_events_shop_created_idx")
+  @@map("shop_setup_events")
 }

@@ -31,7 +31,7 @@ async function ShopSetup({ params }: { params: Promise<{ workspaceId: string }> 
       <p className="mt-3 text-muted-foreground">Save a name to organise your shop in PeppyPress. Marketplace authorisation is a later step.</p>
       <ShopSetupForm workspaceId={workspaceId} />
     </section>
-    {data.shops.length > 0 && <section className="mt-6 rounded-xl border bg-card p-6"><h2 className="text-xl font-semibold">Saved local shops</h2><ul className="mt-4 space-y-3">{data.shops.map((shop) => <li key={shop.id} className="[overflow-wrap:anywhere]"><Link href={`/workspaces/${workspaceId}/shops/${shop.id}/checklist`} prefetch={false} className="inline-flex min-h-11 items-center text-primary underline underline-offset-4">{shop.name} — open ownership and policy checklist</Link></li>)}</ul></section>}
+    {data.shops.length > 0 && <section className="mt-6 rounded-xl border bg-card p-6"><h2 className="text-xl font-semibold">Saved local shops</h2><ul className="mt-4 space-y-3">{data.shops.map((shop) => <li key={shop.id} className="[overflow-wrap:anywhere]"><Link href={`/workspaces/${workspaceId}/shops/${shop.id}/setup`} prefetch={false} className="inline-flex min-h-11 items-center text-primary underline underline-offset-4">{shop.name} — open shop setup</Link></li>)}</ul><Link href={`/workspaces/${workspaceId}/shops`} prefetch={false} className="mt-4 inline-flex min-h-11 items-center text-primary underline underline-offset-4">View all shops</Link></section>}
   </main>;
 }
 

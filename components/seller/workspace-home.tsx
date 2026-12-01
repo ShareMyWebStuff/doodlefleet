@@ -88,7 +88,8 @@ export function WorkspaceHome({ home, workspaces, user, isPersonal, milestoneOpt
 
     {permissions.canManageShop && <section className="mt-7 rounded-xl border bg-card p-5 text-card-foreground sm:p-6" aria-labelledby="shops-heading">
       <div className="flex flex-wrap items-center justify-between gap-3"><h2 id="shops-heading" className="text-xl font-semibold">Your local shops</h2><Link href={`${workspacePath}/shops/setup`} prefetch={false} className={textLink}>{home.shops.length ? "Add a local shop" : "Set up my shop"}</Link></div>
-      {home.shops.length ? <ul className="mt-3 divide-y">{home.shops.map((shop) => <li key={shop.id} className="py-3 font-medium [overflow-wrap:anywhere]"><Link href={`${workspacePath}/shops/${shop.id}/checklist`} prefetch={false} className={textLink}>{shop.name} — ownership and policy checklist</Link></li>)}</ul> : <p className="mt-3 text-muted-foreground">Save a local name whenever you are ready.</p>}
+      {home.shops.length ? <ul className="mt-3 divide-y">{home.shops.map((shop) => <li key={shop.id} className="py-3 font-medium [overflow-wrap:anywhere]"><Link href={`${workspacePath}/shops/${shop.id}/setup`} prefetch={false} className={textLink}>{shop.name} — open shop setup</Link></li>)}</ul> : <p className="mt-3 text-muted-foreground">Save a local name whenever you are ready.</p>}
+      {home.shops.length > 0 && <Link href={`${workspacePath}/shops`} prefetch={false} className={textLink}>View all shops</Link>}
       <p className="mt-3 text-sm text-muted-foreground">Marketplace authorisation is a later step.</p>
     </section>}
     {access.role === "owner" && <Link href={`/settings/people?workspace=${access.id}`} className={`${textLink} mt-5`}>Settings → People and permissions</Link>}

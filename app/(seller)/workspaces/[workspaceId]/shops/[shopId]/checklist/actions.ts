@@ -23,6 +23,7 @@ export async function initializeShopChecklist(_previous: ChecklistActionState, f
   const path = "/workspaces/" + workspaceId + "/shops/" + shopId + "/checklist";
   revalidatePath(path);
   revalidatePath("/workspaces/" + workspaceId + "/shop-checklists");
+  revalidatePath("/workspaces/" + workspaceId + "/shops/" + shopId + "/setup");
   redirect(path + "?market=" + encodeURIComponent(market));
 }
 export async function updateShopChecklist(_previous: ChecklistActionState, form: FormData): Promise<ChecklistActionState> {
@@ -50,6 +51,7 @@ export async function updateShopChecklist(_previous: ChecklistActionState, form:
   revalidatePath(path);
   revalidatePath(path + "/" + itemId);
   revalidatePath("/workspaces/" + workspaceId + "/shop-checklists");
+  revalidatePath("/workspaces/" + workspaceId + "/shops/" + shopId + "/setup");
   if (openVersion !== null) redirect(path + "/" + itemId + "?version=" + openVersion);
   return { success: "Checklist updated." };
 }

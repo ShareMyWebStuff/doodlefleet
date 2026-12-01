@@ -516,6 +516,47 @@ Changed-file map:
 | Existing journey | Shop setup page, workspace Home component, seller header/navigation/workspace picker, workspace My work page |
 | Verification | `tests/shop-checklists.integration.test.ts`, `README.md` |
 
+## PP-011: Shop setup and channel configuration
+
+**Home → Set up my shop** still creates a local shop, then opens its named setup editor at `/workspaces/[workspaceId]/shops/[shopId]/setup`. **Shops** lists manageable shops in the active workspace, with direct setup links, intended channel and actual connection metadata. The personal `/shops` entry resolves the personal workspace. Saved shop links on Home and the original create-shop screen also open the editor. **Shop checks** and the authoritative PP-010 checklist remain available.
+
+Shop management uses the existing verified workspace-owner permission. Operator, Reviewer, intake, service-plan and platform Admin roles do not grant shop setup access. Every page, action and API rechecks current authority and the shop's workspace. Forms carry their exact shop ID and saved revision. Shop switching clears unsaved configuration, validation/action messages, channel-confirmation inputs and buyer-review inputs, including when Next.js restores a hidden Activity route. The server still rejects stale writes and reviews after another saved revision or material policy edit.
+
+The editor has six areas: ordered **Shop sections**, **Branding** logo/banner references, **About and FAQs** with ordered questions, **Policies**, **Delivery and processing**, and structured **Product options** such as print size, frame and personalisation. Add, remove and reorder controls are native keyboard buttons. Changes save locally under **Edited in PeppyPress**. This slice references existing artwork; it does not upload files.
+
+Policies are read directly from this shop's PP-010 **04.05** records for each market. The setup screen shows applicable version labels, not-applicable reasons and current review status, with links to the authoritative wording/history. It does not maintain a second policy editor or copy legal terms into shop configuration. Blank policy records cannot be confirmed on the channel; applicable wording/version fields or explicit not-applicable reasons must be recorded first. Earlier acceptance never approves changed wording.
+
+Each area has a separate **Completed on the channel** confirmation: a date, short reference, authenticated actor and server recording time bound to its saved values and intended channel. Editing a confirmed area marks it **needs checking on the channel**; an unchanged save preserves confirmation, and edits to another area do not invalidate it. Returning values to an older version still requires a fresh check. A policy review decision without changed wording does not invalidate a channel confirmation.
+
+Connection labels come from real `MarketplaceConnection` rows matching the intended channel. No matching row shows **Not connected**; pending metadata shows **Pending**. Other recorded connections are listed separately. Saving configuration, recording channel confirmation or recording a buyer review never changes these rows, makes a marketplace call or asserts that Etsy received settings.
+
+Desktop and mobile buyer checks are independent. Each immutable record saves the public shop URL reviewed, review date, authenticated reviewer, outcome, findings/resolution notes, follow-up action and server timestamp. Issues require findings and a next action. A follow-up can attach only to the same shop, device and channel and cannot predate its parent. A successful follow-up leaves the original issue and its evidence in history. Material local or policy changes flag earlier buyer checks for rechecking. Duplicate requests retain one original record; reused request keys with different evidence fail. History is paged and retains all earlier records.
+
+Migration: `prisma/migrations/20261202060000_shop_setup_configuration/migration.sql` adds configuration, channel-confirmation, buyer-review and setup-audit records. It preserves existing shops, connection state and PP-010 evidence/decisions. Composite foreign keys enforce shop/workspace and follow-up scope; database guards protect immutable evidence. With dev stopped, run `npm run db:up`, then `npm run db:migrate`, and restart. The migration is already named. Releases use `npm run db:migrate:deploy`. No new environment variables or provider credentials are required.
+
+Home-to-buyer-review walkthrough:
+
+1. As a verified owner, use **Home → Set up my shop** to save **CosyHousePrints**. The new shop opens in its setup editor; **Shops** and Home now reopen that same record.
+2. Add **Nursery Prints** and **Botanical Prints**, use the move buttons to set their order, reference the logo/banner, add About text and an FAQ about frames. Record a UK delivery profile and processing estimate. Add **Print size → A3** and **Frame → Unframed / Oak-framed** as separate offered values, then save and refresh.
+3. Open the policy link to complete or review the shop's authoritative UK policy record in PP-010, then return to setup. Its version labels and review status appear without creating another policy record.
+4. Apply/check saved values on the channel's own website. Under **Check saved values on the channel**, record a Branding confirmation with its date and a short reference. Change the local banner reference and save: Branding now needs checking again, while the real connection remains **Not connected** or its recorded **Pending** state.
+5. Open the public shop on desktop and record **Passed** with the URL and review date. Record a mobile check with **Issues found**, for example the banner crops the logo, and the next action to correct its crop. After correcting/checking the banner, choose that mobile record under **Follow up an earlier review**, record **Passed**, and explain the resolution. Refresh: both the original issue and follow-up remain visible.
+6. Create a second shop through **Shops → Set up my shop**. Switch by the shop links and confirm its configuration, policies, confirmation forms and review history remain separate. Leave invalid or unsaved input in one shop, switch away and reopen it: saved values return with fresh form state.
+
+Verification on 1 December 2026: `npm run lint`, `npm run typecheck`, `npm test` (**205 passed**, including **19 PP-011 checks**) and `npm run build` passed. The disposable PostgreSQL tests use real verified sessions and captured invitation emails. They cover genuine PP-010 migration preservation/schema consistency, ordering and refresh, actual connection metadata, group confirmation and unchanged/reverted values, authoritative policy/NA records, stale forms, immutable buyer follow-ups, retries/concurrency, actor/date validation, shop/workspace isolation and fresh authority.
+
+The production Chrome walkthrough passed **16 checks**, including Home-to-create-to-editor navigation, the CosyHousePrints range/FAQ/delivery/options, channel confirmation followed by a changed setting, desktop pass/mobile issue/resolved follow-up history, native shop switching and browser Back/Forward with cleared form/errors and fresh evidence request keys, a real PP-010 policy edit returning fresh to setup, denied Operator/cross-workspace requests, keyboard controls and 360px/desktop layouts. There were no browser/runtime errors, horizontal overflow or same-client PostgreSQL warnings. Connection metadata remained pending and no operational listings/tasks were fabricated. All temporary browser, app and database processes were cleaned up. The persistent development database was not reset or migrated.
+
+Changed-file map:
+
+| Area | Files |
+| --- | --- |
+| Data | `prisma/schema.prisma`, `prisma/migrations/20261202060000_shop_setup_configuration/migration.sql` |
+| Workflow/validation | `lib/workspaces/shop-setup.ts`, `shop-setup-policy.ts`, `shop-setup-runtime.ts`, `shop-setup-commands.ts` |
+| UI/API | `app/(seller)/shops/page.tsx`, `app/(seller)/workspaces/[workspaceId]/shops/page.tsx`, `shops/[shopId]/setup/{page.tsx,actions.ts}`, `components/shops/{forms.tsx,presentation.tsx}`, `app/api/workspaces/[workspaceId]/shops/[shopId]/setup/route.ts` |
+| Existing journey/navigation | Original shop setup page/actions, PP-010 checklist actions (refresh related setup), workspace Home component, seller header/navigation/workspace picker, workspace My work page |
+| Verification | `tests/shop-setup.integration.test.ts`, `README.md` |
+
 ## Environment settings
 
 Use different databases **and different auth secrets** for local development, Railway development, and production. Keep each environment's secret stable across its own deployments/replicas. Do not copy `.env.local` or its example database credentials to Railway. Real environment files, generated Prisma Client, and database dumps are ignored by Git; `.env.example` contains placeholders/local examples only.
