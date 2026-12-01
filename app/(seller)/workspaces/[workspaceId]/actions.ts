@@ -22,6 +22,8 @@ export async function saveWorkspaceDraft(_previous: DraftFormState, data: FormDa
     return { error: "Your draft could not be saved. Please try again." };
   }
   revalidatePath(`/workspaces/${workspaceId}`);
+  revalidatePath(`/workspaces/${workspaceId}/approvals`);
+  revalidatePath(`/workspaces/${workspaceId}/work`);
   const listingId = data.get("id");
   if (typeof listingId === "string" && listingId) revalidatePath(`/workspaces/${workspaceId}/listings/${listingId}`);
   revalidatePath("/dashboard");

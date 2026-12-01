@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { CreateTaskForm } from "@/components/seller/task-forms";
 import { WorkFilterError, WorkFilterForm, WorkViewTabs } from "@/components/seller/work-filters";
 import { WorkspacePicker } from "@/components/seller/workspace-picker";
+import { OwnerApprovalNotifications } from "@/components/seller/approval-notifications";
 import { getDatabase } from "@/lib/db";
 import { listAccessibleWorkspaces, WorkspaceAccessError } from "@/lib/workspaces/access";
 import { requireWorkspacePageSession } from "@/lib/workspaces/pages";
@@ -43,7 +44,8 @@ async function MyWork({ params, searchParams }: Props) {
       <p className="mt-3 font-medium [overflow-wrap:anywhere]">Active workspace: {options.access.name}</p>
       <p className="mt-2 text-sm text-muted-foreground">Workspace owner: {options.assignees.find((person) => person.id === options.access.ownerId)?.name ?? "Owner"}. Each task has its own assignee.</p>
       <WorkspacePicker workspaces={workspaces} activeId={workspaceId} userId={user.id} platformRole={user.role} destination="work" />
-      <div className="flex flex-wrap gap-5"><Link href={`/workspaces/${workspaceId}`} className="inline-flex min-h-11 items-center text-primary underline underline-offset-4">Workspace drafts</Link><a href="#create-task" className="inline-flex min-h-11 items-center text-primary underline underline-offset-4">Create from a checklist</a></div>
+      <div className="flex flex-wrap gap-5"><Link href={`/workspaces/${workspaceId}`} className="inline-flex min-h-11 items-center text-primary underline underline-offset-4">Workspace drafts</Link><Link prefetch={false} href={`/workspaces/${workspaceId}/approvals`} className="inline-flex min-h-11 items-center text-primary underline underline-offset-4">Approvals</Link><a href="#create-task" className="inline-flex min-h-11 items-center text-primary underline underline-offset-4">Create from a checklist</a></div>
+      <OwnerApprovalNotifications workspaceId={workspaceId} />
       <WorkViewTabs workspaceId={workspaceId} filters={filters} />
       <WorkFilterForm key={`${workspaceId}:${query}`} workspaceId={workspaceId} filters={filters} assignees={assignees} />
       <p className="mt-3 text-sm text-muted-foreground">Dates follow Europe/London. A task due today becomes overdue tomorrow; completed tasks are excluded.</p>
@@ -55,7 +57,7 @@ async function MyWork({ params, searchParams }: Props) {
             <caption className="sr-only">Tasks in {options.access.name}</caption>
             <thead><tr className="border-b">{["Task", "Assignee", "Due date", "Status / next action", "Related item"].map((heading) => <th scope="col" key={heading} className="px-3 py-3 font-semibold">{heading}</th>)}</tr></thead>
             <tbody>{result.tasks.map((task) => <tr key={task.id} className="border-b last:border-0">
-              <th scope="row" className="max-w-xs px-3 py-4 font-medium [overflow-wrap:anywhere]"><Link prefetch={false} href={`/workspaces/${workspaceId}/work/${task.id}${suffix}`} className="inline-block py-2 text-primary underline underline-offset-4">{task.title}</Link><p className="mt-1 text-xs text-muted-foreground">Checklist {task.checklistSourceId}</p></th>
+              <th scope="row" className="max-w-xs px-3 py-4 font-medium [overflow-wrap:anywhere]"><Link prefetch={false} href={`/workspaces/${workspaceId}/work/${task.id}${suffix}`} className="inline-block py-2 text-primary underline underline-offset-4">{task.title}</Link><p className="mt-1 text-xs text-muted-foreground">{task.kind === "approval" ? "Approval request" : `Checklist ${task.checklistSourceId}`}</p></th>
               <td className="px-3 py-4">{task.assignee?.name ?? "Unassigned"}{task.needsReassignment && <p className="mt-1 text-sm text-destructive">Access unavailable — needs reassignment</p>}</td>
               <td className="whitespace-nowrap px-3 py-4">{task.dueDate ? <time dateTime={task.dueDate}>{task.dueDate}</time> : "No due date"}{isTaskOverdue(task, now) && <p className="mt-1 text-destructive">Overdue</p>}</td>
               <td className="max-w-xs px-3 py-4 [overflow-wrap:anywhere]">{TASK_STATUS_LABELS[task.status]}{task.nextAction && <p className="mt-2 text-muted-foreground">Next: {task.nextAction}</p>}</td>

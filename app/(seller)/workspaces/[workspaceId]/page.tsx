@@ -35,6 +35,7 @@ async function WorkspaceDrafts({ params }: { params: Promise<{ workspaceId: stri
       <WorkspacePicker workspaces={workspaces} activeId={workspaceId} userId={user.id} platformRole={user.role} />
       <div className="flex flex-wrap gap-4">
         {canEdit && <Link href={`/workspaces/${workspaceId}/work`} prefetch={false} className="font-medium text-primary underline underline-offset-4">Work → My work</Link>}
+        <Link href={`/workspaces/${workspaceId}/approvals`} prefetch={false} className="font-medium text-primary underline underline-offset-4">Work → Approvals</Link>
         {access.role === "owner" && <Link href={`/settings/people?workspace=${workspaceId}`} className="font-medium text-primary underline underline-offset-4">People and permissions</Link>}
       </div>
       <div className="mt-6 grid items-start gap-6 lg:grid-cols-2">
@@ -43,6 +44,7 @@ async function WorkspaceDrafts({ params }: { params: Promise<{ workspaceId: stri
           <p className="mt-2 text-sm text-muted-foreground">Up to 100 recent drafts. Refresh to see the latest changes.</p>
           {drafts.length ? <ul className="mt-4 divide-y">{drafts.map((draft) => <li key={draft.id} className="py-5">
             <Link href={`/workspaces/${workspaceId}/listings/${draft.id}`} prefetch={false} className="font-medium text-primary underline underline-offset-4 [overflow-wrap:anywhere]">Open draft: {draft.title}</Link>
+            {canEdit && <p className="mt-3"><Link href={`/workspaces/${workspaceId}/listings/${draft.id}#draft-approvals`} prefetch={false} className="font-medium text-primary underline underline-offset-4">Request approval</Link></p>}
             {canEdit ? <WorkspaceDraftForm workspaceId={workspaceId} workspaceName={access.name} draft={draft} /> : <p className="font-medium [overflow-wrap:anywhere]">{draft.title}</p>}
           </li>)}</ul> : <p className="mt-4 text-muted-foreground">No drafts yet.</p>}
         </section>

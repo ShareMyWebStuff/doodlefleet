@@ -1,0 +1,324 @@
+import "server-only";
+
+import type { Listing, Prisma, PrismaClient } from "@/generated/prisma/client";
+import {
+  getVerifiedWorkspaceActor, withWorkspaceAccess, WorkspaceAccessError,
+  type WorkspaceAccess, type WorkspaceActor,
+} from "@/lib/workspaces/access";
+import { ApprovalPolicyError, parseApprovalFilters, type ApprovalStatus } from "@/lib/workspaces/approval-policy";
+import { TaskPolicyError, validateTaskDate } from "@/lib/workspaces/task-policy";
+
+const reviewInclude = {
+  listing: { select: { id: true, title: true, titleVersion: true, status: true } },
+  events: { orderBy: [{ sequence: "asc" }, { id: "asc" }], select: { id: true, event: true, actorId: true, actorName: true, details: true, createdAt: true } },
+} as const satisfies Prisma.ApprovalRequestInclude;
+type StoredApproval = Prisma.ApprovalRequestGetPayload<{ include: typeof reviewInclude }>;
+type Person = { id: string; name: string };
+type ApprovalEventName = "requested" | "approver_authorized" | "approved" | "changes_requested" | "superseded";
+export type ApprovalRecord = {
+  id: string; workspaceId: string; listingId: string; titleVersion: number;
+  submittedTitle: string; previousTitle: string | null; changeSummary: string; dueDate: string; status: ApprovalStatus;
+  requester: Person; approver: Person;
+  decision: { actorId: string; actorName: string; decision: "approved" | "changes_requested"; reason: string; createdAt: Date } | null;
+  taskId: string; canDecide: boolean; canAuthorize: boolean; currentTitleVersion: number; currentTitle: string | null;
+  authorizedById: string | null; authorizedAt: Date | null; createdAt: Date; events: StoredApproval["events"];
+};
+
+function fields(input: unknown, allowed: readonly string[]): Record<string, unknown> {
+  if (!input || typeof input !== "object" || Array.isArray(input) || ![Object.prototype, null].includes(Object.getPrototypeOf(input))) {
+    throw new WorkspaceAccessError(400, "Provide valid approval details.");
+  }
+  if (Object.keys(input).some((key) => !allowed.includes(key))) throw new WorkspaceAccessError(400, "The request contains a field that cannot be changed.");
+  return input as Record<string, unknown>;
+}
+function titleVersion(value: unknown): number {
+  if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 1 || value > 2_147_483_647) throw new WorkspaceAccessError(400, "Provide the title version shown in the review.");
+  return value;
+}
+function text(value: unknown, label: string, max: number): string {
+  if (typeof value !== "string" || !value.trim() || value.trim().length > max) throw new WorkspaceAccessError(400, `${label} must contain between 1 and ${max} characters.`);
+  return value.trim();
+}
+function approvalDate(value: unknown): Date {
+  try { return new Date(`${validateTaskDate(value)}T00:00:00.000Z`); }
+  catch (error) {
+    if (error instanceof TaskPolicyError) throw new WorkspaceAccessError(400, error.message);
+    throw error;
+  }
+}
+function canAct(request: StoredApproval, access: WorkspaceAccess, actor: WorkspaceActor): boolean {
+  if (request.approverId !== actor.id) return false;
+  if (access.role === "owner") return request.approverId === access.ownerId;
+  return access.role === "reviewer" && request.authorizedById === access.ownerId && request.authorizedAt !== null;
+}
+function record(request: StoredApproval, access: WorkspaceAccess, actor: WorkspaceActor): ApprovalRecord {
+  const liveVersion = request.listing.status === "draft" && request.listing.titleVersion === request.titleVersion && request.listing.title === request.submittedTitle;
+  return {
+    id: request.id, workspaceId: request.workspaceId, listingId: request.listingId, titleVersion: request.titleVersion,
+    submittedTitle: request.submittedTitle, previousTitle: request.previousTitle, changeSummary: request.changeSummary,
+    dueDate: request.dueDate.toISOString().slice(0, 10), status: request.status as ApprovalStatus,
+    requester: { id: request.requesterId, name: request.requesterName }, approver: { id: request.approverId, name: request.approverName },
+    decision: request.decisionActorId && request.decisionActorName && request.decisionAt && (request.status === "approved" || request.status === "changes_requested")
+      ? { actorId: request.decisionActorId, actorName: request.decisionActorName, decision: request.status, reason: request.decisionReason ?? "", createdAt: request.decisionAt } : null,
+    taskId: request.taskId, canDecide: request.status === "pending" && liveVersion && canAct(request, access, actor),
+    canAuthorize: access.role === "owner" && request.status === "pending" && liveVersion,
+    currentTitleVersion: request.listing.titleVersion, currentTitle: request.listing.status === "draft" ? request.listing.title : null,
+    authorizedById: request.authorizedById, authorizedAt: request.authorizedAt, createdAt: request.createdAt, events: request.events,
+  };
+}
+async function findRequest(transaction: Prisma.TransactionClient, access: WorkspaceAccess, actor: WorkspaceActor, id: string): Promise<StoredApproval> {
+  if (typeof id !== "string" || !id || id.length > 200) throw new WorkspaceAccessError(404, "Approval request not found.");
+  const request = await transaction.approvalRequest.findFirst({
+    where: { id, workspaceId: access.id, ...(access.role === "reviewer" ? { approverId: actor.id } : {}) }, include: reviewInclude,
+  });
+  if (!request) throw new WorkspaceAccessError(404, "Approval request not found.");
+  return request;
+}
+async function draft(transaction: Prisma.TransactionClient, workspaceId: string, id: string) {
+  if (typeof id !== "string" || !id || id.length > 200) throw new WorkspaceAccessError(404, "Draft not found.");
+  const listing = await transaction.listing.findFirst({ where: { id, workspaceId, status: "draft" } });
+  if (!listing) throw new WorkspaceAccessError(404, "Draft not found.");
+  return listing;
+}
+async function approvers(transaction: Prisma.TransactionClient, access: WorkspaceAccess) {
+  const owner = await transaction.user.findFirst({ where: { id: access.ownerId, role: "seller", emailVerified: true, banned: false }, select: { id: true, name: true } });
+  const reviewers = access.role === "owner" ? await transaction.user.findMany({
+    where: { emailVerified: true, banned: false, role: { in: ["seller", "admin"] }, workspaceMemberships: { some: { workspaceId: access.id, role: "reviewer" } } },
+    select: { id: true, name: true }, orderBy: [{ name: "asc" }, { id: "asc" }],
+  }) : [];
+  return [...(owner ? [{ ...owner, role: "owner" as const }] : []), ...reviewers.map((person) => ({ ...person, role: "reviewer" as const }))];
+}
+async function namedApprover(transaction: Prisma.TransactionClient, access: WorkspaceAccess, input: unknown) {
+  const id = input === undefined || input === null || input === "" ? access.ownerId : input;
+  if (typeof id !== "string" || !id || id.length > 200) throw new WorkspaceAccessError(400, "Choose a current merchant approver.");
+  if (access.role !== "owner" && id !== access.ownerId) throw new WorkspaceAccessError(403, "Only the workspace owner can authorise a Reviewer for this request.");
+  const person = (await approvers(transaction, access)).find((candidate) => candidate.id === id);
+  if (!person) throw new WorkspaceAccessError(400, "Choose the verified workspace owner or a current verified Reviewer.");
+  return person;
+}
+async function appendApprovalEvent(transaction: Prisma.TransactionClient, id: string, actor: Person, event: ApprovalEventName, details: Prisma.InputJsonObject, createdAt: Date) {
+  await transaction.approvalEvent.create({ data: { approvalRequestId: id, actorId: actor.id, actorName: actor.name, event, details, createdAt } });
+}
+async function notifyOwner(transaction: Prisma.TransactionClient, request: { id: string; titleVersion: number; submittedTitle: string }, ownerId: string, event: "requested" | "approved" | "changes_requested" | "superseded", at: Date) {
+  const label = event === "requested" ? "submitted for review" : event === "approved" ? "approved" : event === "changes_requested" ? "returned with changes requested" : "superseded by a draft change";
+  await transaction.approvalNotification.create({ data: {
+    approvalRequestId: request.id, recipientId: ownerId, event, message: `“${request.submittedTitle}” (title version ${request.titleVersion}) was ${label}. Open the approval request to review the details.`, createdAt: at,
+  } });
+}
+async function taskEvent(transaction: Prisma.TransactionClient, taskId: string, actor: Person, event: string, details: Prisma.InputJsonObject, createdAt: Date) {
+  await transaction.workspaceTaskEvent.create({ data: { taskId, actorId: actor.id, actorName: actor.name, event, details, createdAt } });
+}
+async function closeApprovalTask(transaction: Prisma.TransactionClient, taskId: string, actor: Person, evidence: string, at: Date) {
+  const task = await transaction.workspaceTask.findUniqueOrThrow({ where: { id: taskId }, select: { kind: true, status: true, version: true } });
+  if (task.kind !== "approval") throw new WorkspaceAccessError(409, "The approval task is unavailable.");
+  if (task.status === "completed") return;
+  await transaction.workspaceTask.update({ where: { id: taskId }, data: { status: "completed", nextAction: null, version: { increment: 1 }, updatedAt: at } });
+  const completion = await transaction.workspaceTaskCompletion.create({ data: {
+    taskId, taskVersion: task.version + 1, actorId: actor.id, actorName: actor.name, evidence: evidence.slice(0, 4000), createdAt: at,
+  }, select: { id: true } });
+  await taskEvent(transaction, taskId, actor, "completed", { completionId: completion.id, from: task.status, source: "approval" }, at);
+}
+async function correctionAssignee(transaction: Prisma.TransactionClient, workspaceId: string, ownerId: string, requesterId: string) {
+  const user = await transaction.user.findFirst({
+    where: { id: requesterId, emailVerified: true, banned: false, OR: [
+      { id: ownerId, role: "seller" },
+      { role: { in: ["seller", "admin"] }, workspaceMemberships: { some: { workspaceId, role: "operator" } } },
+    ] }, select: { id: true },
+  });
+  return user?.id ?? ownerId;
+}
+async function openCorrectionTask(transaction: Prisma.TransactionClient, request: StoredApproval, ownerId: string, actor: Person, reason: string, at: Date) {
+  const assigneeId = await correctionAssignee(transaction, request.workspaceId, ownerId, request.requesterId);
+  const task = await transaction.workspaceTask.findUniqueOrThrow({ where: { id: request.taskId }, select: { assigneeId: true, status: true } });
+  const nextAction = `Changes requested: ${reason}\nEdit the draft and request approval for a new title version.`.slice(0, 2000);
+  await transaction.workspaceTask.update({ where: { id: request.taskId }, data: { status: "blocked", assigneeId, nextAction, version: { increment: 1 }, updatedAt: at } });
+  await taskEvent(transaction, request.taskId, actor, "status_changed", { from: task.status, to: "blocked", source: "approval", nextAction }, at);
+  if (assigneeId !== task.assigneeId) await taskEvent(transaction, request.taskId, actor, "assigned", { from: task.assigneeId, to: assigneeId, source: "approval" }, at);
+}
+
+/** Caller holds the workspace lock and has authorised the listing write. */
+export async function recordInitialListingVersion(transaction: Prisma.TransactionClient, actor: WorkspaceActor, listing: Pick<Listing, "id" | "workspaceId" | "title" | "titleVersion">): Promise<void> {
+  const person = await getVerifiedWorkspaceActor(transaction, actor);
+  const existing = await transaction.listingTitleVersion.findUnique({ where: { listingId_titleVersion: { listingId: listing.id, titleVersion: listing.titleVersion } } });
+  if (existing) {
+    if (existing.title !== listing.title || existing.workspaceId !== listing.workspaceId) throw new WorkspaceAccessError(409, "The draft title no longer matches its recorded version.");
+    return;
+  }
+  await transaction.listingTitleVersion.create({ data: {
+    listingId: listing.id, workspaceId: listing.workspaceId, titleVersion: listing.titleVersion, title: listing.title,
+    actorId: person.id, actorName: person.name,
+  } });
+}
+
+/** All supported listing writers share this helper inside the workspace lock. */
+export async function updateListingForApproval(
+  transaction: Prisma.TransactionClient, actor: WorkspaceActor, workspaceId: string, id: string,
+  input: { title?: string; status?: string }, draftOnly = false,
+): Promise<Listing> {
+  const before = await transaction.listing.findFirst({ where: { id, workspaceId, ...(draftOnly ? { status: "draft" } : {}) } });
+  if (!before) throw new WorkspaceAccessError(404, "Record not found.");
+  const person = await getVerifiedWorkspaceActor(transaction, actor);
+  const nextTitle = input.title === undefined ? before.title : text(input.title, "Title", 200);
+  const nextStatus = input.status === undefined ? before.status : input.status;
+  if (!["draft", "active", "archived"].includes(nextStatus)) throw new WorkspaceAccessError(400, "Listing status is invalid.");
+  await recordInitialListingVersion(transaction, actor, before);
+  const changedTitle = nextTitle !== before.title;
+  const at = new Date();
+  const changed = await transaction.listing.updateMany({
+    where: { id, workspaceId, titleVersion: before.titleVersion },
+    data: { title: nextTitle, status: nextStatus, titleVersion: changedTitle ? { increment: 1 } : undefined, updatedAt: at },
+  });
+  if (changed.count !== 1) throw new WorkspaceAccessError(409, "The listing changed. Refresh before saving again.");
+  if (changedTitle) await transaction.listingTitleVersion.create({ data: {
+    listingId: id, workspaceId, titleVersion: before.titleVersion + 1, title: nextTitle, actorId: person.id, actorName: person.name, createdAt: at,
+  } });
+  if (changedTitle || nextStatus !== "draft") {
+    const pending = await transaction.approvalRequest.findMany({ where: { workspaceId, listingId: id, status: "pending" } });
+    for (const request of pending) {
+      await transaction.approvalRequest.update({ where: { id: request.id }, data: { status: "superseded", updatedAt: at } });
+      await appendApprovalEvent(transaction, request.id, person, "superseded", { titleVersion: request.titleVersion, currentTitleVersion: before.titleVersion + Number(changedTitle), listingStatus: nextStatus }, at);
+      await closeApprovalTask(transaction, request.taskId, person, `Review of title version ${request.titleVersion} was superseded by a draft change. A new review requires an explicit request.`, at);
+      const workspace = await transaction.workspace.findUniqueOrThrow({ where: { id: workspaceId }, select: { ownerId: true } });
+      await notifyOwner(transaction, request, workspace.ownerId, "superseded", at);
+    }
+  }
+  return transaction.listing.findUniqueOrThrow({ where: { id } });
+}
+
+export function createApprovalRepository(database: PrismaClient, config: { now?: () => Date } = {}) {
+  const clock = config.now ?? (() => new Date());
+  function now() {
+    const at = new Date(clock().getTime());
+    if (!Number.isFinite(at.getTime())) throw new WorkspaceAccessError(400, "A valid server date is required.");
+    return at;
+  }
+  return {
+    options(actor: WorkspaceActor, workspaceId: string, listingId: string) {
+      return withWorkspaceAccess(database, actor, workspaceId, "approvals:request", async (transaction, access) => {
+        const listing = await draft(transaction, workspaceId, listingId);
+        const current = await transaction.approvalRequest.findUnique({ where: { listingId_titleVersion: { listingId, titleVersion: listing.titleVersion } }, include: reviewInclude });
+        return {
+          access, listing: { id: listing.id, title: listing.title, titleVersion: listing.titleVersion },
+          currentStatus: current ? current.status as ApprovalStatus : "needs_review" as const,
+          currentRequest: current ? record(current, access, actor) : null, approvers: await approvers(transaction, access),
+        };
+      });
+    },
+    request(actor: WorkspaceActor, workspaceId: string, listingId: string, input: unknown): Promise<ApprovalRecord> {
+      return withWorkspaceAccess(database, actor, workspaceId, "approvals:request", async (transaction, access) => {
+        const data = fields(input, ["titleVersion", "approverId", "dueDate", "changeSummary"]);
+        const expectedVersion = titleVersion(data.titleVersion);
+        const listing = await draft(transaction, workspaceId, listingId);
+        if (listing.titleVersion !== expectedVersion) throw new WorkspaceAccessError(409, "The title changed. Refresh before requesting approval.");
+        const existing = await transaction.approvalRequest.findUnique({ where: { listingId_titleVersion: { listingId, titleVersion: expectedVersion } }, include: reviewInclude });
+        if (existing) {
+          if (existing.submittedTitle !== listing.title) throw new WorkspaceAccessError(409, "The current title no longer matches this review snapshot.");
+          if (existing.status === "pending") return record(existing, access, actor);
+          throw new WorkspaceAccessError(409, "This title version already has a review outcome. Change the title before requesting a new review.");
+        }
+        const approver = await namedApprover(transaction, access, data.approverId);
+        const dueDate = approvalDate(data.dueDate);
+        const changeSummary = text(data.changeSummary, "Change summary", 2000);
+        const person = await getVerifiedWorkspaceActor(transaction, actor);
+        await recordInitialListingVersion(transaction, actor, listing);
+        const previous = expectedVersion > 1 ? await transaction.listingTitleVersion.findUnique({ where: { listingId_titleVersion: { listingId, titleVersion: expectedVersion - 1 } }, select: { title: true } }) : null;
+        const at = now();
+        const priorCorrections = await transaction.approvalRequest.findMany({ where: { workspaceId, listingId, status: "changes_requested", titleVersion: { lt: expectedVersion }, task: { status: { not: "completed" } } } });
+        for (const prior of priorCorrections) await closeApprovalTask(transaction, prior.taskId, person, `Revised and resubmitted as title version ${expectedVersion}. The earlier decision remains in the approval history.`, at);
+        const task = await transaction.workspaceTask.create({ data: {
+          workspaceId, listingId, creatorId: person.id, assigneeId: access.ownerId, kind: "approval", checklistSourceId: "PP005",
+          title: `Review title version ${expectedVersion}: ${listing.title}`.slice(0, 200),
+          expectedEvidence: "Record an explicit approval or request changes for the immutable title snapshot in the linked approval request.",
+          evidenceRequired: true, dueDate, status: "open", nextAction: `${approver.name} must review this version and record a decision in the approval request.`.slice(0, 2000),
+          createdAt: at, updatedAt: at,
+        }, select: { id: true } });
+        const request = await transaction.approvalRequest.create({ data: {
+          workspaceId, listingId, titleVersion: expectedVersion, submittedTitle: listing.title, previousTitle: previous?.title ?? null,
+          requesterId: person.id, requesterName: person.name, approverId: approver.id, approverName: approver.name,
+          authorizedById: approver.role === "reviewer" ? person.id : null, authorizedAt: approver.role === "reviewer" ? at : null,
+          dueDate, changeSummary, taskId: task.id, createdAt: at, updatedAt: at,
+        }, select: { id: true } });
+        await appendApprovalEvent(transaction, request.id, person, "requested", { titleVersion: expectedVersion, approverId: approver.id, reviewerAuthorizedBy: approver.role === "reviewer" ? person.id : null }, at);
+        await taskEvent(transaction, task.id, person, "created", { source: "approval", approvalRequestId: request.id, titleVersion: expectedVersion, assigneeId: access.ownerId }, at);
+        await notifyOwner(transaction, { id: request.id, titleVersion: expectedVersion, submittedTitle: listing.title }, access.ownerId, "requested", at);
+        return record(await findRequest(transaction, access, actor, request.id), access, actor);
+      });
+    },
+    list(actor: WorkspaceActor, workspaceId: string, input?: unknown) {
+      return withWorkspaceAccess(database, actor, workspaceId, "approvals:read", async (transaction, access) => {
+        let filters;
+        try { filters = parseApprovalFilters(input); }
+        catch (error) { if (error instanceof ApprovalPolicyError) throw new WorkspaceAccessError(400, error.message); throw error; }
+        const requests = await transaction.approvalRequest.findMany({
+          where: {
+            workspaceId, ...((access.role === "reviewer" || filters.view === "mine") ? { approverId: actor.id } : {}),
+            ...(filters.view === "history" ? { status: { not: "pending" } } : filters.view === "mine" ? { status: "pending" } : {}),
+          }, include: reviewInclude, orderBy: [{ dueDate: "asc" }, { createdAt: "desc" }, { id: "asc" }],
+        });
+        return { requests: requests.map((request) => record(request, access, actor)) };
+      });
+    },
+    get(actor: WorkspaceActor, workspaceId: string, id: string): Promise<ApprovalRecord> {
+      return withWorkspaceAccess(database, actor, workspaceId, "approvals:read", async (transaction, access) => record(await findRequest(transaction, access, actor, id), access, actor));
+    },
+    decide(actor: WorkspaceActor, workspaceId: string, id: string, input: unknown): Promise<ApprovalRecord> {
+      return withWorkspaceAccess(database, actor, workspaceId, "approvals:read", async (transaction, access) => {
+        const data = fields(input, ["titleVersion", "decision", "reason"]);
+        const expectedVersion = titleVersion(data.titleVersion);
+        const request = await findRequest(transaction, access, actor, id);
+        // Authority is rechecked even for retries of a terminal decision.
+        if (!canAct(request, access, actor)) throw new WorkspaceAccessError(403, "Only the named, currently authorised merchant approver can decide this request.");
+        if (expectedVersion !== request.titleVersion || request.listing.titleVersion !== request.titleVersion || request.listing.status !== "draft" || request.listing.title !== request.submittedTitle) {
+          throw new WorkspaceAccessError(409, "This request no longer matches the current draft. Review a new request for the current title.");
+        }
+        if (data.decision !== "approved" && data.decision !== "changes_requested") throw new WorkspaceAccessError(400, "Choose approval or request changes.");
+        if (request.status === data.decision) return record(request, access, actor);
+        if (request.status !== "pending") throw new WorkspaceAccessError(409, "This request already has an outcome and cannot be decided again.");
+        const reason = data.reason === undefined && data.decision === "approved" ? "" : data.reason;
+        if (typeof reason !== "string" || reason.trim().length > 4000 || (data.decision === "changes_requested" && !reason.trim())) {
+          throw new WorkspaceAccessError(400, "Explain requested changes using up to 4000 characters. An approval note is optional.");
+        }
+        const person = await getVerifiedWorkspaceActor(transaction, actor);
+        const at = now();
+        const changed = await transaction.approvalRequest.updateMany({
+          where: { id, workspaceId, status: "pending", titleVersion: expectedVersion },
+          data: { status: data.decision, decisionActorId: person.id, decisionActorName: person.name, decisionAt: at, decisionReason: reason.trim(), updatedAt: at },
+        });
+        if (changed.count !== 1) throw new WorkspaceAccessError(409, "This request changed. Refresh before recording a decision.");
+        await appendApprovalEvent(transaction, id, person, data.decision, { titleVersion: expectedVersion, reason: reason.trim() }, at);
+        if (data.decision === "approved") await closeApprovalTask(transaction, request.taskId, person, `Approved title version ${expectedVersion}. ${reason.trim()}`, at);
+        else await openCorrectionTask(transaction, request, access.ownerId, person, reason.trim(), at);
+        await notifyOwner(transaction, request, access.ownerId, data.decision, at);
+        return record(await findRequest(transaction, access, actor, id), access, actor);
+      });
+    },
+    authorizeApprover(actor: WorkspaceActor, workspaceId: string, id: string, input: unknown): Promise<ApprovalRecord> {
+      return withWorkspaceAccess(database, actor, workspaceId, "approvals:authorize", async (transaction, access) => {
+        const data = fields(input, ["approverId"]);
+        if (typeof data.approverId !== "string" || !data.approverId) throw new WorkspaceAccessError(400, "Choose the named approver for this request.");
+        const request = await findRequest(transaction, access, actor, id);
+        if (request.status !== "pending" || request.listing.titleVersion !== request.titleVersion || request.listing.status !== "draft" || request.listing.title !== request.submittedTitle) throw new WorkspaceAccessError(409, "Only a current pending review can have its approver changed.");
+        const approver = await namedApprover(transaction, access, data.approverId);
+        if (approver.id === request.approverId && (approver.role === "owner" || request.authorizedById === access.ownerId)) return record(request, access, actor);
+        const person = await getVerifiedWorkspaceActor(transaction, actor);
+        const at = now();
+        await transaction.approvalRequest.update({ where: { id }, data: {
+          approverId: approver.id, approverName: approver.name, authorizedById: approver.role === "reviewer" ? person.id : null,
+          authorizedAt: approver.role === "reviewer" ? at : null, updatedAt: at,
+        } });
+        await appendApprovalEvent(transaction, id, person, "approver_authorized", { from: request.approverId, to: approver.id, reviewerAuthorizedBy: approver.role === "reviewer" ? person.id : null }, at);
+        await transaction.workspaceTask.update({ where: { id: request.taskId }, data: {
+          nextAction: `${approver.name} must review this version and record a decision in the approval request.`.slice(0, 2000), version: { increment: 1 }, updatedAt: at,
+        } });
+        await taskEvent(transaction, request.taskId, person, "updated", { source: "approval", approverId: approver.id }, at);
+        return record(await findRequest(transaction, access, actor, id), access, actor);
+      });
+    },
+    notifications(actor: WorkspaceActor, workspaceId: string) {
+      return withWorkspaceAccess(database, actor, workspaceId, "manage", (transaction, access) => transaction.approvalNotification.findMany({
+        where: { recipientId: actor.id, request: { workspaceId: access.id } }, select: { id: true, approvalRequestId: true, message: true, createdAt: true },
+        orderBy: [{ createdAt: "desc" }, { id: "asc" }],
+      }));
+    },
+  };
+}

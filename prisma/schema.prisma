@@ -127,6 +127,7 @@ model Workspace {
   invitations            WorkspaceInvitation[]
   accessAudits           WorkspaceAccessAudit[]
   tasks                  WorkspaceTask[]
+  approvalRequests       ApprovalRequest[]
 
   // Retaining the legacy owner on resources also proves workspace assignment.
   @@unique([id, ownerId])
@@ -192,6 +193,7 @@ model WorkspaceTask {
   creatorId         String    @map("creator_id")
   assigneeId        String?   @map("assignee_id")
   checklistSourceId String    @map("checklist_source_id") @db.VarChar(5)
+  kind              String    @default("checklist") @db.VarChar(16)
   title             String    @db.VarChar(200)
   expectedEvidence  String    @map("expected_evidence") @db.VarChar(2000)
   evidenceRequired  Boolean   @default(true) @map("evidence_required")
@@ -207,7 +209,9 @@ model WorkspaceTask {
   assignee          User?     @relation("WorkspaceTaskAssignee", fields: [assigneeId], references: [id], onDelete: NoAction, onUpdate: NoAction)
   completions       WorkspaceTaskCompletion[]
   events            WorkspaceTaskEvent[]
+  approvalRequest   ApprovalRequest?
 
+  @@unique([id, workspaceId], map: "workspace_tasks_id_workspace_key")
   @@index([workspaceId, status, dueDate], map: "workspace_tasks_workspace_status_due_idx")
   @@index([workspaceId, assigneeId], map: "workspace_tasks_workspace_assignee_idx")
   @@map("workspace_tasks")
@@ -251,6 +255,7 @@ model Listing {
   ownerId   String   @map("owner_id")
   workspaceId String @map("workspace_id")
   title     String
+  titleVersion Int @default(1) @map("title_version")
   status    String   @default("draft")
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
@@ -258,12 +263,96 @@ model Listing {
   workspace Workspace @relation(fields: [workspaceId, ownerId], references: [id, ownerId], onDelete: Cascade, onUpdate: NoAction)
   orders    Order[]
   tasks     WorkspaceTask[]
+  titleVersions ListingTitleVersion[]
+  approvalRequests ApprovalRequest[]
 
   @@unique([id, ownerId])
   @@unique([id, workspaceId])
   @@index([ownerId], map: "listings_owner_idx")
   @@index([workspaceId], map: "listings_workspace_idx")
   @@map("listings")
+}
+
+// Every material title is an immutable reviewable snapshot. Existing titles
+// are backfilled without inventing an author for the historical edit.
+model ListingTitleVersion {
+  listingId    String   @map("listing_id")
+  titleVersion Int      @map("title_version")
+  workspaceId  String   @map("workspace_id")
+  title        String
+  actorId      String?  @map("actor_id")
+  actorName    String?  @map("actor_name")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  listing      Listing  @relation(fields: [listingId, workspaceId], references: [id, workspaceId], onDelete: Cascade, onUpdate: NoAction)
+  requests     ApprovalRequest[]
+
+  @@id([listingId, titleVersion])
+  @@map("listing_title_versions")
+}
+
+model ApprovalRequest {
+  id                 String   @id @default(uuid())
+  workspaceId        String   @map("workspace_id")
+  listingId          String   @map("listing_id")
+  titleVersion       Int      @map("title_version")
+  submittedTitle     String   @map("submitted_title")
+  previousTitle      String?  @map("previous_title")
+  requesterId        String   @map("requester_id")
+  requesterName      String   @map("requester_name")
+  approverId         String   @map("approver_id")
+  approverName       String   @map("approver_name")
+  authorizedById     String?  @map("authorized_by_id")
+  authorizedAt       DateTime? @map("authorized_at") @db.Timestamptz(6)
+  dueDate            DateTime @map("due_date") @db.Date
+  changeSummary      String   @map("change_summary") @db.VarChar(2000)
+  status             String   @default("pending") @db.VarChar(24)
+  decisionActorId    String?  @map("decision_actor_id")
+  decisionActorName  String?  @map("decision_actor_name")
+  decisionAt         DateTime? @map("decision_at") @db.Timestamptz(6)
+  decisionReason     String?  @map("decision_reason") @db.VarChar(4000)
+  taskId             String   @unique @map("task_id")
+  createdAt          DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  workspace          Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  listing            Listing @relation(fields: [listingId, workspaceId], references: [id, workspaceId], onDelete: NoAction, onUpdate: NoAction)
+  snapshot           ListingTitleVersion @relation(fields: [listingId, titleVersion], references: [listingId, titleVersion], onDelete: NoAction, onUpdate: NoAction)
+  task               WorkspaceTask @relation(fields: [taskId, workspaceId], references: [id, workspaceId], onDelete: NoAction, onUpdate: NoAction)
+  events             ApprovalEvent[]
+  notifications      ApprovalNotification[]
+
+  @@unique([listingId, titleVersion], map: "approval_requests_listing_version_key")
+  @@unique([taskId, workspaceId], map: "approval_requests_task_workspace_key")
+  @@index([workspaceId, approverId, status], map: "approval_requests_workspace_approver_status_idx")
+  @@map("approval_requests")
+}
+
+model ApprovalEvent {
+  id                String @id @default(uuid())
+  sequence          Int @default(autoincrement())
+  approvalRequestId String @map("approval_request_id")
+  actorId           String @map("actor_id")
+  actorName         String @map("actor_name")
+  event             String @db.VarChar(24)
+  details           Json
+  createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  request           ApprovalRequest @relation(fields: [approvalRequestId], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "approval_events_request_fkey")
+
+  @@index([approvalRequestId, sequence], map: "approval_events_request_sequence_idx")
+  @@map("approval_events")
+}
+
+model ApprovalNotification {
+  id                String @id @default(uuid())
+  approvalRequestId String @map("approval_request_id")
+  recipientId       String @map("recipient_id")
+  event             String @db.VarChar(24)
+  message           String
+  createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  request           ApprovalRequest @relation(fields: [approvalRequestId], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "approval_notifications_request_fkey")
+
+  @@unique([approvalRequestId, event], map: "approval_notifications_request_event_key")
+  @@index([recipientId, createdAt], map: "approval_notifications_recipient_created_idx")
+  @@map("approval_notifications")
 }
 
 model Shop {

@@ -31,12 +31,13 @@ async function WorkTask({ params, searchParams }: Props) {
   })();
   if (!data.ok) return <WorkFilterError workspaceId={workspaceId} message={data.error} />;
   const { options, task, query } = data;
+    const approvalTask = task.kind === "approval";
     const suffix = query ? `?${query}` : "";
     const taskPath = `/workspaces/${workspaceId}/work/${task.id}${suffix}`;
     const source = CHECKLIST_ITEMS.find((item) => item.id === task.checklistSourceId);
     return <main id="main-content" tabIndex={-1} className="mx-auto w-full max-w-7xl flex-1 px-4 py-10 sm:px-6 lg:px-8">
       <Link href={`/workspaces/${workspaceId}/work${suffix}`} prefetch={false} className="inline-flex min-h-11 items-center text-primary underline underline-offset-4">Back to My work</Link>
-      <p className="mt-4 text-sm font-medium text-primary">{task.checklistSourceId} · {source?.title}</p>
+      <p className="mt-4 text-sm font-medium text-primary">{approvalTask ? "Approval work item" : `${task.checklistSourceId} · ${source?.title ?? "Checklist task"}`}</p>
       <h1 className="mt-3 text-3xl font-semibold [overflow-wrap:anywhere]">{task.title}</h1>
       <p className="mt-3 font-medium [overflow-wrap:anywhere]">Active workspace: {options.access.name}</p>
       <dl className="mt-5 flex flex-wrap gap-x-8 gap-y-4 text-sm">
@@ -50,14 +51,18 @@ async function WorkTask({ params, searchParams }: Props) {
       <p className="mt-5 [overflow-wrap:anywhere]">Related draft: {task.listing ? <Link prefetch={false} href={`/workspaces/${workspaceId}/listings/${task.listing.id}?returnTo=${encodeURIComponent(taskPath)}`} className="font-medium text-primary underline underline-offset-4">{task.listing.title}</Link> : "Draft unavailable"}</p>
       <div className="mt-6 grid items-start gap-6 lg:grid-cols-2">
         <section className="min-w-0 rounded-xl border bg-card p-6" aria-labelledby="progress-heading">
-          <h2 id="progress-heading" className="text-xl font-semibold">{task.status === "completed" ? "Completed work" : "Assignment and progress"}</h2>
-          {task.status === "completed" ? <><p className="mt-3 text-sm text-muted-foreground">Reopen this task to make changes. Previous completion evidence will be retained.</p><ReopenTaskForm key={`${task.id}:${task.version}`} workspaceId={workspaceId} task={task} /></> : <EditTaskForm key={`${task.id}:${task.version}`} workspaceId={workspaceId} workspaceName={options.access.name} task={task} assignees={options.assignees} />}
+          <h2 id="progress-heading" className="text-xl font-semibold">{approvalTask ? "Approval decision" : task.status === "completed" ? "Completed work" : "Assignment and progress"}</h2>
+          {approvalTask ? <div className="mt-4 space-y-4">
+            <p className="text-sm text-muted-foreground">Resolve this work item through the linked approval. Completing a task does not grant approval.</p>
+            {task.approvalRequest ? <Link href={`/workspaces/${workspaceId}/approvals/${task.approvalRequest.id}`} prefetch={false} className="inline-flex min-h-11 items-center font-medium text-primary underline underline-offset-4">Open approval request</Link>
+              : <p role="status" className="text-sm text-muted-foreground">The linked approval request is unavailable.</p>}
+          </div> : task.status === "completed" ? <><p className="mt-3 text-sm text-muted-foreground">Reopen this task to make changes. Previous completion evidence will be retained.</p><ReopenTaskForm key={`${task.id}:${task.version}`} workspaceId={workspaceId} task={task} /></> : <EditTaskForm key={`${task.id}:${task.version}`} workspaceId={workspaceId} workspaceName={options.access.name} task={task} assignees={options.assignees} />}
         </section>
         <section className="min-w-0 rounded-xl border bg-card p-6" aria-labelledby="evidence-heading">
           <h2 id="evidence-heading" className="text-xl font-semibold">Expected evidence</h2>
           <p className="mt-3 whitespace-pre-wrap [overflow-wrap:anywhere]">{task.expectedEvidence}</p>
-          <p className="mt-3 text-sm text-muted-foreground">{task.evidenceRequired ? "Evidence is required before this task can be completed." : "Evidence is optional for this task."}</p>
-          {task.status !== "completed" && <CompleteTaskForm key={`${task.id}:${task.version}`} workspaceId={workspaceId} task={task} />}
+          <p className="mt-3 text-sm text-muted-foreground">{approvalTask ? "The decision and its evidence are recorded through the linked approval request." : task.evidenceRequired ? "Evidence is required before this task can be completed." : "Evidence is optional for this task."}</p>
+          {!approvalTask && task.status !== "completed" && <CompleteTaskForm key={`${task.id}:${task.version}`} workspaceId={workspaceId} task={task} />}
           {task.completions.length > 0 && <div className="mt-6 border-t pt-5"><h3 className="font-semibold">Completion evidence history</h3><ul className="mt-4 space-y-5">{task.completions.map((completion) => <li key={completion.id} className="rounded-lg bg-muted p-4">
             <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">{completion.evidence || "Completed without evidence (optional task)."}</p>
             <p className="mt-3 text-sm text-muted-foreground">Recorded by {completion.actorName} · <time dateTime={completion.createdAt.toISOString()}>{completion.createdAt.toISOString().replace("T", " ").slice(0, 19)} UTC</time></p>

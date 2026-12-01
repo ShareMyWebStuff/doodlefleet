@@ -6,14 +6,16 @@ import {
   CHECKLIST_ITEMS, TASK_STATUSES, TaskPolicyError, isTaskOverdue, parseTaskFilters, validateTaskDate,
   type TaskStatus,
 } from "@/lib/workspaces/task-policy";
+import type { ApprovalStatus } from "@/lib/workspaces/approval-policy";
 
 const personSelect = { id: true, name: true } as const;
 const taskSelect = {
   id: true, workspaceId: true, listingId: true, creatorId: true, assigneeId: true,
-  checklistSourceId: true, title: true, expectedEvidence: true, evidenceRequired: true,
+  checklistSourceId: true, kind: true, title: true, expectedEvidence: true, evidenceRequired: true,
   dueDate: true, status: true, nextAction: true, version: true, createdAt: true, updatedAt: true,
   creator: { select: personSelect }, assignee: { select: personSelect },
   listing: { select: { id: true, title: true, status: true } },
+  approvalRequest: { select: { id: true, status: true, titleVersion: true } },
   completions: {
     select: { id: true, evidence: true, actorId: true, actorName: true, createdAt: true },
     orderBy: [{ taskVersion: "asc" }, { id: "asc" }],
@@ -25,12 +27,14 @@ const taskSelect = {
 } as const satisfies Prisma.WorkspaceTaskSelect;
 
 type StoredTask = Prisma.WorkspaceTaskGetPayload<{ select: typeof taskSelect }>;
-export type TaskRecord = Omit<StoredTask, "dueDate" | "status" | "listing"> & {
+export type TaskRecord = Omit<StoredTask, "dueDate" | "status" | "listing" | "kind" | "approvalRequest"> & {
   dueDate: string | null;
   status: TaskStatus;
   assigneeEligible: boolean;
   needsReassignment: boolean;
   listing: StoredTask["listing"] | null;
+  kind: "checklist" | "approval";
+  approvalRequest: { id: string; status: ApprovalStatus; titleVersion: number } | null;
 };
 type TaskEventName = "created" | "updated" | "assigned" | "status_changed" | "completed" | "reopened";
 
@@ -124,8 +128,16 @@ function taskRecord(task: StoredTask, eligibleIds: ReadonlySet<string>): TaskRec
   return {
     ...task, status: task.status as TaskStatus, dueDate: calendarDate(task.dueDate), assigneeEligible,
     listing: task.listing.status === "draft" ? task.listing : null,
+    kind: task.kind as "checklist" | "approval",
+    approvalRequest: task.approvalRequest ? { ...task.approvalRequest, status: task.approvalRequest.status as ApprovalStatus } : null,
     needsReassignment: task.status !== "completed" && task.assigneeId !== null && !assigneeEligible,
   };
+}
+
+function assertChecklistTask(task: StoredTask) {
+  if (task.kind === "approval") {
+    throw new WorkspaceAccessError(403, "Use the approval request to record a decision or resolve this task.");
+  }
 }
 
 async function recordFor(transaction: Prisma.TransactionClient, access: WorkspaceAccess, task: StoredTask): Promise<TaskRecord> {
@@ -233,6 +245,7 @@ export function createTaskRepository(database: PrismaClient, config: { now?: () 
       return withWorkspaceAccess(database, actor, workspaceId, "tasks:manage", async (transaction, access) => {
         const fields = inputFields(input, ["version", "title", "expectedEvidence", "evidenceRequired", "dueDate", "assigneeId", "status", "nextAction"]);
         const task = await storedTask(transaction, workspaceId, id);
+        assertChecklistTask(task);
         currentVersion(task, fields.version);
         if (task.status === "completed") throw new WorkspaceAccessError(409, "Reopen this task before changing it.");
         if (!Object.keys(fields).some((field) => field !== "version")) throw new WorkspaceAccessError(400, "Provide at least one editable task field.");
@@ -279,6 +292,7 @@ export function createTaskRepository(database: PrismaClient, config: { now?: () 
       return withWorkspaceAccess(database, actor, workspaceId, "tasks:manage", async (transaction, access) => {
         const fields = inputFields(input, ["version", "evidence"]);
         const task = await storedTask(transaction, workspaceId, id);
+        assertChecklistTask(task);
         // A second click observes the existing completion before checking a
         // stale version. It cannot replace evidence, attribution or timestamps.
         if (task.status === "completed") return recordFor(transaction, access, task);
@@ -305,6 +319,7 @@ export function createTaskRepository(database: PrismaClient, config: { now?: () 
       return withWorkspaceAccess(database, actor, workspaceId, "tasks:manage", async (transaction, access) => {
         const fields = inputFields(input, ["version"]);
         const task = await storedTask(transaction, workspaceId, id);
+        assertChecklistTask(task);
         currentVersion(task, fields.version);
         if (task.status !== "completed") throw new WorkspaceAccessError(409, "Only completed tasks can be reopened.");
         const at = now();

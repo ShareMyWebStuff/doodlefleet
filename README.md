@@ -238,6 +238,45 @@ Changed-file map:
 | UI/navigation | `components/seller/task-forms.tsx`, `work-filters.tsx`, `workspace-picker.tsx`, `seller-header.tsx`, `seller-navigation.tsx` |
 | Verification/docs | `tests/workspace-tasks.integration.test.ts`, `tests/task-policy.test.ts`, `README.md` |
 
+## PP-005: versioned listing-title decisions
+
+An Owner or Operator opens an exact workspace draft and chooses **Request approval**. The request records the authenticated requester, named approver, required calendar due date, change summary and the submitted title revision. Title wording is captured in immutable revision/request snapshots; a review screen continues to show that submitted wording after the live draft changes. Previous wording is shown when recorded.
+
+**Work → Approvals** uses `/workspaces/{workspaceId}/approvals` and `/approvals/{requestId}`. It provides Awaiting my decision, Decision history and All requests. Owners and Operators may inspect their workspace's request history. A Reviewer can inspect only requests explicitly assigned to that person by the workspace owner and only while their current Reviewer membership remains valid. The request screen identifies its draft, revision, requester, approver, due date, summary and decision history.
+
+The workspace owner is the default merchant approver. An Operator cannot authorise themselves, another Operator, an unrelated person or a Reviewer to decide. The owner may explicitly select an active verified Reviewer when creating a request, or use **Authorise this approver** on a pending request. That authority belongs only to the named person, workspace, request, listing-title action and submitted revision. Replacing the approver removes the previous person's authority. Current membership, verification, bans and workspace role are checked again when reading or deciding. There are no standing grants or automatic decisions: every approval requires an explicit action. Platform Admin alone supplies no authority.
+
+**Approve this version** accepts an optional note; **Request changes** requires a reason. The server saves actor/name, time, revision, decision and reason atomically with the linked work-item changes and an in-app owner update. Matching decision retries preserve the original outcome, attribution, note and timestamp; competing outcomes yield one terminal result. The owner sees updates in My work and Approvals. This workflow records consent to title wording and makes no marketplace call or publication action.
+
+Each request has one linked PP-004 work item. A repeated submission of the same pending revision returns that original request/task without changing its approver, due date or summary. Approval work items link to the review screen and cannot be completed, reopened or edited through ordinary task actions. An ordinary checklist completion never changes an approval. Approved or superseded reviews close their linked work; requested changes give the requester a clear correction/resubmission action pointing to the draft. Resubmitting a revised title resolves the earlier correction work while retaining its original decision history.
+
+Every supported listing-title write is covered: the shared draft form and scoped API use `lib/workspaces/drafts.ts`; personal seller API writes use `lib/data/resources.ts`; dashboard creation uses the same personal repository. Both repositories acquire the approval workspace lock and call the same revision helpers. A changed title increments its revision and supersedes pending review/task state in the same transaction. An unchanged title retains its revision and approval. A later edit to an approved title preserves that historical decision and gives the new revision **Needs review**. A stale decision cannot approve a newer title. Leaving draft status also supersedes pending review. A terminal request cannot be resubmitted for identical wording/revision; revise and save a new title first.
+
+The JSON API exposes `/api/workspaces/{workspaceId}/listings/{id}/approvals` (`GET` request options, `POST` with `{titleVersion, approverId, dueDate, changeSummary}`), `/approvals?view=mine|history|all` (`GET`), `/approvals/{id}` (`GET`), `/approvals/{id}/decision` (`POST` with `{titleVersion, decision, reason}`), `/approvals/{id}/approver` (`PATCH` with `{approverId}`), and `/notifications` (`GET`, owner only). Mutation handlers require a same-origin verified session; Server Actions independently authenticate and authorise as well. Single-request responses contain `{request}`, lists `{requests}`, and owner notifications `{notifications}`. Unsupported submitted actor, snapshot, status and timestamp fields are rejected.
+
+Migration `20261201190000_listing_title_approvals` is additive: it introduces listing-title revisions, approval requests/events and owner notifications, and marks linked approval work separately from ordinary checklists. It captures the current wording of existing listings as revision 1 without replacing existing IDs, titles, ownership or operational timestamps. Apply it with Prisma: stop local dev, run `npm run db:up`, then `npm run db:migrate`, and restart. Deployment uses `npm run db:migrate:deploy` before the updated application starts. No new environment settings or external notification provider is required.
+
+Two-profile walkthrough:
+
+1. Sign in as the owner in profile A and an accepted Operator in profile B. In the shared workspace, B creates **T-Rex nursery print**, opens that exact draft and requests approval from the owner with a due date and summary.
+2. A opens **Work → Approvals → Awaiting my decision**, inspects the submitted wording and chooses **Request changes** with a correction reason such as “Use wall art rather than print”. Check the owner update and B's linked work item.
+3. B follows the correction link, changes the title to **T-Rex nursery wall art**, saves and requests approval of the new revision. A inspects previous/proposed wording and chooses **Approve this version**, optionally adding a note.
+4. Refresh Decision history to see both submitted versions, the correction reason and final approval. Save the approved title unchanged and confirm approval remains. Change its wording again and confirm the new revision needs review while the earlier approval remains historical.
+5. Keep a pending review open in A, edit that draft in B and try the stale decision in A; it fails. Automated tests additionally cover duplicate/conflicting decisions, all supported writer paths, explicit Reviewer authority, revocation and cross-workspace isolation.
+
+`tests/workspace-approvals.integration.test.ts` uses disposable PostgreSQL and real verified sessions/API handlers for the complete T-Rex correction/approval journey, immutable snapshots, linked tasks, owner updates, concurrency, unchanged saves, stale tabs, revoked access and workspace isolation. Test email is captured locally. The browser walkthrough is manual; production HTTP verification can submit the same rendered Server Action forms without external sends.
+
+Changed-file map:
+
+| Area | Files |
+| --- | --- |
+| Schema/policy | `prisma/schema.prisma`, the PP-005 migration, `lib/workspaces/access.ts`, `approval-policy.ts` |
+| Services/writers | `lib/workspaces/approvals.ts`, `drafts.ts`, `tasks.ts`, `lib/data/resources.ts` |
+| Pages/actions | `app/(seller)/approvals/page.tsx`, `app/(seller)/workspaces/[workspaceId]/approvals/{page.tsx,actions.ts}`, `approvals/[requestId]/page.tsx`, existing workspace/draft/work pages and workspace draft action |
+| APIs | `app/api/workspaces/[workspaceId]/approvals/route.ts`, `[id]/route.ts`, `[id]/decision/route.ts`, `[id]/approver/route.ts`, `listings/[id]/approvals/route.ts`, `notifications/route.ts` |
+| UI/navigation | `components/seller/approval-forms.tsx`, `approval-draft-panel.tsx`, `approval-notifications.tsx`, `seller-navigation.tsx`, `seller-header.tsx`, `workspace-picker.tsx` |
+| Verification/docs | `tests/workspace-approvals.integration.test.ts`, `README.md` |
+
 ## Environment settings
 
 Use different databases **and different auth secrets** for local development, Railway development, and production. Keep each environment's secret stable across its own deployments/replicas. Do not copy `.env.local` or its example database credentials to Railway. Real environment files, generated Prisma Client, and database dumps are ignored by Git; `.env.example` contains placeholders/local examples only.

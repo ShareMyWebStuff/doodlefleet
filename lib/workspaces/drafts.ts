@@ -3,6 +3,7 @@ import "server-only";
 import { randomUUID } from "node:crypto";
 import type { PrismaClient } from "@/generated/prisma/client";
 import { WorkspaceAccessError, withWorkspaceAccess, type WorkspaceActor } from "@/lib/workspaces/access";
+import { recordInitialListingVersion, updateListingForApproval } from "@/lib/workspaces/approvals";
 
 const draftSelect = { id: true, title: true, status: true, createdAt: true, updatedAt: true } as const;
 
@@ -43,18 +44,21 @@ export function createDraftRepository(database: PrismaClient) {
       });
     },
     create(actor: WorkspaceActor, workspaceId: string, input: unknown) {
-      return withWorkspaceAccess(database, actor, workspaceId, "edit", (transaction, access) => transaction.listing.create({
-        data: { id: randomUUID(), workspaceId, ownerId: access.ownerId, title: draftTitle(input), status: "draft" },
-        select: draftSelect,
-      }));
+      return withWorkspaceAccess(database, actor, workspaceId, "edit", async (transaction, access) => {
+        const listing = await transaction.listing.create({
+          data: { id: randomUUID(), workspaceId, ownerId: access.ownerId, title: draftTitle(input), status: "draft" },
+        });
+        await recordInitialListingVersion(transaction, actor, listing);
+        const { id, title, status, createdAt, updatedAt } = listing;
+        return { id, title, status, createdAt, updatedAt };
+      });
     },
     update(actor: WorkspaceActor, workspaceId: string, id: string, input: unknown) {
       return withWorkspaceAccess(database, actor, workspaceId, "edit", async (transaction) => {
         validateDraftId(id);
-        const title = draftTitle(input);
-        const changed = await transaction.listing.updateMany({ where: { id, workspaceId, status: "draft" }, data: { title, updatedAt: new Date() } });
-        if (changed.count !== 1) throw new WorkspaceAccessError(404, "Draft not found.");
-        return transaction.listing.findFirstOrThrow({ where: { id, workspaceId, status: "draft" }, select: draftSelect });
+        const listing = await updateListingForApproval(transaction, actor, workspaceId, id, { title: draftTitle(input) }, true);
+        const { title, status, createdAt, updatedAt } = listing;
+        return { id, title, status, createdAt, updatedAt };
       });
     },
   };

@@ -6,6 +6,8 @@ import type { Prisma, PrismaClient } from "@/generated/prisma/client";
 import { assertSellerActor, type ResourceActor } from "@/lib/auth/access-policy";
 import { getDatabase } from "@/lib/db";
 import { resolvePersonalWorkspace } from "@/lib/data/workspaces";
+import { WorkspaceAccessError, withWorkspaceAccess } from "@/lib/workspaces/access";
+import { recordInitialListingVersion, updateListingForApproval } from "@/lib/workspaces/approvals";
 
 export type ResourceName = "listings" | "shops" | "orders" | "connections";
 type Value = string | null;
@@ -106,6 +108,7 @@ function parseInput(resource: ResourceName, input: unknown, partial: boolean): F
 }
 
 function databaseError(error: unknown): never {
+  if (error instanceof WorkspaceAccessError) throw new ResourceError(error.message, error.status);
   const code = error && typeof error === "object" && "code" in error ? error.code : undefined;
   if (code === "P2003") throw new ResourceError("Related record is unavailable, or this record is still in use.", 409);
   if (code === "P2002") throw new ResourceError("This record cannot be created with those details.", 409);
@@ -182,8 +185,10 @@ export function createResourceRepository(database: PrismaClient) {
       const base = { id: randomUUID(), ownerId: workspace.ownerId, workspaceId: workspace.id };
       try {
         switch (resource) {
-          case "listings": return await database.listing.create({
-            data: { ...base, title: requiredString(fields, "title"), status: optionalString(fields, "status") }, select: listingSelect,
+          case "listings": return await withWorkspaceAccess(database, actor, workspace.id, "edit", async (transaction) => {
+            const listing = await transaction.listing.create({ data: { ...base, title: requiredString(fields, "title"), status: optionalString(fields, "status") } });
+            await recordInitialListingVersion(transaction, actor, listing);
+            return findInWorkspace(transaction, resource, workspace.id, listing.id);
           });
           case "shops": return await database.shop.create({
             data: { ...base, name: requiredString(fields, "name") }, select: shopSelect,
@@ -208,13 +213,16 @@ export function createResourceRepository(database: PrismaClient) {
       const where = { id, workspaceId: workspace.id };
       const updatedAt = new Date();
       try {
+        if (resource === "listings") {
+          return await withWorkspaceAccess(database, actor, workspace.id, "edit", async (transaction) => {
+            await updateListingForApproval(transaction, actor, workspace.id, id, { title: optionalString(fields, "title"), status: optionalString(fields, "status") });
+            return findInWorkspace(transaction, resource, workspace.id, id);
+          });
+        }
         return await database.$transaction(async (transaction) => {
           await verifyRelations(transaction, workspace.id, resource, fields);
           const result = await (() => {
             switch (resource) {
-              case "listings": return transaction.listing.updateMany({
-                where, data: { title: optionalString(fields, "title"), status: optionalString(fields, "status"), updatedAt },
-              });
               case "shops": return transaction.shop.updateMany({ where, data: { name: optionalString(fields, "name"), updatedAt } });
               case "orders": return transaction.order.updateMany({
                 where, data: { shopId: optionalString(fields, "shopId"), listingId: fields.listingId, reference: optionalString(fields, "reference"), status: optionalString(fields, "status"), updatedAt },

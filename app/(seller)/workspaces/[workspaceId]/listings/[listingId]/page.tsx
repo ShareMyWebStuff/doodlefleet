@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import { WorkspaceDraftForm } from "@/components/seller/workspace-draft-form";
+import { ApprovalDraftPanel } from "@/components/seller/approval-draft-panel";
 import { getDatabase } from "@/lib/db";
 import { getWorkspaceAccess, WorkspaceAccessError } from "@/lib/workspaces/access";
 import { createDraftRepository } from "@/lib/workspaces/drafts";
@@ -41,6 +42,7 @@ async function DraftListing({ params, searchParams }: DraftPageProps) {
       <h1 className="mt-3 text-3xl font-semibold [overflow-wrap:anywhere]">{draft.title}</h1>
       <div className="mt-5 flex flex-wrap gap-4">
         {canEdit && <Link prefetch={false} href={returnTo} className="font-medium text-primary underline underline-offset-4">{returningToTask ? "Return to task" : "Work → My work"}</Link>}
+        <Link prefetch={false} href={`/workspaces/${workspaceId}/approvals`} className="font-medium text-primary underline underline-offset-4">Work → Approvals</Link>
         <Link prefetch={false} href={`/workspaces/${workspaceId}`} className="font-medium text-primary underline underline-offset-4">All workspace drafts</Link>
       </div>
       <section className="mt-6 rounded-xl border bg-card p-6" aria-labelledby="draft-heading">
@@ -48,6 +50,7 @@ async function DraftListing({ params, searchParams }: DraftPageProps) {
         {canEdit ? <WorkspaceDraftForm workspaceId={workspaceId} workspaceName={access.name} draft={draft} />
           : <p className="mt-3 text-muted-foreground">Your Reviewer access allows you to view this draft.</p>}
       </section>
+      <div id="draft-approvals" tabIndex={-1} className="mt-6 scroll-mt-6"><ApprovalDraftPanel workspaceId={workspaceId} listingId={listingId} /></div>
     </main>
   );
 }

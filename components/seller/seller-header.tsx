@@ -27,10 +27,13 @@ export function SellerHeader() {
   }, []);
 
   const workRoute = pathname.match(/^\/workspaces\/([a-zA-Z0-9_-]+)\/work(?:\/[a-zA-Z0-9_-]+)?$/);
+  const approvalRoute = pathname.match(/^\/workspaces\/([a-zA-Z0-9_-]+)\/approvals(?:\/[a-zA-Z0-9_-]+)?$/);
+  const workspaceRoute = pathname.match(/^\/workspaces\/([a-zA-Z0-9_-]+)(?:\/|$)/);
   const navigation = {
-    activeTarget: workRoute || pathname === "/work" ? "work" as const : pathname === "/settings/people" ? "people" as const : pathname === "/dashboard" ? target : null,
+    activeTarget: approvalRoute || pathname === "/approvals" ? "approvals" as const : workRoute || pathname === "/work" ? "work" as const : pathname === "/settings/people" ? "people" as const : pathname === "/dashboard" ? target : null,
     onSelect: setTarget,
     workHref: workRoute ? `/workspaces/${workRoute[1]}/work` : "/work",
+    approvalsHref: workspaceRoute ? `/workspaces/${workspaceRoute[1]}/approvals` : "/approvals",
   };
 
   return (
