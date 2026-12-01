@@ -161,11 +161,9 @@ export function createServiceDeskService(config: Configuration) {
         if (data.assigneeId === "unassigned") filters.push({ OR: [{ workflow: { is: null } }, { workflow: { is: { assigneeId: null } } }] });
         else if (data.assigneeId) filters.push({ workflow: { is: { assigneeId: data.assigneeId as string } } });
         const where = { AND: filters };
-        const [total, rows] = await Promise.all([
-          transaction.shopEnquiry.count({ where }),
-          transaction.shopEnquiry.findMany({ where, orderBy: [{ createdAt: "desc" }, { id: "asc" }], skip: (pageValue - 1) * 25, take: 25,
-            select: { id: true, name: true, email: true, createdAt: true, workflow: { select: { status: true, version: true, assignee: { select: personSelect } } } } }),
-        ]);
+        const total = await transaction.shopEnquiry.count({ where });
+        const rows = await transaction.shopEnquiry.findMany({ where, orderBy: [{ createdAt: "desc" }, { id: "asc" }], skip: (pageValue - 1) * 25, take: 25,
+          select: { id: true, name: true, email: true, createdAt: true, workflow: { select: { status: true, version: true, assignee: { select: personSelect } } } } });
         return { records: rows.map((row) => ({ id: row.id, name: row.name, email: row.email, createdAt: row.createdAt, status: row.workflow?.status as IntakeStatus ?? "new", version: row.workflow?.version ?? 1, assignee: row.workflow?.assignee ?? null })), total, page: pageValue, pageSize: 25 };
       });
     },

@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { ClipboardCheck, ClipboardList, FilePlus2, Home, Inbox, LayoutList, Menu, Settings, X } from "lucide-react";
+import { ClipboardCheck, ClipboardList, FilePlus2, Home, Inbox, LayoutList, ListChecks, Menu, Settings, X } from "lucide-react";
 
 import { Brand } from "@/components/brand";
 import { SignOutButton } from "@/components/sign-out-button";
@@ -23,6 +23,7 @@ const sellerLinks = [
   { label: "Your listings", href: "/dashboard#your-listings", target: "your-listings", icon: LayoutList },
   { label: "Create a draft", href: "/dashboard#create-draft", target: "create-draft", icon: FilePlus2 },
   { label: "Work", href: "/work", target: "work", icon: ClipboardList },
+  { label: "Service plan", href: "/work/service-plan", target: "service-plan", icon: ListChecks },
   { label: "Approvals", href: "/approvals", target: "approvals", icon: ClipboardCheck },
   { label: "Service enquiries", href: "/service/enquiries", target: "intake", icon: Inbox },
   { label: "Settings", href: "/settings/people", target: "people", icon: Settings },
@@ -30,25 +31,26 @@ const sellerLinks = [
 
 export type SellerTarget = (typeof sellerLinks)[number]["target"];
 type Destination = SellerTarget | "public-page";
-type NavigationDestinations = { homeHref?: string; workHref?: string; approvalsHref?: string };
+type NavigationDestinations = { homeHref?: string; workHref?: string; approvalsHref?: string; servicePlanHref?: string };
 type SellerNavigationProps = NavigationDestinations & {
   activeTarget: SellerTarget | null; onSelect: (target: SellerTarget) => void; canCreateDraft?: boolean; canViewWork?: boolean; intakeAccess?: boolean;
 };
 
-function navigationHref(target: SellerTarget, fallback: string, { homeHref = "/dashboard", workHref = "/work", approvalsHref = "/approvals" }: NavigationDestinations) {
+function navigationHref(target: SellerTarget, fallback: string, { homeHref = "/dashboard", workHref = "/work", approvalsHref = "/approvals", servicePlanHref = "/work/service-plan" }: NavigationDestinations) {
   if (target === "main") return homeHref;
   if (target === "your-listings" || target === "create-draft") return `${homeHref}#${target}`;
   if (target === "work") return workHref;
   if (target === "approvals") return approvalsHref;
+  if (target === "service-plan") return servicePlanHref;
   return fallback;
 }
 
 export function SellerDesktopNavigation({ activeTarget, onSelect, canCreateDraft = true, canViewWork = true, intakeAccess = false, ...destinations }: SellerNavigationProps) {
-  const links = sellerLinks.filter((link) => link.target === "create-draft" ? canCreateDraft : link.target === "work" ? canViewWork : link.target === "intake" ? intakeAccess : true);
+  const links = sellerLinks.filter((link) => link.target === "create-draft" ? canCreateDraft : link.target === "work" ? canViewWork : link.target === "intake" ? intakeAccess : link.target === "service-plan" ? Boolean(destinations.servicePlanHref) : true);
   return (
     <nav aria-label="Seller navigation" className="hidden flex-wrap items-center gap-2 pb-1 md:flex">
       {links.map(({ label, href, target, icon: Icon }) => (
-        <Link key={href} href={navigationHref(target, href, destinations)} prefetch={target === "work" || target === "approvals" || target === "intake" ? false : undefined} onNavigate={() => onSelect(target)} aria-current={activeTarget === target ? (target === "main" || target === "people" || target === "work" || target === "approvals" || target === "intake" ? "page" : "location") : undefined} className="inline-flex min-h-12 items-center gap-2 rounded-t-lg border-b-2 border-transparent px-4 py-3 text-sm font-medium hover:bg-accent hover:text-primary aria-[current]:border-secondary aria-[current]:text-secondary">
+        <Link key={href} href={navigationHref(target, href, destinations)} prefetch={target === "work" || target === "approvals" || target === "intake" || target === "service-plan" ? false : undefined} onNavigate={() => onSelect(target)} aria-current={activeTarget === target ? (target === "main" || target === "people" || target === "work" || target === "approvals" || target === "intake" || target === "service-plan" ? "page" : "location") : undefined} className="inline-flex min-h-12 items-center gap-2 rounded-t-lg border-b-2 border-transparent px-4 py-3 text-sm font-medium hover:bg-accent hover:text-primary aria-[current]:border-secondary aria-[current]:text-secondary">
           <Icon className="size-4 shrink-0" aria-hidden="true" />
           {label}
         </Link>
@@ -58,7 +60,7 @@ export function SellerDesktopNavigation({ activeTarget, onSelect, canCreateDraft
 }
 
 export function SellerMobileNavigation({ activeTarget, onSelect, canCreateDraft = true, canViewWork = true, intakeAccess = false, ...destinations }: SellerNavigationProps) {
-  const links = sellerLinks.filter((link) => link.target === "create-draft" ? canCreateDraft : link.target === "work" ? canViewWork : link.target === "intake" ? intakeAccess : true);
+  const links = sellerLinks.filter((link) => link.target === "create-draft" ? canCreateDraft : link.target === "work" ? canViewWork : link.target === "intake" ? intakeAccess : link.target === "service-plan" ? Boolean(destinations.servicePlanHref) : true);
   const [open, setOpen] = useState(false);
   const destination = useRef<Destination | null>(null);
 
@@ -105,7 +107,7 @@ export function SellerMobileNavigation({ activeTarget, onSelect, canCreateDraft 
           event.preventDefault();
           if (target === "public-page") return;
           requestAnimationFrame(() => {
-            const section = target === "main" || target === "people" || target === "work" || target === "approvals" || target === "intake"
+            const section = target === "main" || target === "people" || target === "work" || target === "approvals" || target === "intake" || target === "service-plan"
               ? document.querySelector<HTMLElement>("main")
               : document.getElementById(target);
             section?.focus({ preventScroll: true });
@@ -128,7 +130,7 @@ export function SellerMobileNavigation({ activeTarget, onSelect, canCreateDraft 
 
         <nav aria-label="Seller mobile navigation" className="flex-1 space-y-2 px-5 py-5">
           {links.map(({ label, href, target, icon: Icon }) => (
-            <Link key={href} href={navigationHref(target, href, destinations)} prefetch={target === "work" || target === "approvals" || target === "intake" ? false : undefined} onNavigate={() => navigate(target)} aria-current={activeTarget === target ? (target === "main" || target === "people" || target === "work" || target === "approvals" || target === "intake" ? "page" : "location") : undefined} className="flex min-h-12 items-center gap-3 rounded-t-lg border-b-2 border-transparent px-3 py-3 text-base font-medium hover:bg-accent hover:text-primary aria-[current]:border-secondary aria-[current]:text-secondary">
+            <Link key={href} href={navigationHref(target, href, destinations)} prefetch={target === "work" || target === "approvals" || target === "intake" || target === "service-plan" ? false : undefined} onNavigate={() => navigate(target)} aria-current={activeTarget === target ? (target === "main" || target === "people" || target === "work" || target === "approvals" || target === "intake" || target === "service-plan" ? "page" : "location") : undefined} className="flex min-h-12 items-center gap-3 rounded-t-lg border-b-2 border-transparent px-3 py-3 text-base font-medium hover:bg-accent hover:text-primary aria-[current]:border-secondary aria-[current]:text-secondary">
               <Icon className="size-5 shrink-0" aria-hidden="true" />
               {label}
             </Link>

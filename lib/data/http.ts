@@ -16,11 +16,12 @@ export function requireSameOrigin(request: Request) {
   }
 }
 
-export async function readJson(request: Request) {
+export async function readJson(request: Request, maximumBytes = 16_384) {
   if (!request.headers.get("content-type")?.toLowerCase().startsWith("application/json")) {
     throw new ResourceError("Use application/json for this request.", 415);
   }
-  // Keep these small metadata endpoints bounded independently of Server Actions.
+  // Bound request bodies independently of Server Actions; larger documents
+  // can opt into a specific limit while metadata endpoints keep the default.
   const reader = request.body?.getReader();
   if (!reader) throw new ResourceError("Provide valid JSON.", 400);
   const chunks: Uint8Array[] = [];
@@ -30,7 +31,7 @@ export async function readJson(request: Request) {
       const { done, value } = await reader.read();
       if (done) break;
       length += value.byteLength;
-      if (length > 16_384) {
+      if (length > maximumBytes) {
         await reader.cancel();
         throw new ResourceError("Request body is too large.", 413);
       }

@@ -158,18 +158,16 @@ export function createInvitationService(config: InvitationConfiguration) {
 
     people(actor: WorkspaceActor, workspaceId: string) {
       return withWorkspaceAccess(database, actor, workspaceId, "manage", async (transaction, access) => {
-        const [owner, members, invitations] = await Promise.all([
-          transaction.user.findUniqueOrThrow({ where: { id: access.ownerId }, select: personSelect }),
-          transaction.workspaceMembership.findMany({
-            where: { workspaceId }, select: { userId: true, role: true, user: { select: personSelect } },
-            orderBy: [{ createdAt: "asc" }, { userId: "asc" }],
-          }),
-          transaction.workspaceInvitation.findMany({
-            where: { workspaceId }, select: {
-              id: true, email: true, role: true, expiresAt: true, deliveryStatus: true, acceptedAt: true, cancelledAt: true,
-            }, orderBy: [{ createdAt: "desc" }, { id: "asc" }],
-          }),
-        ]);
+        const owner = await transaction.user.findUniqueOrThrow({ where: { id: access.ownerId }, select: personSelect });
+        const members = await transaction.workspaceMembership.findMany({
+          where: { workspaceId }, select: { userId: true, role: true, user: { select: personSelect } },
+          orderBy: [{ createdAt: "asc" }, { userId: "asc" }],
+        });
+        const invitations = await transaction.workspaceInvitation.findMany({
+          where: { workspaceId }, select: {
+            id: true, email: true, role: true, expiresAt: true, deliveryStatus: true, acceptedAt: true, cancelledAt: true,
+          }, orderBy: [{ createdAt: "desc" }, { id: "asc" }],
+        });
         return {
           workspace: access, owner,
           members: members.map((member) => ({ ...member, role: member.role as WorkspaceMemberRole })),

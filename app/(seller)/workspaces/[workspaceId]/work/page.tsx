@@ -10,6 +10,7 @@ import { listAccessibleWorkspaces, WorkspaceAccessError } from "@/lib/workspaces
 import { requireWorkspacePageSession } from "@/lib/workspaces/pages";
 import { isTaskOverdue, parseTaskFilters, taskQueryString, TaskPolicyError, TASK_STATUS_LABELS } from "@/lib/workspaces/task-policy";
 import { createTaskRepository } from "@/lib/workspaces/tasks";
+import { getServicePlanService } from "@/lib/service-plans/runtime";
 
 export const metadata = { title: "My work | PeppyPress", robots: { index: false, follow: false } };
 type Props = { params: Promise<{ workspaceId: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> };
@@ -25,7 +26,8 @@ async function MyWork({ params, searchParams }: Props) {
       const filters = parseTaskFilters(await searchParams);
       const result = await repository.list(user, workspaceId, filters);
       const workspaces = (await listAccessibleWorkspaces(database, user)).filter((workspace) => workspace.role !== "reviewer");
-      return { ok: true as const, options, filters, result, workspaces };
+      const servicePlanAccess = await getServicePlanService().navigation(user);
+      return { ok: true as const, options, filters, result, workspaces, servicePlanAccess };
     } catch (error) {
       if (error instanceof TaskPolicyError) return { ok: false as const, error: error.message };
       if (error instanceof WorkspaceAccessError) notFound();
@@ -33,7 +35,9 @@ async function MyWork({ params, searchParams }: Props) {
     }
   })();
   if (!data.ok) return <WorkFilterError workspaceId={workspaceId} message={data.error} />;
-  const { options, filters, result, workspaces } = data;
+  const { options, filters, result, workspaces, servicePlanAccess } = data;
+    const servicePlanHref = servicePlanAccess.hasPlans && (servicePlanAccess.isRepresentative || servicePlanAccess.workspaceIds.includes(workspaceId))
+      ? `/work/service-plan${servicePlanAccess.isRepresentative ? "" : `?workspace=${encodeURIComponent(workspaceId)}`}` : null;
     const query = taskQueryString(filters);
     const suffix = query ? `?${query}` : "";
     const queuePath = `/workspaces/${workspaceId}/work${suffix}`;
@@ -44,7 +48,7 @@ async function MyWork({ params, searchParams }: Props) {
       <p className="mt-3 font-medium [overflow-wrap:anywhere]">Active workspace: {options.access.name}</p>
       <p className="mt-2 text-sm text-muted-foreground">Workspace owner: {options.assignees.find((person) => person.id === options.access.ownerId)?.name ?? "Owner"}. Each task has its own assignee.</p>
       <WorkspacePicker workspaces={workspaces} activeId={workspaceId} userId={user.id} platformRole={user.role} destination="work" />
-      <div className="flex flex-wrap gap-5"><Link href={`/workspaces/${workspaceId}`} className="inline-flex min-h-11 items-center text-primary underline underline-offset-4">Workspace drafts</Link><Link prefetch={false} href={`/workspaces/${workspaceId}/approvals`} className="inline-flex min-h-11 items-center text-primary underline underline-offset-4">Approvals</Link><a href="#create-task" className="inline-flex min-h-11 items-center text-primary underline underline-offset-4">Create from a checklist</a></div>
+      <div className="flex flex-wrap gap-5"><Link href={`/workspaces/${workspaceId}`} className="inline-flex min-h-11 items-center text-primary underline underline-offset-4">Workspace drafts</Link><Link prefetch={false} href={`/workspaces/${workspaceId}/approvals`} className="inline-flex min-h-11 items-center text-primary underline underline-offset-4">Approvals</Link>{servicePlanHref && <Link prefetch={false} href={servicePlanHref} className="inline-flex min-h-11 items-center text-primary underline underline-offset-4">Service plan</Link>}<a href="#create-task" className="inline-flex min-h-11 items-center text-primary underline underline-offset-4">Create from a checklist</a></div>
       <OwnerApprovalNotifications workspaceId={workspaceId} />
       <WorkViewTabs workspaceId={workspaceId} filters={filters} />
       <WorkFilterForm key={`${workspaceId}:${query}`} workspaceId={workspaceId} filters={filters} assignees={assignees} />

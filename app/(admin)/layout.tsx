@@ -6,10 +6,12 @@ import { SignOutButton } from "@/components/sign-out-button";
 import { requireAdminPage } from "@/lib/auth/session";
 import { getDatabase } from "@/lib/db";
 import { hasIntakePermission } from "@/lib/service-desk/access";
+import { getServicePlanService } from "@/lib/service-plans/runtime";
 
 async function AdminLayoutContent({ children }: { children: React.ReactNode }) {
   const { user } = await requireAdminPage();
   const intakeAccess = await hasIntakePermission(getDatabase(), user);
+  const servicePlanAccess = await getServicePlanService().navigation(user);
   return (
     <>
       <header className="border-b bg-background">
@@ -17,6 +19,7 @@ async function AdminLayoutContent({ children }: { children: React.ReactNode }) {
           <Brand />
           <div className="flex flex-wrap items-center gap-4">
             {intakeAccess && <Link href="/service/enquiries" prefetch={false} className="inline-flex min-h-11 items-center text-sm font-medium text-primary underline underline-offset-4">Service enquiries</Link>}
+            {servicePlanAccess.hasPlans && <Link href="/work/service-plan" prefetch={false} className="inline-flex min-h-11 items-center text-sm font-medium text-primary underline underline-offset-4">Service plan</Link>}
             <SignOutButton />
           </div>
         </div>

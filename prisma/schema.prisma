@@ -37,6 +37,7 @@ model User {
   assignedWorkspaceTasks WorkspaceTask[] @relation("WorkspaceTaskAssignee")
   intakeGrant            IntakeGrant?
   assignedEnquiryWorkflows EnquiryWorkflow[]
+  serviceRepresentativeGrants ServiceRepresentativeGrant[]
 
   @@map("user")
 }
@@ -565,8 +566,128 @@ model ServiceEngagement {
   proposal       ServiceProposal @relation(fields: [proposalId], references: [id], onDelete: NoAction, onUpdate: NoAction)
   workspace      Workspace? @relation(fields: [workspaceId, merchantUserId], references: [id, ownerId], onDelete: NoAction, onUpdate: NoAction)
   invitation     ServiceInvitation?
+  representativeGrant ServiceRepresentativeGrant?
+  servicePlan    ServicePlan?
+  planEvents     ServicePlanEvent[]
 
   @@map("service_engagements")
+}
+
+// A single explicitly named representative has authority over one engagement.
+// Neither intake access nor a platform/workspace role implies this grant.
+model ServiceRepresentativeGrant {
+  engagementId String @id @map("engagement_id")
+  userId       String @map("user_id")
+  active       Boolean @default(true)
+  source       String @default("operator-cli")
+  assignedAt   DateTime @default(now()) @map("assigned_at") @db.Timestamptz(6)
+  revokedAt    DateTime? @map("revoked_at") @db.Timestamptz(6)
+  engagement   ServiceEngagement @relation(fields: [engagementId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  user         User @relation(fields: [userId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([userId, active], map: "service_representative_grants_user_active_idx")
+  @@map("service_representative_grants")
+}
+
+model ServicePlan {
+  engagementId String @id @map("engagement_id")
+  currentAcceptedVersion Int? @map("current_accepted_version")
+  engagement ServiceEngagement @relation(fields: [engagementId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  versions ServicePlanVersion[] @relation("PlanVersions")
+  currentAccepted ServicePlanVersion? @relation("CurrentAcceptedPlan", fields: [engagementId, currentAcceptedVersion], references: [engagementId, version], onDelete: NoAction, onUpdate: NoAction)
+  changes ServicePlanChange[]
+
+  @@unique([engagementId, currentAcceptedVersion], map: "service_plans_current_accepted_key")
+  @@map("service_plans")
+}
+
+model ServicePlanVersion {
+  engagementId String @map("engagement_id")
+  version Int
+  editRevision Int @default(1) @map("edit_revision")
+  status String @default("draft") @db.VarChar(24)
+  terms Json
+  changeRequestId String? @map("change_request_id")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  plan ServicePlan @relation("PlanVersions", fields: [engagementId], references: [engagementId], onDelete: Cascade, onUpdate: NoAction)
+  currentFor ServicePlan? @relation("CurrentAcceptedPlan")
+  submission ServicePlanSubmission?
+  decision ServicePlanDecision?
+  changeRequest ServicePlanChange? @relation("LinkedPlanChange", fields: [changeRequestId, engagementId], references: [id, engagementId], onDelete: NoAction, onUpdate: NoAction)
+  basedChanges ServicePlanChange[] @relation("PlanChangeBase")
+  acceptedChange ServicePlanChange? @relation("PlanChangeAccepted")
+
+  @@id([engagementId, version])
+  @@map("service_plan_versions")
+}
+
+model ServicePlanSubmission {
+  engagementId String @map("engagement_id")
+  version Int
+  actorId String @map("actor_id")
+  actorName String @map("actor_name")
+  evidence String @db.VarChar(4000)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  planVersion ServicePlanVersion @relation(fields: [engagementId, version], references: [engagementId, version], onDelete: Cascade, onUpdate: NoAction)
+
+  @@id([engagementId, version])
+  @@map("service_plan_submissions")
+}
+
+model ServicePlanDecision {
+  engagementId String @map("engagement_id")
+  version Int
+  decision String @db.VarChar(24)
+  actorId String @map("actor_id")
+  actorName String @map("actor_name")
+  evidence String @db.VarChar(4000)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  planVersion ServicePlanVersion @relation(fields: [engagementId, version], references: [engagementId, version], onDelete: Cascade, onUpdate: NoAction)
+
+  @@id([engagementId, version])
+  @@map("service_plan_decisions")
+}
+
+model ServicePlanChange {
+  id String @id @default(uuid())
+  engagementId String @map("engagement_id")
+  requestKey String @map("request_key") @db.Uuid
+  baseVersion Int @map("base_version")
+  proposedWork String @map("proposed_work") @db.VarChar(4000)
+  feeEffect String @map("fee_effect") @db.VarChar(4000)
+  allowanceEffect String @map("allowance_effect") @db.VarChar(4000)
+  dateEffect String @map("date_effect") @db.VarChar(4000)
+  status String @default("open") @db.VarChar(16)
+  actorId String @map("actor_id")
+  actorName String @map("actor_name")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  acceptedVersion Int? @map("accepted_version")
+  plan ServicePlan @relation(fields: [engagementId], references: [engagementId], onDelete: Cascade, onUpdate: NoAction)
+  base ServicePlanVersion @relation("PlanChangeBase", fields: [engagementId, baseVersion], references: [engagementId, version], onDelete: NoAction, onUpdate: NoAction)
+  accepted ServicePlanVersion? @relation("PlanChangeAccepted", fields: [engagementId, acceptedVersion], references: [engagementId, version], onDelete: NoAction, onUpdate: NoAction)
+  versions ServicePlanVersion[] @relation("LinkedPlanChange")
+
+  @@unique([engagementId, requestKey], map: "service_plan_changes_request_key")
+  @@unique([id, engagementId], map: "service_plan_changes_id_engagement_key")
+  @@unique([engagementId, acceptedVersion], map: "service_plan_changes_accepted_version_key")
+  @@map("service_plan_changes")
+}
+
+model ServicePlanEvent {
+  id String @id @default(uuid())
+  sequence Int @default(autoincrement())
+  engagementId String @map("engagement_id")
+  version Int?
+  event String @db.VarChar(32)
+  actorId String @map("actor_id")
+  actorName String @map("actor_name")
+  details Json
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  engagement ServiceEngagement @relation(fields: [engagementId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([engagementId, sequence], map: "service_plan_events_engagement_sequence_idx")
+  @@map("service_plan_events")
 }
 
 model ServiceInvitation {

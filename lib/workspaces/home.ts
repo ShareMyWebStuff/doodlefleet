@@ -87,31 +87,30 @@ export function createHomeRepository(database: PrismaClient, config: { now?: () 
         const work = owner || access.role === "operator";
         const predicate = approvalPredicate(access, actor);
         const taskWhere = assignedTaskWhere(workspaceId, actor);
-        const [listings, drafts, recentDrafts, approvalCounts, approvalRows, approvalHistory, taskCount, assignedTasks,
-          taskRows, shopCount, orderCount, connectionCount, shops, selected] = await Promise.all([
-          transaction.listing.count({ where: { workspaceId, ...(owner ? {} : { status: "draft" }) } }),
-          transaction.listing.count({ where: { workspaceId, status: "draft" } }),
-          transaction.listing.findMany({ where: { workspaceId, status: "draft" }, select: { id: true, title: true, updatedAt: true }, orderBy: [{ updatedAt: "desc" }, { id: "asc" }], take: previewLimit.drafts }),
-          transaction.$queryRaw<{ count: bigint }[]>(Prisma.sql`
-            SELECT count(*) AS count FROM approval_requests AS request
-            JOIN listings AS listing ON listing.id = request.listing_id AND listing.workspace_id = request.workspace_id
-            WHERE ${predicate}
-          `),
-          transaction.$queryRaw<ApprovalPreview[]>(Prisma.sql`
-            SELECT request.id, request.submitted_title, request.due_date FROM approval_requests AS request
-            JOIN listings AS listing ON listing.id = request.listing_id AND listing.workspace_id = request.workspace_id
-            WHERE ${predicate} ORDER BY request.due_date ASC, request.id ASC LIMIT ${previewLimit.attention}
-          `),
-          transaction.approvalRequest.count({ where: { workspaceId, ...(access.role === "reviewer" ? { approverId: actor.id } : {}) } }),
-          work ? transaction.workspaceTask.count({ where: { workspaceId } }) : Promise.resolve(undefined),
-          work ? transaction.workspaceTask.count({ where: taskWhere }) : Promise.resolve(0),
-          work ? transaction.workspaceTask.findMany({ where: taskWhere, select: { id: true, title: true, status: true, dueDate: true, kind: true, approvalRequest: { select: { id: true, status: true } } }, orderBy: [{ dueDate: { sort: "asc", nulls: "last" } }, { id: "asc" }], take: previewLimit.attention }) : Promise.resolve([]),
-          owner ? transaction.shop.count({ where: { workspaceId } }) : Promise.resolve(undefined),
-          owner ? transaction.order.count({ where: { workspaceId } }) : Promise.resolve(undefined),
-          owner ? transaction.marketplaceConnection.count({ where: { workspaceId } }) : Promise.resolve(undefined),
-          owner ? transaction.shop.findMany({ where: { workspaceId }, select: { id: true, name: true }, orderBy: [{ createdAt: "desc" }, { id: "asc" }], take: previewLimit.shops }) : Promise.resolve([]),
-          work ? transaction.workspaceLaunchMilestone.findUnique({ where: { workspaceId }, select: milestoneSelect }) : Promise.resolve(null),
-        ]);
+        // An interactive transaction owns one pg client; issue its queries in
+        // sequence rather than queueing parallel work on that same connection.
+        const listings = await transaction.listing.count({ where: { workspaceId, ...(owner ? {} : { status: "draft" }) } });
+        const drafts = await transaction.listing.count({ where: { workspaceId, status: "draft" } });
+        const recentDrafts = await transaction.listing.findMany({ where: { workspaceId, status: "draft" }, select: { id: true, title: true, updatedAt: true }, orderBy: [{ updatedAt: "desc" }, { id: "asc" }], take: previewLimit.drafts });
+        const approvalCounts = await transaction.$queryRaw<{ count: bigint }[]>(Prisma.sql`
+          SELECT count(*) AS count FROM approval_requests AS request
+          JOIN listings AS listing ON listing.id = request.listing_id AND listing.workspace_id = request.workspace_id
+          WHERE ${predicate}
+        `);
+        const approvalRows = await transaction.$queryRaw<ApprovalPreview[]>(Prisma.sql`
+          SELECT request.id, request.submitted_title, request.due_date FROM approval_requests AS request
+          JOIN listings AS listing ON listing.id = request.listing_id AND listing.workspace_id = request.workspace_id
+          WHERE ${predicate} ORDER BY request.due_date ASC, request.id ASC LIMIT ${previewLimit.attention}
+        `);
+        const approvalHistory = await transaction.approvalRequest.count({ where: { workspaceId, ...(access.role === "reviewer" ? { approverId: actor.id } : {}) } });
+        const taskCount = work ? await transaction.workspaceTask.count({ where: { workspaceId } }) : undefined;
+        const assignedTasks = work ? await transaction.workspaceTask.count({ where: taskWhere }) : 0;
+        const taskRows = work ? await transaction.workspaceTask.findMany({ where: taskWhere, select: { id: true, title: true, status: true, dueDate: true, kind: true, approvalRequest: { select: { id: true, status: true } } }, orderBy: [{ dueDate: { sort: "asc", nulls: "last" } }, { id: "asc" }], take: previewLimit.attention }) : [];
+        const shopCount = owner ? await transaction.shop.count({ where: { workspaceId } }) : undefined;
+        const orderCount = owner ? await transaction.order.count({ where: { workspaceId } }) : undefined;
+        const connectionCount = owner ? await transaction.marketplaceConnection.count({ where: { workspaceId } }) : undefined;
+        const shops = owner ? await transaction.shop.findMany({ where: { workspaceId }, select: { id: true, name: true }, orderBy: [{ createdAt: "desc" }, { id: "asc" }], take: previewLimit.shops }) : [];
+        const selected = work ? await transaction.workspaceLaunchMilestone.findUnique({ where: { workspaceId }, select: milestoneSelect }) : null;
         const approvals = Number(approvalCounts[0]?.count ?? 0n);
         const today = taskToday(now());
         const attention: HomeAttention[] = [
@@ -139,10 +138,8 @@ export function createHomeRepository(database: PrismaClient, config: { now?: () 
     },
     milestoneOptions(actor: WorkspaceActor, workspaceId: string) {
       return withWorkspaceAccess(database, actor, workspaceId, "manage", async (transaction) => {
-        const [tasks, selected] = await Promise.all([
-          transaction.workspaceTask.findMany({ where: { workspaceId }, select: { id: true, title: true, status: true }, orderBy: [{ title: "asc" }, { id: "asc" }] }),
-          transaction.workspaceLaunchMilestone.findUnique({ where: { workspaceId }, select: { taskId: true } }),
-        ]);
+        const tasks = await transaction.workspaceTask.findMany({ where: { workspaceId }, select: { id: true, title: true, status: true }, orderBy: [{ title: "asc" }, { id: "asc" }] });
+        const selected = await transaction.workspaceLaunchMilestone.findUnique({ where: { workspaceId }, select: { taskId: true } });
         return { tasks, currentTaskId: selected?.taskId ?? null };
       });
     },

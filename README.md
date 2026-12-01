@@ -69,6 +69,8 @@ The landing page is checked with Playwright and Edge in light and system dark mo
 
 The CLI, Client, and `@prisma/adapter-pg` are pinned to 7.10.1. Better Auth's [Prisma adapter documentation](https://better-auth.com/docs/adapters/prisma) currently supports Prisma 7 and explicitly excludes Prisma 8. Prisma 7.10 uses `prisma7.config.ts`, an explicit generated-client output at `generated/prisma`, and the PostgreSQL driver adapter. Client generation runs after installation and before development, type-checks, tests, and builds. The server reuses a single Prisma Client, retaining it through development hot reloads.
 
+`lib/prisma-pg.ts` serializes queries within each transaction connection, including Prisma's internal relation queries, while separate pooled connections remain concurrent. Repository reads also await transaction queries in order. This avoids pg 8.23's query-overlap deprecation warning without hiding warnings or changing transaction locks. After changing the database adapter, restart `npm run dev` so the cached development client is recreated. `tests/prisma-transactions.integration.test.ts` checks real driver calls, relation loading, rollback recovery and concurrency across separate connections using disposable PostgreSQL.
+
 `prisma/schema.prisma` contains both auth models and the Listing, Shop, Order, MarketplaceConnection, and AdminRoleAudit models. Better Auth's roles and plugins were configured before running its schema generator, and the generated auth models were merged with the application models. Physical table/column mappings preserve existing user IDs and record ownership. Database CHECK constraints and composite ownership foreign keys are included in the checked-in initial migration.
 
 ```bash
@@ -379,6 +381,57 @@ Changed-file map:
 | Merchant invitation | `app/(public)/service-invitations/[token]/{page.tsx,actions.ts}`, `components/auth/accept-service-invitation-form.tsx`, `app/api/service-invitations/accept/route.ts`, `lib/auth/return-to.ts`, `next.config.ts` |
 | Navigation | Seller and Admin layouts, `components/seller/seller-header.tsx`, `seller-navigation.tsx` |
 | Verification | `tests/service-enquiries.integration.test.ts`, `tests/auth-return.test.ts`, `tests/invitation-logging.test.ts`, `README.md` |
+
+## PP-008: agree the service plan and limits
+
+**Work → Service plan** opens `/work/service-plan`; each engagement has an exact plan URL at `/work/service-plan/{engagementId}`. Merchant navigation keeps their workspace filter, while representatives open their explicitly assigned engagements. Every plan names the merchant, workspace (or pending workspace redemption), engagement, representative and merchant decision-maker. A self-service seller can continue creating drafts without an engagement or plan.
+
+Representative access is a separate assignment for one engagement. Intake permission, platform Admin, enquiry creation and workspace membership do not grant it. To assign a named verified account locally, use an engagement ID created by PP-007:
+
+```bash
+npm run service-plan:assign -- --engagement-id ENGAGEMENT_ID --user-id REPRESENTATIVE_USER_ID --email representative@example.test
+```
+
+Both account ID and email must match. The representative must be a different person from the named merchant. Repeating this command is safe; assigning a different representative replaces the old assignment and supersedes their pending offers. Revoke with `npm run service-plan:revoke -- --engagement-id ENGAGEMENT_ID --user-id REPRESENTATIVE_USER_ID --email representative@example.test`. The next request or already-open form rechecks that assignment. Accepted history and the current agreement are retained. Assignment changes are audited and grant no access to the merchant's drafts, orders or files.
+
+The default named merchant decision-maker is the verified seller who explicitly redeemed the PP-007 invitation and linked the workspace they own. A representative may prepare and submit terms before that redemption, but an email match never grants plan access or decision authority. Redeeming the invitation leaves any pending plan unaccepted; plan agreement requires its own explicit decision.
+
+Plans offer **Launch**, **Manage**, **Grow** and **Expand**. Structured terms capture goals, included/excluded work, deliverables, milestones/dates, responsibilities, service hours, response targets, escalation contact, fee amount/currency/basis, listing and per-listing revision allowances, and named publication/spending/refund authorities with spending, advertising and refund limits. Monetary values are canonical decimal strings, never floating-point calculations. A blank limit is **Not agreed**, while `0.00` explicitly records zero. Drafts may remain incomplete; submission requires every term to be present, including explicit zeroes where appropriate.
+
+The representative saves draft terms, then supplies submission evidence and chooses **Submit version N for merchant review**. That freezes the offered terms with the actor and server timestamp. The named merchant inspects the whole version and records acceptance evidence or a correction reason. Repeated submission/decision requests retain one original record; stale or competing decisions fail without changing the agreement. Editing a pending offer creates a new draft version and marks the old offer superseded. An unchanged save keeps its pending review.
+
+**Current agreement** identifies the accepted version in force, separately from the latest working version. Version history reopens exact submitted terms, representative evidence, merchant outcome and timestamps; `?version=N` links to an exact version. A stale review shows which working version is latest. Both parties can raise an out-of-scope request with the proposed work and its effect on fees, allowances and dates. The representative links that request to revised draft terms, submits them and obtains a new merchant decision. The original agreement remains current through drafting, review and requested corrections. Only acceptance of the revision moves the current pointer and resolves its linked change request.
+
+The workflow follows the PP-005 immutable snapshot, evidence, atomic decision and retry patterns, with engagement-scoped records. PP-004 work records remain tied to real listings; commercial plans expose their next actor in the Service plan work view without creating placeholder listings or giving ordinary workspace members access to commercial terms. Plan fields record authority and commercial limits; they do not enable publication, spending, invoicing, charging or refund operations.
+
+Migration `20261202010000_service_plan_agreements` adds representative assignments, plan/version records, submissions, decisions, scope changes and events. It preserves PP-007 enquiries, invitations, engagement identities and workspace links. Composite foreign keys keep versions and linked changes in the same engagement. A database trigger also prevents rewriting submitted terms and terminal versions. With dev stopped, run `npm run db:up`, then `npm run db:migrate`, and restart. Releases run `npm run db:migrate:deploy` before starting the updated app. No new secret or provider configuration is required.
+
+Representative and merchant walkthrough:
+
+1. Start with a PP-007 engagement and two verified accounts in separate browser profiles. Assign the representative explicitly using the command above. The merchant redeems their PP-007 invitation if they have not already done so.
+2. As the representative, open **Work → Service plan**, choose that engagement and save an incomplete Launch draft. Confirm blank limits show **Not agreed** and incomplete submission is refused.
+3. Complete the terms for three Etsy listings, one revision per listing, a GBP 150.00 one-off fee and an advertising spending limit of `0`. Set the other limits and authorities explicitly, alongside delivery, responsibilities and working arrangements. Save, then submit version 1 with representative evidence.
+4. As the merchant, open the plan and request a correction, for example “Specify one revision per listing.” As the representative, revise the wording, save version 2 and submit it. The merchant explicitly accepts version 2 with evidence. Refresh both profiles and reopen versions 1 and 2 to check the correction and exact agreement.
+5. As either party, raise an out-of-scope request for a fourth listing, explaining a GBP 25 increase, four listing allowances with one revision each, and two additional working days.
+6. As the representative, link that request to a new draft, set four listings and GBP 175.00 with the revised delivery dates, then submit version 3. Before accepting, confirm **Current agreement** still shows version 2 with three listings.
+7. As the merchant, accept version 3. Refresh both profiles: version 3 is now current, the change request is resolved, and the three-listing agreement remains available in history.
+8. A self-service seller with no plan can still create a title-only draft from personal Home. A representative's plan assignment alone cannot open the merchant's private workspace.
+
+`tests/service-plans.integration.test.ts` passed all 12 checks using disposable PostgreSQL, real PP-007 onboarding and captured invitation emails. Coverage includes exact money and zero/unknown limits, incomplete drafts, separate invitation/plan consent, correction and accepted history, fourth-listing revisions, pending supersession, stale and concurrent decisions, duplicate submission, independent roles, cross-engagement requests, representative revocation and self-service draft creation. The migration test preserves a real PP-007 engagement and checks Prisma schema consistency.
+
+Verification on 1 December 2026: `npm run lint`, `npm run typecheck`, `npm test` (**140 passed**) and `npm run build` passed. All database checks used disposable local clusters; the development database was not reset or migrated.
+
+The real Chrome walkthrough passed 20 checks using separate representative and merchant browser contexts. It completed the Launch correction and fourth-listing revision journeys, verified both parties' refreshed history, retained typed evidence on errors, checked representative revocation against an open form, and confirmed no operational listing, task or workspace membership was created. All tested 360px screens and the 1280px desktop view had no horizontal overflow or browser runtime/hydration errors. All temporary browser, application and database resources were cleaned up; no external emails were sent.
+
+Changed-file map:
+
+| Area | Files |
+| --- | --- |
+| Schema and assignment | `prisma/schema.prisma`, `prisma/migrations/20261202010000_service_plan_agreements/migration.sql`, `scripts/service-plan-access.mjs`, `package.json` |
+| Policy and workflow | `lib/service-plans/access.ts`, `policy.ts`, `service.ts`, `runtime.ts`, `http.ts`, `pages.ts`, `commands.ts` |
+| Plan UI/API | `app/(seller)/work/service-plan/{page.tsx,actions.ts,[engagementId]/page.tsx}`, `components/service-plans/{forms.tsx,terms.tsx,labels.ts}`, `app/api/service-plans/{route.ts,[engagementId]/route.ts}` |
+| Navigation/transport | Seller and Admin layouts, `components/seller/seller-header.tsx`, `seller-navigation.tsx`, workspace My work page, `lib/data/http.ts` (larger bounded plan bodies; existing default preserved) |
+| Verification | `tests/service-plans.integration.test.ts`, `README.md` |
 
 ## Environment settings
 

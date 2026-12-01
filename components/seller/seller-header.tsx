@@ -7,8 +7,9 @@ import { Brand } from "@/components/brand";
 import { SignOutButton } from "@/components/sign-out-button";
 import { SellerDesktopNavigation, SellerMobileNavigation, type SellerTarget } from "@/components/seller/seller-navigation";
 
-export function SellerHeader({ workspaceRoles = {}, platformRole, intakeAccess = false }: {
+export function SellerHeader({ workspaceRoles = {}, platformRole, intakeAccess = false, servicePlanAccess }: {
   workspaceRoles?: Record<string, "owner" | "operator" | "reviewer">; platformRole?: string | null; intakeAccess?: boolean;
+  servicePlanAccess?: { hasPlans: boolean; isRepresentative: boolean; workspaceIds: string[] };
 } = {}) {
   const pathname = usePathname();
   const [target, setTarget] = useState<SellerTarget>("main");
@@ -33,8 +34,11 @@ export function SellerHeader({ workspaceRoles = {}, platformRole, intakeAccess =
   const workspaceRoute = pathname.match(/^\/workspaces\/([a-zA-Z0-9_-]+)(?:\/|$)/);
   const homeHref = workspaceRoute ? `/workspaces/${workspaceRoute[1]}` : "/dashboard";
   const role = workspaceRoute ? workspaceRoles[workspaceRoute[1]] : platformRole === "seller" ? "owner" : undefined;
+  const activeWorkspaceId = workspaceRoute?.[1] ?? Object.entries(workspaceRoles).find(([, role]) => role === "owner")?.[0];
+  const servicePlanHref = servicePlanAccess?.hasPlans && (servicePlanAccess.isRepresentative || (activeWorkspaceId && servicePlanAccess.workspaceIds.includes(activeWorkspaceId)))
+    ? `/work/service-plan${servicePlanAccess.isRepresentative ? "" : `?workspace=${encodeURIComponent(activeWorkspaceId!)}`}` : undefined;
   const navigation = {
-    activeTarget: pathname === "/service/enquiries" || pathname.startsWith("/service/enquiries/") ? "intake" as const : approvalRoute || pathname === "/approvals" ? "approvals" as const : workRoute || pathname === "/work" ? "work" as const : pathname === "/settings/people" ? "people" as const : pathname === homeHref ? target : null,
+    activeTarget: pathname === "/work/service-plan" || pathname.startsWith("/work/service-plan/") ? "service-plan" as const : pathname === "/service/enquiries" || pathname.startsWith("/service/enquiries/") ? "intake" as const : approvalRoute || pathname === "/approvals" ? "approvals" as const : workRoute || pathname === "/work" ? "work" as const : pathname === "/settings/people" ? "people" as const : pathname === homeHref ? target : null,
     onSelect: setTarget,
     homeHref,
     workHref: workspaceRoute ? `/workspaces/${workspaceRoute[1]}/work` : "/work",
@@ -42,6 +46,7 @@ export function SellerHeader({ workspaceRoles = {}, platformRole, intakeAccess =
     canCreateDraft: role === "owner" || role === "operator",
     canViewWork: role === "owner" || role === "operator",
     intakeAccess,
+    servicePlanHref,
   };
 
   return (

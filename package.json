@@ -20,6 +20,8 @@
     "auth:promote": "node --import tsx scripts/promote-admin.mjs",
     "intake:grant": "node --import tsx scripts/intake-access.mjs grant",
     "intake:revoke": "node --import tsx scripts/intake-access.mjs revoke",
+    "service-plan:assign": "node --import tsx scripts/service-plan-access.mjs assign",
+    "service-plan:revoke": "node --import tsx scripts/service-plan-access.mjs revoke",
     "test": "prisma generate --config prisma7.config.ts && node --conditions=react-server --import tsx --test --test-concurrency=1 tests/*.test.ts"
   },
   "dependencies": {

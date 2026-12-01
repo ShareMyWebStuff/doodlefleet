@@ -176,10 +176,8 @@ export function createTaskRepository(database: PrismaClient, config: { now?: () 
   return {
     options(actor: WorkspaceActor, workspaceId: string) {
       return withWorkspaceAccess(database, actor, workspaceId, "tasks:read", async (transaction, access) => {
-        const [assignees, drafts] = await Promise.all([
-          eligibleAssignees(transaction, access),
-          transaction.listing.findMany({ where: { workspaceId, status: "draft" }, select: { id: true, title: true }, orderBy: [{ title: "asc" }, { id: "asc" }] }),
-        ]);
+        const assignees = await eligibleAssignees(transaction, access);
+        const drafts = await transaction.listing.findMany({ where: { workspaceId, status: "draft" }, select: { id: true, title: true }, orderBy: [{ title: "asc" }, { id: "asc" }] });
         return { access, assignees, drafts };
       });
     },
