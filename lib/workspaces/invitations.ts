@@ -1,8 +1,8 @@
 import "server-only";
 
-import { createHash, randomBytes } from "node:crypto";
 import type { PrismaClient } from "@/generated/prisma/client";
 import type { AuthEmail } from "@/lib/auth/config";
+import { hashInvitationToken as tokenHash, issueInvitationToken as freshToken } from "@/lib/invitations/tokens";
 import {
   getVerifiedWorkspaceActor, lockWorkspace, withWorkspaceAccess, WorkspaceAccessError,
   type WorkspaceActor, type WorkspaceMemberRole,
@@ -36,16 +36,6 @@ function recipientEmail(value: unknown): string {
 function memberRole(value: unknown): WorkspaceMemberRole {
   if (value !== "operator" && value !== "reviewer") throw new WorkspaceAccessError(400, "Choose Operator or Reviewer.");
   return value;
-}
-
-function tokenHash(value: unknown): string | null {
-  if (typeof value !== "string" || !/^[a-f0-9]{64}$/.test(value)) return null;
-  return createHash("sha256").update(value).digest("hex");
-}
-
-function freshToken() {
-  const token = randomBytes(32).toString("hex");
-  return { token, hash: createHash("sha256").update(token).digest("hex") };
 }
 
 function requirePending(invitation: InvitationState) {

@@ -1,17 +1,24 @@
 import { Suspense } from "react";
+import Link from "next/link";
 
 import { Brand } from "@/components/brand";
 import { SignOutButton } from "@/components/sign-out-button";
 import { requireAdminPage } from "@/lib/auth/session";
+import { getDatabase } from "@/lib/db";
+import { hasIntakePermission } from "@/lib/service-desk/access";
 
 async function AdminLayoutContent({ children }: { children: React.ReactNode }) {
-  await requireAdminPage();
+  const { user } = await requireAdminPage();
+  const intakeAccess = await hasIntakePermission(getDatabase(), user);
   return (
     <>
       <header className="border-b bg-background">
         <div className="mx-auto flex min-h-20 max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
           <Brand />
-          <SignOutButton />
+          <div className="flex flex-wrap items-center gap-4">
+            {intakeAccess && <Link href="/service/enquiries" prefetch={false} className="inline-flex min-h-11 items-center text-sm font-medium text-primary underline underline-offset-4">Service enquiries</Link>}
+            <SignOutButton />
+          </div>
         </div>
       </header>
       {children}

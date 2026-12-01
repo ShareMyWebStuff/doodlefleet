@@ -9,7 +9,7 @@ const nextConfig: NextConfig = {
   logging: {
     serverFunctions: false,
     incomingRequests: {
-      ignore: [/^\/invitations(?:\/|$)/, /[?&]returnTo=/, /^\/api\/auth(?:\/|$)/],
+      ignore: [/^\/invitations(?:\/|$)/, /^\/service-invitations(?:\/|$)/, /[?&]returnTo=/, /^\/api\/auth(?:\/|$)/],
     },
   },
   turbopack: {

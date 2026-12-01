@@ -18,6 +18,8 @@
     "db:migrate": "node scripts/prisma-local.mjs",
     "db:migrate:deploy": "prisma migrate deploy --config prisma7.config.ts",
     "auth:promote": "node --import tsx scripts/promote-admin.mjs",
+    "intake:grant": "node --import tsx scripts/intake-access.mjs grant",
+    "intake:revoke": "node --import tsx scripts/intake-access.mjs revoke",
     "test": "prisma generate --config prisma7.config.ts && node --conditions=react-server --import tsx --test --test-concurrency=1 tests/*.test.ts"
   },
   "dependencies": {

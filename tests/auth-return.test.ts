@@ -4,14 +4,37 @@ import test from "node:test";
 import { safeInvitationReturnTo } from "../lib/auth/return-to";
 
 const invitationPath = `/invitations/${"0123456789abcdef".repeat(4)}`;
+const serviceInvitationPath = `/service-invitations/${"abcdef0123456789".repeat(4)}`;
 
 test("authentication can return to an exact local invitation page", () => {
   assert.equal(safeInvitationReturnTo(invitationPath), invitationPath);
+  assert.equal(safeInvitationReturnTo(serviceInvitationPath), serviceInvitationPath);
 });
 
 test("missing and ordinary destinations retain the dashboard default", () => {
-  for (const value of [undefined, null, "", "/dashboard", "/settings", "/invitations/"]) {
+  for (const value of [undefined, null, "", "/dashboard", "/settings", "/invitations/", "/service-invitations/", "/service/enquiries"]) {
     assert.equal(safeInvitationReturnTo(value), "/dashboard");
+  }
+});
+
+test("service invitation authentication returns reject encoded, external and extended destinations", () => {
+  for (const value of [
+    `https://example.com${serviceInvitationPath}`,
+    `//example.com${serviceInvitationPath}`,
+    encodeURIComponent(serviceInvitationPath),
+    `/service-invitations/%2f${"a".repeat(64)}`,
+    `${serviceInvitationPath}?workspaceId=another-workspace`,
+    `${serviceInvitationPath}#accept`,
+    `${serviceInvitationPath}/accept`,
+    `${serviceInvitationPath}/../../service/enquiries`,
+    `${serviceInvitationPath}\n`,
+    `${serviceInvitationPath}\r\n`,
+    ` ${serviceInvitationPath}`,
+    `${serviceInvitationPath} `,
+    serviceInvitationPath.replace("/service-invitations/", "/service-invitations-other/"),
+  ]) assert.equal(safeInvitationReturnTo(value), "/dashboard", value);
+  for (const token of ["a".repeat(63), "a".repeat(65), "g".repeat(64), "A".repeat(64)]) {
+    assert.equal(safeInvitationReturnTo(`/service-invitations/${token}`), "/dashboard", token);
   }
 });
 

@@ -7,8 +7,8 @@ import { Brand } from "@/components/brand";
 import { SignOutButton } from "@/components/sign-out-button";
 import { SellerDesktopNavigation, SellerMobileNavigation, type SellerTarget } from "@/components/seller/seller-navigation";
 
-export function SellerHeader({ workspaceRoles = {}, platformRole }: {
-  workspaceRoles?: Record<string, "owner" | "operator" | "reviewer">; platformRole?: string | null;
+export function SellerHeader({ workspaceRoles = {}, platformRole, intakeAccess = false }: {
+  workspaceRoles?: Record<string, "owner" | "operator" | "reviewer">; platformRole?: string | null; intakeAccess?: boolean;
 } = {}) {
   const pathname = usePathname();
   const [target, setTarget] = useState<SellerTarget>("main");
@@ -34,13 +34,14 @@ export function SellerHeader({ workspaceRoles = {}, platformRole }: {
   const homeHref = workspaceRoute ? `/workspaces/${workspaceRoute[1]}` : "/dashboard";
   const role = workspaceRoute ? workspaceRoles[workspaceRoute[1]] : platformRole === "seller" ? "owner" : undefined;
   const navigation = {
-    activeTarget: approvalRoute || pathname === "/approvals" ? "approvals" as const : workRoute || pathname === "/work" ? "work" as const : pathname === "/settings/people" ? "people" as const : pathname === homeHref ? target : null,
+    activeTarget: pathname === "/service/enquiries" || pathname.startsWith("/service/enquiries/") ? "intake" as const : approvalRoute || pathname === "/approvals" ? "approvals" as const : workRoute || pathname === "/work" ? "work" as const : pathname === "/settings/people" ? "people" as const : pathname === homeHref ? target : null,
     onSelect: setTarget,
     homeHref,
     workHref: workspaceRoute ? `/workspaces/${workspaceRoute[1]}/work` : "/work",
     approvalsHref: workspaceRoute ? `/workspaces/${workspaceRoute[1]}/approvals` : "/approvals",
     canCreateDraft: role === "owner" || role === "operator",
     canViewWork: role === "owner" || role === "operator",
+    intakeAccess,
   };
 
   return (

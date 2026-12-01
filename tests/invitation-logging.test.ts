@@ -12,11 +12,18 @@ test("Next development logging excludes invitation tokens and auth callbacks", (
   for (const url of [
     `/invitations/${token}`,
     `/invitations/${token}?_rsc=example`,
+    `/service-invitations/${token}`,
+    `/service-invitations/${token}?_rsc=example`,
     `/sign-up?returnTo=${encodeURIComponent(`/invitations/${token}`)}`,
     `/sign-in?error=oauth&returnTo=${encodeURIComponent(`/invitations/${token}`)}`,
     `/verify-email?returnTo=${encodeURIComponent(`/invitations/${token}`)}`,
     `/api/auth/verify-email?token=verification-token&callbackURL=${encodeURIComponent(`/invitations/${token}`)}`,
+    `/sign-up?returnTo=${encodeURIComponent(`/service-invitations/${token}`)}`,
+    `/sign-in?error=oauth&returnTo=${encodeURIComponent(`/service-invitations/${token}`)}`,
+    `/verify-email?returnTo=${encodeURIComponent(`/service-invitations/${token}`)}`,
+    `/api/auth/verify-email?token=verification-token&callbackURL=${encodeURIComponent(`/service-invitations/${token}`)}`,
   ]) assert.equal(ignoreLoggingIncomingRequests({ url }, nextConfig.logging), true);
   assert.equal(ignoreLoggingIncomingRequests({ url: "/dashboard" }, nextConfig.logging), false);
+  assert.equal(ignoreLoggingIncomingRequests({ url: "/service/enquiries" }, nextConfig.logging), false);
   assert.equal(nextConfig.logging && nextConfig.logging.serverFunctions, false);
 });

@@ -324,6 +324,62 @@ Changed-file map:
 | Navigation/returns | `app/(seller)/layout.tsx`, `components/seller/seller-header.tsx`, `seller-navigation.tsx`, `workspace-picker.tsx`, task/approval/exact draft detail pages |
 | Verification/docs | `tests/workspace-home.integration.test.ts`, `README.md` |
 
+## PP-007: qualify a managed-service enquiry
+
+The existing public **Tell us about your shop** form and its validation, rate limiting and original submissions remain intact. Authorised intake staff open **Service desk → Enquiries** at `/service/enquiries`. The queue includes older enquiries, assignment, status and the original date received, with status filters and 25 rows per page. Opening an enquiry shows its original answers separately from append-only internal notes.
+
+Intake is an explicit named account permission. Seller registration, platform Admin and workspace membership do not grant it. To grant it locally:
+
+1. Register the coordinator account normally and verify its email.
+2. Sign in as that coordinator and obtain its user ID from `/api/auth/get-session`.
+3. In a local operator terminal configured for the intended local database, run:
+
+   ```bash
+   npm run intake:grant -- --user-id CHOSEN_USER_ID --email coordinator@example.test
+   ```
+
+   Both the ID and verified email must match the existing account. The command grants only intake permission and records a grant audit; it does not change platform or workspace roles.
+4. Refresh the signed-in page. The coordinator now has a **Service desk** navigation entry. An explicitly granted Admin has the same entry from Admin home.
+
+To revoke that permission, use `npm run intake:revoke -- --user-id CHOSEN_USER_ID --email coordinator@example.test`. Pages, APIs and Server Actions recheck the current grant, including an already-open enquiry form. The grant and its history are separate from Better Auth platform roles. No browser endpoint lets users grant themselves intake access.
+
+The workflow is **New → In qualification → Proposal sent → Accepted**, or **Closed** before acceptance. Assignments must name an active, verified intake coordinator, or remain unassigned. Start qualification, add internal notes and prepare proposal wording with the named merchant owner's name and email. Send the commercial proposal through the agreed channel, then choose **Record proposal as sent**. That records the coordinator and time and freezes the proposal; this action does not send an email. Recording acceptance requires nonempty evidence of the merchant's explicit acceptance, such as their words or a written acceptance reference. The acceptance is tied to the frozen proposal and records the coordinator and server timestamp. Closing requires a reason and creates no engagement.
+
+After acceptance, **Create engagement and invite merchant** creates one engagement linked to that enquiry and proposal. The invitation uses the existing Resend delivery pattern and the shared PP-003 random-token/hash primitives. Only the hash is stored; invitation links expire in seven days. A repeat or concurrent conversion returns the existing engagement. Failed delivery remains visible with **Resend invitation**; resending keeps the engagement and replaces the previous link. A delivery result cannot overwrite the status for a newer link.
+
+The named merchant opens `/service-invitations/{token}`, signs in or signs up with that exact email, verifies it and explicitly chooses **Accept and link my workspace**, or **Accept and create my workspace** for a new account. Authentication preserves the exact safe invitation return path. The screen displays their existing personal workspace, or explains that acceptance will create it if necessary. A supplied workspace must be owned by the currently authenticated merchant; an email match never selects a workspace. Redemption records a separate event and links the engagement to that owned workspace. It creates no staff membership or draft/order/file grant. Intake staff see that a workspace was linked, with no link into private seller records.
+
+The service desk uses enquiry row locks, version checks, unique engagement/invitation constraints and conditional token consumption to protect against stale forms, double-clicks and concurrent conversion/redemption. Events retain the actor and timestamp independently of later role changes. Token URLs, authentication callbacks and Server Action arguments are excluded from development logs. The public invitation displays only the intended recipient and proposal, never internal qualification notes.
+
+Migration `20261201230000_service_desk_intake` is additive. Existing `ShopEnquiry` answers and timestamps are unchanged; a missing workflow is displayed as New and is created only on a staff mutation. New tables store intake grants/audits, workflow, notes/events, proposal acceptance, engagements and invitations. Apply it with the dev server stopped: `npm run db:up`, then `npm run db:migrate`, then restart. Releases use `npm run db:migrate:deploy` before starting the updated app. Existing Resend configuration is reused; no new secret or marketplace credential is needed.
+
+Coordinator and merchant walkthrough:
+
+1. Use separate browser profiles. As the merchant, submit **Tell us about your shop** on the public site. As the explicitly granted coordinator, open `/service/enquiries` and find that submission or an older enquiry.
+2. Open it, assign a coordinator, choose **Start qualification**, and add an internal note. Prepare a proposal and confirm the intended merchant owner's name/email.
+3. Send the proposal outside the app and choose **Record proposal as sent**. After the merchant explicitly accepts, record their acceptance evidence. Confirm the history shows the coordinator and time separately from the original submission.
+4. Choose **Create engagement and invite merchant**. If email delivery fails, use **Resend invitation**. Refresh or repeat conversion and confirm there is still one engagement.
+5. In the merchant profile, open the email link. Sign up and verify if needed, return to the invitation, then explicitly accept and link the displayed personal workspace. The merchant returns to their own Home.
+6. Refresh the coordinator's enquiry. Proposal acceptance and invitation redemption appear as distinct events; the engagement is linked. A direct attempt to open the merchant's private workspace is denied without a separate owner-authorised workspace grant.
+7. On another enquiry, record a closing reason and verify that no engagement or invitation appears.
+
+`tests/service-enquiries.integration.test.ts` uses disposable PostgreSQL, real public/private route handlers, verified sessions and captured emails. It covers the complete intake journey, separate intake permission, frozen proposal and acceptance evidence, closure without engagement, concurrent conversion/redemption, races with personal workspace provisioning, delivery failure/replacement and late provider results, wrong/unverified/expired/used invitations, revoked coordinator sessions and private merchant workspace isolation. A separate test migrates a genuine older enquiry, preserves its original text and microsecond timestamp, and checks that Prisma reports no schema drift.
+
+Verification on 1 December 2026: `npm run lint`, `npm run typecheck`, `npm test` (**128 passed**) and `npm run build` passed. The PP-007 integration file passed all 14 checks, including legacy migration preservation and a clean Prisma schema diff. All database verification used disposable local clusters; the development database was not reset or migrated by these checks.
+
+The real Chrome walkthrough passed 18 checks with separate coordinator/merchant browser contexts and a localhost Resend capture server. It exercised the existing public form, staff keyboard actions, stale-note value retention, conversion, merchant signup/verification/explicit redemption and revocation of an already-open staff form. All four tested 360px screens had no horizontal overflow and there were no browser runtime or hydration errors. No external emails were sent; raw captured mail stayed in memory and all temporary browser, mail, application and database processes were cleaned up.
+
+Changed-file map:
+
+| Area | Files |
+| --- | --- |
+| Schema and permissions | `prisma/schema.prisma`, `prisma/migrations/20261201230000_service_desk_intake/migration.sql`, `lib/service-desk/access.ts`, `scripts/intake-access.mjs`, `package.json` |
+| Workflow and delivery | `lib/service-desk/service.ts`, `runtime.ts`, `http.ts`, `commands.ts`, `pages.ts`, `lib/invitations/tokens.ts`, `lib/workspaces/invitations.ts` |
+| Staff UI/API | `app/(service)/service/layout.tsx`, `enquiries/page.tsx`, `enquiries/[id]/page.tsx`, `enquiries/actions.ts`, `components/service-desk/*`, `app/api/service/enquiries/route.ts`, `[id]/route.ts` |
+| Merchant invitation | `app/(public)/service-invitations/[token]/{page.tsx,actions.ts}`, `components/auth/accept-service-invitation-form.tsx`, `app/api/service-invitations/accept/route.ts`, `lib/auth/return-to.ts`, `next.config.ts` |
+| Navigation | Seller and Admin layouts, `components/seller/seller-header.tsx`, `seller-navigation.tsx` |
+| Verification | `tests/service-enquiries.integration.test.ts`, `tests/auth-return.test.ts`, `tests/invitation-logging.test.ts`, `README.md` |
+
 ## Environment settings
 
 Use different databases **and different auth secrets** for local development, Railway development, and production. Keep each environment's secret stable across its own deployments/replicas. Do not copy `.env.local` or its example database credentials to Railway. Real environment files, generated Prisma Client, and database dumps are ignored by Git; `.env.example` contains placeholders/local examples only.

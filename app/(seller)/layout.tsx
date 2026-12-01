@@ -5,17 +5,19 @@ import { SellerHeader } from "@/components/seller/seller-header";
 import { requireWorkspacePageSession } from "@/lib/workspaces/pages";
 import { getDatabase } from "@/lib/db";
 import { listAccessibleWorkspaces } from "@/lib/workspaces/access";
+import { hasIntakePermission } from "@/lib/service-desk/access";
 
 async function SellerLayoutContent({ children }: { children: React.ReactNode }) {
   const { user } = await requireWorkspacePageSession();
   const workspaces = await listAccessibleWorkspaces(getDatabase(), user);
   const workspaceRoles = Object.fromEntries(workspaces.map(({ id, role }) => [id, role]));
+  const intakeAccess = await hasIntakePermission(getDatabase(), user);
   return (
     <div className="flex min-h-dvh flex-1 flex-col bg-background text-foreground">
       <a href="#main-content" className="absolute top-2 left-4 z-50 -translate-y-24 rounded-lg bg-primary px-4 py-3 text-sm font-medium text-primary-foreground focus:translate-y-0">
         Skip to dashboard
       </a>
-      <SellerHeader workspaceRoles={workspaceRoles} platformRole={user.role} />
+      <SellerHeader workspaceRoles={workspaceRoles} platformRole={user.role} intakeAccess={intakeAccess} />
       <div className="flex flex-1 flex-col">{children}</div>
       <SellerFooter />
     </div>
