@@ -7,11 +7,17 @@ import { LoaderCircle } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { authClient } from "@/lib/auth-client";
+import { safeInvitationReturnTo } from "@/lib/auth/return-to";
 
 const inputClassName = "mt-2 h-12 w-full rounded-lg border border-input bg-background px-3 text-base text-foreground placeholder:text-muted-foreground disabled:opacity-60";
 const textLinkClassName = "rounded-sm font-medium text-primary underline underline-offset-4 hover:text-primary-hover";
 
 type AuthError = { code?: string; status?: number } | null;
+
+function authHref(path: string, returnTo: string) {
+  if (returnTo === "/dashboard") return path;
+  return `${path}${path.includes("?") ? "&" : "?"}returnTo=${encodeURIComponent(returnTo)}`;
+}
 
 function errorMessage(error: AuthError, fallback: string) {
   if (error?.status === 429) return "Too many attempts. Please wait a little before trying again.";
@@ -46,7 +52,7 @@ function SubmitButton({ busy, children }: { busy: boolean; children: React.React
   );
 }
 
-function GoogleSignIn({ enabled }: { enabled: boolean }) {
+function GoogleSignIn({ enabled, returnTo }: { enabled: boolean; returnTo: string }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   if (!enabled) return null;
@@ -55,7 +61,7 @@ function GoogleSignIn({ enabled }: { enabled: boolean }) {
     setBusy(true);
     setError("");
     try {
-      const result = await authClient.signIn.social({ provider: "google", callbackURL: "/dashboard", errorCallbackURL: "/sign-in?error=oauth" });
+      const result = await authClient.signIn.social({ provider: "google", callbackURL: returnTo, errorCallbackURL: authHref("/sign-in?error=oauth", returnTo) });
       if (result.error) {
         setError("Google sign-in could not start. Please try again or use email instead.");
         setBusy(false);
@@ -80,6 +86,7 @@ function GoogleSignIn({ enabled }: { enabled: boolean }) {
 export function SignInForm({ googleEnabled }: { googleEnabled: boolean }) {
   const router = useRouter();
   const searchParams = useSearchParams();
+  const returnTo = safeInvitationReturnTo(searchParams.get("returnTo"));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [needsVerification, setNeedsVerification] = useState(false);
@@ -91,12 +98,12 @@ export function SignInForm({ googleEnabled }: { googleEnabled: boolean }) {
     setNeedsVerification(false);
     const data = new FormData(event.currentTarget);
     try {
-      const result = await authClient.signIn.email({ email: String(data.get("email")).trim(), password: String(data.get("password")), callbackURL: "/dashboard" });
+      const result = await authClient.signIn.email({ email: String(data.get("email")).trim(), password: String(data.get("password")), callbackURL: returnTo });
       if (result.error) {
         setError(errorMessage(result.error, "We could not sign you in. Please try again."));
         setNeedsVerification(result.error.code === "EMAIL_NOT_VERIFIED");
       } else {
-        router.replace("/dashboard");
+        router.replace(returnTo);
         router.refresh();
         return;
       }
@@ -108,7 +115,7 @@ export function SignInForm({ googleEnabled }: { googleEnabled: boolean }) {
 
   return (
     <div className="space-y-5">
-      <GoogleSignIn enabled={googleEnabled} />
+      <GoogleSignIn enabled={googleEnabled} returnTo={returnTo} />
       <form onSubmit={submit} className="space-y-5" aria-describedby={error ? "auth-error" : undefined}>
         <label className="block text-sm font-medium" htmlFor="email">Email
           <input id="email" name="email" type="email" autoComplete="email" required maxLength={254} disabled={busy} className={inputClassName} />
@@ -121,15 +128,17 @@ export function SignInForm({ googleEnabled }: { googleEnabled: boolean }) {
       </form>
       <div className="flex flex-wrap justify-between gap-3 text-sm">
         <Link href="/forgot-password" className={textLinkClassName}>Forgot your password?</Link>
-        <Link href="/sign-up" className={textLinkClassName}>Create an account</Link>
+        <Link href={authHref("/sign-up", returnTo)} className={textLinkClassName}>Create an account</Link>
       </div>
-      {needsVerification && <p className="text-sm"><Link href="/verify-email" className={textLinkClassName}>Resend verification email</Link></p>}
+      {needsVerification && <p className="text-sm"><Link href={authHref("/verify-email", returnTo)} className={textLinkClassName}>Resend verification email</Link></p>}
     </div>
   );
 }
 
 export function SignUpForm({ googleEnabled }: { googleEnabled: boolean }) {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const returnTo = safeInvitationReturnTo(searchParams.get("returnTo"));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
@@ -139,10 +148,10 @@ export function SignUpForm({ googleEnabled }: { googleEnabled: boolean }) {
     setError("");
     const data = new FormData(event.currentTarget);
     try {
-      const result = await authClient.signUp.email({ name: String(data.get("name")).trim(), email: String(data.get("email")).trim(), password: String(data.get("password")), callbackURL: "/dashboard" });
+      const result = await authClient.signUp.email({ name: String(data.get("name")).trim(), email: String(data.get("email")).trim(), password: String(data.get("password")), callbackURL: returnTo });
       if (result.error) setError(errorMessage(result.error, "We could not create your account. Please try again."));
       else {
-        router.replace("/verify-email");
+        router.replace(authHref("/verify-email", returnTo));
         router.refresh();
         return;
       }
@@ -154,7 +163,7 @@ export function SignUpForm({ googleEnabled }: { googleEnabled: boolean }) {
 
   return (
     <div className="space-y-5">
-      <GoogleSignIn enabled={googleEnabled} />
+      <GoogleSignIn enabled={googleEnabled} returnTo={returnTo} />
       <form onSubmit={submit} className="space-y-5" aria-describedby={error ? "auth-error" : undefined}>
         <label className="block text-sm font-medium" htmlFor="name">Your name
           <input id="name" name="name" autoComplete="name" required minLength={1} maxLength={100} disabled={busy} className={inputClassName} />
@@ -169,7 +178,7 @@ export function SignUpForm({ googleEnabled }: { googleEnabled: boolean }) {
         <Message error={error} />
         <SubmitButton busy={busy}>Create your account</SubmitButton>
       </form>
-      <p className="text-center text-sm text-muted-foreground">Already have an account? <Link href="/sign-in" className={textLinkClassName}>Log in</Link></p>
+      <p className="text-center text-sm text-muted-foreground">Already have an account? <Link href={authHref("/sign-in", returnTo)} className={textLinkClassName}>Log in</Link></p>
     </div>
   );
 }
@@ -264,6 +273,7 @@ export function ResetPasswordForm() {
 
 export function VerifyEmailForm() {
   const searchParams = useSearchParams();
+  const returnTo = safeInvitationReturnTo(searchParams.get("returnTo"));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [sent, setSent] = useState(false);
@@ -275,7 +285,7 @@ export function VerifyEmailForm() {
     setSent(false);
     const data = new FormData(event.currentTarget);
     try {
-      const result = await authClient.sendVerificationEmail({ email: String(data.get("email")).trim(), callbackURL: "/dashboard" });
+      const result = await authClient.sendVerificationEmail({ email: String(data.get("email")).trim(), callbackURL: returnTo });
       if (result.error) setError(errorMessage(result.error, "We could not process this request. Please try again later."));
       else setSent(true);
     } catch {
@@ -291,7 +301,7 @@ export function VerifyEmailForm() {
         <input id="email" name="email" type="email" autoComplete="email" required maxLength={254} disabled={busy} className={inputClassName} />
       </label>
       <SubmitButton busy={busy}>Resend verification email</SubmitButton>
-      <p className="text-center text-sm"><Link href="/sign-in" className={textLinkClassName}>Already verified? Log in</Link></p>
+      <p className="text-center text-sm"><Link href={authHref("/sign-in", returnTo)} className={textLinkClassName}>Already verified? Log in</Link></p>
     </form>
   );
 }

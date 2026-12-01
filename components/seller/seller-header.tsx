@@ -26,7 +26,7 @@ export function SellerHeader() {
     };
   }, []);
 
-  const navigation = { activeTarget: pathname === "/dashboard" ? target : null, onSelect: setTarget };
+  const navigation = { activeTarget: pathname === "/settings/people" ? "people" as const : pathname === "/dashboard" ? target : null, onSelect: setTarget };
 
   return (
     <header className="seller-workspace-chrome shrink-0 border-b">

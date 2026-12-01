@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
+import { readFile, readdir } from "node:fs/promises";
 import { resolve } from "node:path";
 import test from "node:test";
 
@@ -83,9 +83,11 @@ test("PP-002 migrates actual legacy records without changing their identities, d
   await t.test("preserves every legacy column, microsecond timestamp and nullable listing relationship", async () => {
     assert.deepEqual(await legacySnapshot(), before);
     const completed = await pool.query('SELECT migration_name FROM "_prisma_migrations" WHERE finished_at IS NOT NULL ORDER BY migration_name');
-    assert.deepEqual(completed.rows.map((row) => row.migration_name), [
-      "20261130222008_initial_auth_and_seller", "20261201083545_shop_enquiries", migrationName,
-    ]);
+    // Deploy also applies later migrations; verify the complete checked-in
+    // history while retaining the PP-002 legacy-data assertions below.
+    const expected = (await readdir(resolve("prisma/migrations"), { withFileTypes: true }))
+      .filter((entry) => entry.isDirectory()).map((entry) => entry.name).sort();
+    assert.deepEqual(completed.rows.map((row) => row.migration_name), expected);
     assert.equal((await pool.query("SELECT listing_id FROM orders WHERE id='legacy-unlinked-order'")).rows[0].listing_id, null);
   });
 

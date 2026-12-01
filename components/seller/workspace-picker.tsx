@@ -1,0 +1,23 @@
+import Link from "next/link";
+
+type WorkspaceChoice = { id: string; name: string; ownerId: string; role: string };
+
+export function WorkspacePicker({ workspaces, activeId, userId, platformRole }: {
+  workspaces: WorkspaceChoice[]; activeId: string; userId: string; platformRole?: string | null;
+}) {
+  return (
+    <nav aria-label="Your workspaces" className="my-6 rounded-xl border bg-card p-4 text-card-foreground">
+      <p className="text-sm font-semibold">Open a workspace</p>
+      <ul className="mt-3 flex flex-wrap gap-2">
+        {workspaces.map((workspace) => (
+          <li key={workspace.id}>
+            <Link prefetch={false} href={workspace.ownerId === userId ? "/dashboard" : `/workspaces/${workspace.id}`} aria-current={workspace.id === activeId ? "page" : undefined} className="inline-flex min-h-11 items-center rounded-lg border px-3 py-2 text-sm hover:bg-accent aria-[current]:border-primary aria-[current]:bg-accent">
+              {workspace.name}{workspace.ownerId === userId ? " (personal)" : ` (${workspace.role})`}
+            </Link>
+          </li>
+        ))}
+        {platformRole === "admin" && <li><Link href="/admin" className="inline-flex min-h-11 items-center rounded-lg border px-3 py-2 text-sm">Admin home</Link></li>}
+      </ul>
+    </nav>
+  );
+}

@@ -1,0 +1,22 @@
+import assert from "node:assert/strict";
+import { createRequire } from "node:module";
+import test from "node:test";
+import nextConfig from "../next.config";
+
+const require = createRequire(import.meta.url);
+// Exercise the installed framework's URL matcher, which receives full query strings.
+const { ignoreLoggingIncomingRequests } = require("next/dist/server/dev/log-requests.js");
+
+test("Next development logging excludes invitation tokens and auth callbacks", () => {
+  const token = "a".repeat(64);
+  for (const url of [
+    `/invitations/${token}`,
+    `/invitations/${token}?_rsc=example`,
+    `/sign-up?returnTo=${encodeURIComponent(`/invitations/${token}`)}`,
+    `/sign-in?error=oauth&returnTo=${encodeURIComponent(`/invitations/${token}`)}`,
+    `/verify-email?returnTo=${encodeURIComponent(`/invitations/${token}`)}`,
+    `/api/auth/verify-email?token=verification-token&callbackURL=${encodeURIComponent(`/invitations/${token}`)}`,
+  ]) assert.equal(ignoreLoggingIncomingRequests({ url }, nextConfig.logging), true);
+  assert.equal(ignoreLoggingIncomingRequests({ url: "/dashboard" }, nextConfig.logging), false);
+  assert.equal(nextConfig.logging && nextConfig.logging.serverFunctions, false);
+});

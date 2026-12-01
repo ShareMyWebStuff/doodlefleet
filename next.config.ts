@@ -4,6 +4,14 @@ const nextConfig: NextConfig = {
   /* config options here */
   cacheComponents: true,
   partialPrefetching: true,
+  // Invitation URLs and auth callbacks contain bearer tokens. Next 16.4 also
+  // logs Server Function arguments in development unless explicitly disabled.
+  logging: {
+    serverFunctions: false,
+    incomingRequests: {
+      ignore: [/^\/invitations(?:\/|$)/, /[?&]returnTo=/, /^\/api\/auth(?:\/|$)/],
+    },
+  },
   turbopack: {
     rules: {
       "*.css": {

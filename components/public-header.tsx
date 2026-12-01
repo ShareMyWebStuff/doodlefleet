@@ -1,3 +1,5 @@
+import { Suspense } from "react";
+
 import { Brand } from "@/components/brand";
 import { DesktopNavigation, NavbarActions } from "@/components/public-navbar";
 
@@ -12,8 +14,8 @@ export function PublicHeader() {
       </a>
       <div className="mx-auto grid min-h-20 w-full max-w-7xl grid-cols-[1fr_auto] items-center gap-3 px-4 sm:px-6 lg:px-8 xl:grid-cols-[1fr_auto_1fr] xl:gap-6">
         <Brand />
-        <DesktopNavigation />
-        <NavbarActions />
+        <Suspense fallback={<div className="hidden xl:block" aria-hidden="true" />}><DesktopNavigation /></Suspense>
+        <Suspense fallback={<div className="h-11 w-20" aria-hidden="true" />}><NavbarActions /></Suspense>
       </div>
     </header>
   );

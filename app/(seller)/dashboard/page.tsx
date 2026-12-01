@@ -3,11 +3,17 @@ import { Suspense } from "react";
 import { CreateListingForm } from "@/components/auth/create-listing-form";
 import { requireSellerPage } from "@/lib/auth/session";
 import { listOwnedResources } from "@/lib/data/resources";
+import { getDatabase } from "@/lib/db";
+import { listAccessibleWorkspaces } from "@/lib/workspaces/access";
+import { WorkspacePicker } from "@/components/seller/workspace-picker";
+import Link from "next/link";
 
 export const metadata = { title: "Dashboard | PeppyPress", robots: { index: false, follow: false } };
 
 async function SellerDashboard() {
   const session = await requireSellerPage();
+  const workspaces = await listAccessibleWorkspaces(getDatabase(), session.user);
+  const personal = workspaces.find((workspace) => workspace.ownerId === session.user.id)!;
   const [listings, shops, orders, connections] = await Promise.all([
     listOwnedResources(session.user, "listings"),
     listOwnedResources(session.user, "shops"),
@@ -19,6 +25,9 @@ async function SellerDashboard() {
       <p className="mb-3 text-sm font-medium text-primary">Seller dashboard</p>
       <h1 className="text-3xl font-semibold tracking-tight [overflow-wrap:anywhere]">Welcome, {session.user.name}</h1>
       <p className="mt-3 text-muted-foreground [overflow-wrap:anywhere]">Signed in as {session.user.email}.</p>
+      <p className="mt-3 font-medium">Active workspace: {personal.name} (personal)</p>
+      <WorkspacePicker workspaces={workspaces} activeId={personal.id} userId={session.user.id} />
+      <Link href="/settings/people" className="font-medium text-primary underline underline-offset-4">Settings → People and permissions</Link>
       <p className="mt-2 text-sm text-muted-foreground">Your dashboard shows only your own records.</p>
       <p className="mt-1 text-sm text-muted-foreground">Each category includes up to your 100 most recent records.</p>
       <dl className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">

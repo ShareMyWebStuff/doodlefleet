@@ -3,7 +3,7 @@ import "server-only";
 import type { PrismaClient } from "@/generated/prisma/client";
 import { assertSellerActor, type ResourceActor } from "@/lib/auth/access-policy";
 
-type WorkspaceDatabase = Pick<PrismaClient, "workspace">;
+type WorkspaceDatabase = Pick<PrismaClient, "workspace" | "user">;
 const workspaceSelect = { id: true, ownerId: true } as const;
 
 // The actor must come from a verified session, never submitted ownership fields.
@@ -14,8 +14,10 @@ export async function resolvePersonalWorkspace(database: WorkspaceDatabase, acto
   const existing = await database.workspace.findUnique({ where, select: workspaceSelect });
   if (existing) return existing;
 
+  const owner = await database.user.findUnique({ where: { id: actor.id }, select: { name: true } });
+  const name = `${(owner?.name || "Your").slice(0, 188)}'s workspace`;
   try {
-    return await database.workspace.create({ data: where, select: workspaceSelect });
+    return await database.workspace.create({ data: { ...where, name }, select: workspaceSelect });
   } catch (error) {
     // Two first requests can both miss the read. The unique owner constraint
     // chooses one winner; the other request reads that same committed workspace.

@@ -32,6 +32,7 @@ model User {
   marketplaceConnections MarketplaceConnection[]
   adminRoleAudits        AdminRoleAudit[]
   personalWorkspace      Workspace?
+  workspaceMemberships   WorkspaceMembership[]
 
   @@map("user")
 }
@@ -106,11 +107,12 @@ model AdminRoleAudit {
   @@map("admin_role_audit")
 }
 
-// PP-002 has personal workspaces only. The unique owner key is the final
-// arbiter when two first requests provision the same seller concurrently.
+// The unique owner key preserves PP-002 personal workspace provisioning.
+// Delegated grants belong to a workspace, never to the platform role.
 model Workspace {
   id        String   @id @default(uuid())
   ownerId   String   @unique @map("owner_id")
+  name      String   @default("Personal workspace") @db.VarChar(200)
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
   owner     User     @relation(fields: [ownerId], references: [id], onDelete: Cascade, onUpdate: NoAction)
@@ -119,10 +121,63 @@ model Workspace {
   shops                  Shop[]
   orders                 Order[]
   marketplaceConnections MarketplaceConnection[]
+  memberships            WorkspaceMembership[]
+  invitations            WorkspaceInvitation[]
+  accessAudits           WorkspaceAccessAudit[]
 
   // Retaining the legacy owner on resources also proves workspace assignment.
   @@unique([id, ownerId])
   @@map("workspaces")
+}
+
+model WorkspaceMembership {
+  workspaceId String    @map("workspace_id")
+  userId      String    @map("user_id")
+  role        String    @db.VarChar(16)
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@id([workspaceId, userId])
+  @@index([userId], map: "workspace_memberships_user_idx")
+  @@map("workspace_memberships")
+}
+
+model WorkspaceInvitation {
+  id             String    @id @default(uuid())
+  workspaceId    String    @map("workspace_id")
+  email          String    @db.VarChar(254)
+  role           String    @db.VarChar(16)
+  tokenHash      String    @unique @map("token_hash") @db.VarChar(64)
+  invitedById    String    @map("invited_by_id")
+  acceptedById   String?   @map("accepted_by_id")
+  expiresAt      DateTime  @map("expires_at") @db.Timestamptz(6)
+  acceptedAt     DateTime? @map("accepted_at") @db.Timestamptz(6)
+  cancelledAt    DateTime? @map("cancelled_at") @db.Timestamptz(6)
+  deliveryStatus String    @default("pending") @map("delivery_status") @db.VarChar(16)
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  workspace      Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([workspaceId, email], map: "workspace_invitations_workspace_email_idx")
+  @@map("workspace_invitations")
+}
+
+// Keep actor/target IDs as audit facts so account changes cannot rewrite events.
+// The later audit UI can build on this append-only event record.
+model WorkspaceAccessAudit {
+  id           String   @id @default(uuid())
+  workspaceId  String   @map("workspace_id")
+  actorId      String   @map("actor_id")
+  event        String   @db.VarChar(16)
+  targetEmail  String?  @map("target_email") @db.VarChar(254)
+  targetUserId String?  @map("target_user_id")
+  invitationId String?  @map("invitation_id")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  workspace    Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([workspaceId, createdAt], map: "workspace_access_audits_workspace_created_idx")
+  @@map("workspace_access_audits")
 }
 
 model Listing {

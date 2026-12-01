@@ -98,7 +98,7 @@ All self-service accounts receive `seller` on the server, including Google user 
 
 Admins have only the Admin plugin's `user:list` permission for the implemented read-only account directory (`/admin`, `/api/admin/users`); sellers have no plugin admin permissions. No impersonation, user deletion/creation, bans, role changes, or administration of other users' sessions is granted. Platform admins have no implicit seller-record access. Promotion is an operator command, never a public endpoint or startup hook.
 
-Seller data uses Prisma queries scoped by the verified seller's personal workspace for every read/write. `lib/data/workspaces.ts` resolves or provisions that workspace using only the session user; a database unique owner key and conflict recovery handle concurrent first requests. IDs, ownership, workspace IDs and roles submitted by clients cannot change scope. Foreign/unknown IDs return 404. Composite foreign keys enforce matching workspace owners and same-workspace shop/listing relationships. Sharing and delegated access require future explicit workspace membership. The dashboard creates draft listings through an independently guarded Server Action. The seller JSON API exposes collections `/api/seller/{listings|shops|orders|connections}` (`GET`/`POST`) and `/{id}` (`GET`/`PATCH`/`DELETE`), with same-origin writes and bounded input. Existing URLs, request fields and response shapes are preserved; callers do not provide a workspace ID.
+Seller data uses Prisma queries scoped by the verified seller's personal workspace for every read/write. `lib/data/workspaces.ts` resolves or provisions that workspace using only the session user; a database unique owner key and conflict recovery handle concurrent first requests. IDs, ownership, workspace IDs and roles submitted by clients cannot change scope. Foreign/unknown IDs return 404. Composite foreign keys enforce matching workspace owners and same-workspace shop/listing relationships. PP-003 adds explicit delegated draft access through separate workspace URLs, described below. The dashboard creates draft listings through an independently guarded Server Action. The seller JSON API exposes collections `/api/seller/{listings|shops|orders|connections}` (`GET`/`POST`) and `/{id}` (`GET`/`PATCH`/`DELETE`), with same-origin writes and bounded input. Existing URLs, request fields and response shapes are preserved; callers do not provide a workspace ID.
 
 Marketplace connections are separate from Google login accounts. Etsy records are pending, owner-scoped metadata only; they do not claim an authorised shop connection. Generic CRUD cannot submit credentials or change a connection to authorised. A dedicated marketplace OAuth flow and encrypted credential store are needed before marketplace synchronisation is enabled.
 
@@ -108,7 +108,7 @@ The authenticated seller layout in `app/(seller)/layout.tsx` provides a desktop 
 
 `components/seller/seller-header.tsx` shares the active destination between desktop and mobile navigation, including direct hash links, refresh and browser history. The header and portalled mobile menu use the `.seller-workspace-chrome` aubergine palette scoped in `app/globals.css`, with light text, a mint active underline and mint keyboard focus outlines in either system theme. The shared `seller-footer.tsx` aligns its compact brand and copyright with the dashboard, refreshing its current year hourly. The seller layout uses a growing content column to place the footer at the viewport bottom on short pages and after the content on longer pages.
 
-The seller layout, dashboard and draft Server Action retain their independent verified-seller guards. Data remains owner-only, without workspace sharing or implicit admin access. Admins visiting `/dashboard` are redirected to `/admin`. The public and admin layouts are unchanged, and no migration or environment change is needed.
+The dashboard and its personal draft Server Action retain independent verified-seller guards. Admins visiting `/dashboard` are redirected to `/admin`. PP-003 also uses the seller shell for explicitly authorised shared workspaces, with an independent verified-account check in the shell and workspace checks on each page, action and API.
 
 For a keyboard check on mobile, focus **Open seller menu**, press Enter, then Escape or use **Close seller menu**: focus returns to the trigger. Selecting a dashboard link closes the Sheet and focuses its destination. The PP-001 regression in `tests/resources.test.ts` checks that a title-only draft defaults to `draft`, persists on a fresh list read, stays hidden from another seller and remains inaccessible through seller operations to an admin.
 
@@ -145,6 +145,58 @@ To confirm your existing local draft survives:
    ```
 
 `tests/workspace-migration.test.ts` builds the genuine pre-migration schema in disposable PostgreSQL, seeds legacy records and checks exact before/after values, including microsecond timestamps. It replays the migration, checks atomic failure/retry, verifies cross-workspace database constraints, historical admin denial, migrated/new draft visibility and concurrent first reads/creates. `tests/seller-api.integration.test.ts` exercises the real seller route handlers and verified sessions, including all CRUD response contracts, forged ownership, cross-seller access, null listing links and concurrent provisioning. Its test-only Node loader selects Next's real server navigation entry point; it does not mock authentication or authorization. The existing PP-001 header, navigation and footer are retained.
+
+## PP-003: invite and revoke scoped access
+
+Seller and Admin remain platform roles. A workspace's Owner is its existing PP-002 owner; Operator and Reviewer are explicit memberships in that workspace. Platform Admin alone grants no workspace access. A verified admin may accept an explicit draft membership, without gaining the personal seller API or people management.
+
+| Workspace role | Allowed operations |
+| --- | --- |
+| Owner | Existing personal workspace operations; invite, resend, cancel and revoke; cannot remove the owner. |
+| Operator | View, create and edit draft titles in the invited workspace. |
+| Reviewer | View drafts in the invited workspace. |
+
+Delegated operations exclude non-draft listings, publication, deletion, spending, refunds, shop credentials, buyers and orders. A shared draft retains the workspace owner's `owner_id`, regardless of who creates it. `/dashboard`, its create action and every `/api/seller/*` endpoint remain personal; selecting a shared workspace never changes their write destination. The workspace picker provides explicit links to `/workspaces/{workspaceId}` and back to the personal dashboard. The active workspace name appears above every draft form.
+
+**Settings → People and permissions** (`/settings/people`) shows the owner's workspace, owner, active members and invitation states. Only the owner can read the member list or manage access. Invitation links use 32 random bytes, a seven-day expiry and a stored SHA-256 hash. Email uses the existing Resend sender and configuration; no new environment variables are required. A delivery failure remains visible with a Resend retry action. Resending rotates the hash and invalidates the previous link. Cancelled and consumed links cannot grant access again.
+
+`/invitations/{token}` displays the intended email, workspace and role without granting access. Signup, verification, sign-in and Google callbacks preserve only a strictly validated local invitation return path. The recipient must explicitly accept with a currently verified matching email. Acceptance consumes the link, inserts one unique workspace membership and appends an audit event in one transaction. Concurrent clicks produce one membership. No raw tokens are stored in the database, audit records or application logs, or returned in the owner's API responses. Invitation pages disable indexing and referrers; configure any external request/analytics logging to redact invitation paths and auth return URLs as well.
+
+Every protected operation rechecks the current account and membership. Scoped draft reads/writes and access changes acquire the same workspace row lock, so a save after completed revocation cannot use a previously checked grant. An already-open page can still display previously received content; its next server read or save is denied. Personal workspaces and other memberships are preserved. There is no existing delegated queue/job to extend; no queue infrastructure is added. Invite, resend, acceptance, cancellation and revocation record actor, workspace, target and timestamp in `workspace_access_audits`; the audit UI is deferred.
+
+The explicit JSON APIs are `/api/workspaces/{workspaceId}/listings` (`GET`, `POST`), `/listings/{id}` (`GET`, `PATCH`), `/people` (`GET`, `POST` with `{email, role}`), `/people/{invitationId}` (`PATCH` with `{action: "resend" | "cancel"}`), `/people/{userId}` (`DELETE` to revoke), and `/api/workspace-invitations/accept` (`POST` with `{token}`). All mutations require a same-origin request. Draft payloads accept only `{title}`. Responses use `private, no-store`; all handlers and Server Actions independently resolve the session.
+
+Migration `20261201143000_scoped_workspace_access` adds workspace names, memberships, invitations and access audit tables. It backfills existing names from the owner, preserves all PP-002 resource assignments and applies role, invitation consumption and unique membership constraints. Apply it with Prisma migration history, never `db push` or reset:
+
+1. For the existing local database, stop the dev server, run `npm run db:up`, then `npm run db:migrate`. Retain the existing volume and data.
+2. Build/start the updated application with `npm run dev`, or `npm run build` followed by `npm start`.
+3. In a release environment, use the existing reviewed `npm run db:migrate:deploy` process before starting this version. A database still missing PP-002 must first follow its maintenance procedure above. Development verification never migrates Railway or production.
+
+Two-profile local walkthrough (requires the existing working Resend sender and two email accounts you control):
+
+1. In browser profile A, sign in as the verified owner. Open **Settings → People and permissions**, note the workspace name and invite profile B's email as Operator.
+2. In profile B, open the email link. Sign up if necessary, verify the same email and return to the invitation. Confirm no access is granted before choosing **Accept invitation**.
+3. Create a shared draft. In profile A, open workspace drafts or refresh `/dashboard`; the same draft appears. In profile B, use the personal workspace link and create a separate personal draft; return to the shared workspace through the picker.
+4. Keep profile B signed in with a shared edit form open. Revoke that member in profile A, then change and save the open form in B. Saving fails; refresh in A to confirm the draft is unchanged. Reloading the shared URL in B also denies access, while B's personal dashboard still works.
+5. In A, invite the same email again as Reviewer. In B, open the new link and explicitly accept. The shared draft is readable with no edit form. A direct `PATCH` to its scoped API using B's session is denied with 403. A previously consumed invitation cannot restore the revoked Operator grant.
+6. Use Resend/Cancel on a pending invitation and check that the previous/cancelled link fails. A simulated delivery failure and the remaining identity/expiry/concurrency cases are covered by the automated local tests.
+
+`tests/workspace-access.integration.test.ts` uses disposable embedded PostgreSQL, actual Better Auth signup/verification sessions and actual route handlers. Auth and invitation emails are captured in memory, with no external sends. It verifies owner refresh visibility, Reviewer direct-write denial, wrong-email/unverified/expired/cancelled/replaced/used links, concurrent acceptance, email failure/retry, owner protection, admin and seller isolation, and revocation using the same signed-in Operator cookie and retained form data. It also proves the unchanged draft timestamp/title and retained personal/other workspace access. `tests/auth-return.test.ts` covers the return-path whitelist; the PP-002 migration regression continues to check the full migration history and unchanged legacy data. These tests exercise HTTP handlers and services; the two-profile browser walkthrough is a manual check.
+
+Next development logging excludes invitation paths, auth callbacks and invitation return URLs, and disables Server Function argument logging. `tests/invitation-logging.test.ts` checks the installed Next URL matcher against these routes. External proxy/access logging must use equivalent redaction.
+
+Changed-file map:
+
+| Area | Files |
+| --- | --- |
+| Schema | `prisma/schema.prisma`, `prisma/migrations/20261201143000_scoped_workspace_access/migration.sql` |
+| Workspace services | `lib/workspaces/access.ts`, `drafts.ts`, `invitations.ts`, `http.ts`, `pages.ts`, `runtime.ts`; `lib/data/workspaces.ts` |
+| Auth return | `lib/auth/return-to.ts`, `components/auth/auth-forms.tsx`, `components/auth/accept-invitation-form.tsx` |
+| Pages/actions | `app/(public)/invitations/[token]/{page.tsx,actions.ts}`, `app/(seller)/settings/people/{page.tsx,actions.ts}`, `app/(seller)/workspaces/[workspaceId]/{page.tsx,actions.ts}`, `app/(seller)/layout.tsx`, `app/(seller)/dashboard/page.tsx` |
+| APIs | `app/api/workspace-invitations/accept/route.ts`, `app/api/workspaces/[workspaceId]/listings/route.ts`, `listings/[id]/route.ts`, `people/route.ts`, `people/[id]/route.ts` |
+| Seller UI | `components/seller/people-form.tsx`, `workspace-draft-form.tsx`, `workspace-picker.tsx`, `seller-header.tsx`, `seller-navigation.tsx` |
+| Framework/docs | `components/public-header.tsx` (dynamic-path Suspense), `next.config.ts` (token-safe logs), `README.md` |
+| Tests | `tests/workspace-access.integration.test.ts`, `auth-return.test.ts`, `invitation-logging.test.ts`, `workspace-migration.test.ts` |
 
 ## Environment settings
 
