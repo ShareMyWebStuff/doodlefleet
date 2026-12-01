@@ -468,6 +468,54 @@ Changed-file map:
 | Navigation and return links | `components/seller/{seller-header.tsx,seller-navigation.tsx,workspace-picker.tsx}`, workspace My work and task detail pages |
 | Verification | `tests/workspace-briefs.integration.test.ts`, `README.md` |
 
+## PP-010: Merchant ownership and policy checklist
+
+Open a saved shop from **Home → Your local shops** or **Set up my shop → Saved local shops**, then choose **Open market checklist**. **Work → Shop checks** also opens the active workspace's saved shops or the Reviewer's assigned items. A checklist belongs to one real shop and one explicitly selected sales market. `GB` selects the United Kingdom (`UK` is normalised to `GB`). Reopening the same shop and market preserves its six entries, evidence and history; it does not create duplicates or listings.
+
+| Item | Merchant record |
+| --- | --- |
+| 04.01 | Shop, domain and provider account owners; delegated access and its scope. |
+| 04.02 | Provider, identity/payment check and responsible merchant; external completion date and reference. |
+| 04.04 | Marketplace payout recipient and the person responsible for supplier charges. |
+| 04.05 | Delivery, returns and cancellation policy applicability, exact wording, version labels and references for the selected market. |
+| 04.07 | Recovery contact and the person able to revoke provider access. |
+| 04.09 | Trader/product information and the scope the named responsible reviewer must assess for that sales market. |
+
+The verified workspace owner edits and attests to merchant checks. Operators receive no additional access to shop, payment or recovery information. The owner explicitly names a current Reviewer for each item; a Reviewer can read only their currently assigned items and those items' history, then decide only the current submitted version. Reassignment removes the former Reviewer's item access. Workspace membership, intake, a service-plan assignment or platform Admin status alone cannot grant checklist access. Owners can explicitly name themselves where appropriate, but must still make a separate reviewer decision. An unavailable pending reviewer is flagged for owner reassignment.
+
+Save an incomplete working record before reporting completion. The provider destination identifies where the merchant performs the external action; provider links accept public origin/path addresses without credentials, queries or fragments. There are no upload or credential fields. Use names, responsibility descriptions and a short single-line reference of up to 240 characters. Passwords, recovery codes, identity documents and full banking details stay outside the checklist.
+
+**Record merchant completion and send for review** saves the completion date, authenticated merchant, server recording time, evidence reference and immutable reviewed snapshot together. A future completion date is rejected using the London calendar day. A **Not applicable** report needs a reason and assessment date; each individual policy can also be marked not applicable with its own reason. Completion is a merchant report, never reviewer acceptance or marketplace authorisation.
+
+The review screen repeats the exact shop, market and version beside the decision controls. An explicit acceptance or requested-changes decision records its actor, server time and comments; changes require comments. A material edit supersedes a pending version and requires fresh completion/review. Unchanged saves preserve the existing review. Earlier accepted policy wording stays in history and does not cover changed wording. **Reopen merchant completion to correct evidence** creates a fresh working revision for a corrected date or reference without rewriting earlier evidence. Duplicate completion/decision requests retain the original records; competing decisions have one outcome. Every protected read and write rechecks current permissions.
+
+Migration: `prisma/migrations/20261202050000_shop_ownership_policy_checklists/migration.sql` adds checklist, item, submitted evidence/version, decision and audit tables. Composite keys keep each item in its shop, workspace and market; database guards protect submitted evidence, terminal decisions and item scope. Existing shops, provider connections, tasks, approvals, briefs and service plans are preserved. With the dev server stopped, run `npm run db:up`, then `npm run db:migrate`, and restart. The migration is already named. Releases use `npm run db:migrate:deploy`. No new provider configuration or environment variables are required.
+
+Owner and Reviewer walkthrough:
+
+1. Use two verified accounts in separate browser profiles. As owner, invite the second account as a workspace Reviewer using **Settings → People and permissions**. Accept the invitation in that profile.
+2. Create or open **CosyHousePrints**, follow its saved-shop checklist link, and open the **GB** market. Verify the six checklist items remain the same after refreshing and reopening the market.
+3. Open **04.01**, record the Etsy account owner, domain situation, relevant provider owners and delegated access. In **04.04**, record the payout recipient and supplier billing contact. Save and refresh each working record.
+4. For **04.02**, name the provider, check and responsible merchant, record the provider website address, and choose the Reviewer. Perform the actual external step on the provider's website. Back in PeppyPress, supply its completion date and a short non-sensitive reference, then record merchant completion. Refresh: the evidence remains, while the review is still awaiting a separate decision.
+5. In the Reviewer profile, open **Work → Shop checks** and accept that specific submitted item. Other unassigned shop items remain inaccessible.
+6. As owner, open **04.05** for CosyHousePrints/GB. Enter the merchant's delivery, returns and cancellation wording with version labels, or explicit not-applicable reasons, then submit completion evidence to the named Reviewer. Have the Reviewer accept version 1.
+7. Change the returns policy version label and wording, save, and submit a fresh completion/reference. The new version is awaiting review; **Retained acceptance** still opens version 1 with its exact original policy and decision. Open either version after refresh to compare the shop, market, wording, evidence and reviewer history.
+8. Revoke the Reviewer's workspace membership while their pending form is open. Its next decision fails; the owner's checklist identifies the reassignment needed. Another shop, even within this workspace, has separate entries and cannot substitute this item's ID.
+
+Verification on 1 December 2026: `npm run lint`, `npm run typecheck`, `npm test` (**186 passed**, including **21 PP-010 checks**) and `npm run build` passed. The disposable PostgreSQL integration tests use real verified sessions and captured invitation emails; they cover all six items, genuine PP-009 migration preservation/schema consistency, exact policy history, unchanged/stale saves, evidence dates, not-applicable reasons, repeated and competing requests, per-item/shop/market/merchant isolation, reviewer reassignment and revocation, database immutability guards and unchanged provider authorisation.
+
+The real production Chrome walkthrough passed **19 checks** in separate owner and Reviewer contexts, including ownership and supplier billing records, external completion evidence after refresh, exact policy version 1 acceptance, version 2 awaiting review, opening the original version 1 decision while current readiness still shows version 2, not-applicable evidence, keyboard navigation, 360px/desktop layouts and revocation from an open decision form. There were no browser/runtime errors, horizontal overflow or same-client PostgreSQL warnings. No external emails were sent; all temporary browser, app and database processes were cleaned up. The persistent development database was not reset or migrated.
+
+Changed-file map:
+
+| Area | Files |
+| --- | --- |
+| Data and permissions | `prisma/schema.prisma`, `prisma/migrations/20261202050000_shop_ownership_policy_checklists/migration.sql`, `lib/workspaces/access.ts` |
+| Workflow and validation | `lib/workspaces/shop-checklist-{policy,commands,runtime}.ts`, `lib/workspaces/shop-checklists.ts` |
+| Checklist UI/API | `app/(seller)/work/shop-checklists/page.tsx`, `app/(seller)/workspaces/[workspaceId]/shop-checklists/page.tsx`, `app/(seller)/workspaces/[workspaceId]/shops/[shopId]/checklist/{page.tsx,actions.ts,[itemId]/page.tsx}`, `components/shop-checklists/*`, matching `app/api/workspaces/[workspaceId]/shop-checklists` and `shops/[shopId]/checklist` routes |
+| Existing journey | Shop setup page, workspace Home component, seller header/navigation/workspace picker, workspace My work page |
+| Verification | `tests/shop-checklists.integration.test.ts`, `README.md` |
+
 ## Environment settings
 
 Use different databases **and different auth secrets** for local development, Railway development, and production. Keep each environment's secret stable across its own deployments/replicas. Do not copy `.env.local` or its example database credentials to Railway. Real environment files, generated Prisma Client, and database dumps are ignored by Git; `.env.example` contains placeholders/local examples only.

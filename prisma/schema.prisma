@@ -135,6 +135,7 @@ model Workspace {
   launchMilestone        WorkspaceLaunchMilestone?
   serviceEngagements     ServiceEngagement[]
   brandBriefs            BrandBrief[]
+  shopChecklists         ShopChecklist[]
 
   // Retaining the legacy owner on resources also proves workspace assignment.
   @@unique([id, ownerId])
@@ -391,6 +392,7 @@ model Shop {
   workspace Workspace @relation(fields: [workspaceId, ownerId], references: [id, ownerId], onDelete: Cascade, onUpdate: NoAction)
   orders    Order[]
   connections MarketplaceConnection[]
+  checklists ShopChecklist[]
 
   @@unique([id, ownerId])
   @@unique([id, workspaceId])
@@ -899,4 +901,103 @@ model BriefEvent {
   brief BrandBrief @relation(fields: [briefId], references: [id], onDelete: Cascade, onUpdate: NoAction)
 
   @@map("brief_events")
+}
+
+// Merchant attestation and the separate review are scoped to a real shop and
+// an explicitly selected market. No external account credentials are stored.
+model ShopChecklist {
+  id          String   @id @default(uuid())
+  workspaceId String   @map("workspace_id")
+  shopId      String   @map("shop_id")
+  market      String   @db.VarChar(2)
+  marketLabel String   @map("market_label") @db.VarChar(120)
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime @default(now()) @map("updated_at") @db.Timestamptz(6)
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  shop        Shop @relation(fields: [shopId, workspaceId], references: [id, workspaceId], onDelete: Cascade, onUpdate: NoAction)
+  items       ShopChecklistItem[]
+
+  @@unique([shopId, market], map: "shop_checklists_shop_market_key")
+  @@unique([id, shopId, workspaceId, market], map: "shop_checklists_scope_key")
+  @@index([workspaceId], map: "shop_checklists_workspace_idx")
+  @@map("shop_checklists")
+}
+
+model ShopChecklistItem {
+  id                     String   @id @default(uuid())
+  checklistId            String   @map("checklist_id")
+  shopId                 String   @map("shop_id")
+  workspaceId            String   @map("workspace_id")
+  market                 String   @db.VarChar(2)
+  sourceId               String   @map("source_id") @db.VarChar(5)
+  revision               Int      @default(1)
+  details                Json     @default("{}") @db.JsonB
+  externalService        String?  @map("external_service") @db.VarChar(200)
+  externalUrl            String?  @map("external_url") @db.VarChar(2048)
+  reviewerId             String?  @map("reviewer_id")
+  reviewerName           String?  @map("reviewer_name")
+  currentAcceptedVersion Int?     @map("current_accepted_version")
+  createdAt              DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt              DateTime @default(now()) @map("updated_at") @db.Timestamptz(6)
+  checklist              ShopChecklist @relation(fields: [checklistId, shopId, workspaceId, market], references: [id, shopId, workspaceId, market], onDelete: Cascade, onUpdate: NoAction)
+  versions               ShopChecklistVersion[] @relation("ShopChecklistVersions")
+  currentAccepted        ShopChecklistVersion? @relation("ShopChecklistAccepted", fields: [id, currentAcceptedVersion], references: [itemId, version], onDelete: NoAction, onUpdate: NoAction)
+  events                 ShopChecklistEvent[]
+
+  @@unique([checklistId, sourceId], map: "shop_checklist_items_source_key")
+  @@index([workspaceId, reviewerId], map: "shop_checklist_items_reviewer_idx")
+  @@map("shop_checklist_items")
+}
+
+model ShopChecklistVersion {
+  itemId              String   @map("item_id")
+  version             Int
+  sourceRevision      Int      @map("source_revision")
+  snapshot            Json     @db.JsonB
+  status              String   @default("pending") @db.VarChar(24)
+  reviewerId          String   @map("reviewer_id")
+  reviewerName        String   @map("reviewer_name")
+  disposition         String   @db.VarChar(20)
+  completionDate      DateTime @map("completion_date") @db.Date
+  evidenceReference   String?  @map("evidence_reference") @db.VarChar(240)
+  notApplicableReason String?  @map("not_applicable_reason") @db.VarChar(1000)
+  actorId             String   @map("actor_id")
+  actorName           String   @map("actor_name")
+  recordedAt          DateTime @default(now()) @map("recorded_at") @db.Timestamptz(6)
+  item                ShopChecklistItem @relation("ShopChecklistVersions", fields: [itemId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  acceptedBy          ShopChecklistItem[] @relation("ShopChecklistAccepted")
+  decision            ShopChecklistDecision?
+
+  @@id([itemId, version])
+  @@unique([itemId, sourceRevision], map: "shop_checklist_versions_revision_key")
+  @@map("shop_checklist_versions")
+}
+
+model ShopChecklistDecision {
+  itemId    String   @map("item_id")
+  version   Int
+  decision  String   @db.VarChar(24)
+  comments  String   @default("") @db.VarChar(4000)
+  actorId   String   @map("actor_id")
+  actorName String   @map("actor_name")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  review    ShopChecklistVersion @relation(fields: [itemId, version], references: [itemId, version], onDelete: Cascade, onUpdate: NoAction)
+
+  @@id([itemId, version])
+  @@map("shop_checklist_decisions")
+}
+
+model ShopChecklistEvent {
+  id        String   @id @default(uuid())
+  itemId    String   @map("item_id")
+  version   Int?
+  event     String   @db.VarChar(60)
+  actorId   String   @map("actor_id")
+  actorName String   @map("actor_name")
+  details   Json     @db.JsonB
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  item      ShopChecklistItem @relation(fields: [itemId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([itemId, createdAt], map: "shop_checklist_events_item_idx")
+  @@map("shop_checklist_events")
 }
