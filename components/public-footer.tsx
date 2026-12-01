@@ -16,20 +16,20 @@ export async function PublicFooter() {
   cacheLife("hours");
 
   const year = new Date().getUTCFullYear();
-  const signup = publicNavigation.account.signup;
+  const primary = publicNavigation.primary;
 
   return (
     <footer className="public-footer mt-auto border-t bg-background text-foreground">
       <div className="mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8">
-        <div className="grid gap-10 py-12 sm:py-14 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)] lg:gap-20">
+        <div className="grid gap-10 py-12 sm:py-14 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)] lg:gap-20">
           <div className="flex max-w-sm flex-col items-start">
             <Brand />
             <p className="mt-4 text-base leading-7 text-muted-foreground">
               From your first product design to your next order.
             </p>
-            {hasDestination(signup) && (
+            {hasDestination(primary) && (
               <Button asChild variant="secondary" className="mt-6 h-11 px-5 text-sm">
-                <Link href={signup.href}>{signup.label}</Link>
+                <Link href={primary.href}>{primary.label}</Link>
               </Button>
             )}
           </div>

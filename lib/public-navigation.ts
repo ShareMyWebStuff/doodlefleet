@@ -13,42 +13,18 @@ export const publicNavigation: {
   home: PublicLink;
   groups: { label: string; description: string; items: PublicLink[] }[];
   links: PublicLink[];
+  primary: PublicLink;
   account: { login: PublicLink; signup: PublicLink };
 } = {
   home: { label: "Home", href: "/" },
-  groups: [
-    {
-      label: "Product",
-      description: "Explore the PeppyPress workflow.",
-      items: [
-        { label: "Listings", href: null },
-        { label: "Artwork Personalisation", href: null },
-        { label: "Orders & Fulfilment", href: null },
-      ],
-    },
-    {
-      label: "Integrations",
-      description: "Visit the platforms. These links open their public websites.",
-      items: [
-        {
-          label: "Etsy",
-          href: "https://www.etsy.com/",
-          description: "Explore the Etsy marketplace.",
-          external: true,
-        },
-        {
-          label: "PrintShrimp",
-          href: "https://printshrimp.com/",
-          description: "Explore print and fulfilment services.",
-          external: true,
-        },
-      ],
-    },
-  ],
+  groups: [],
   links: [
-    { label: "Resources", href: null },
-    { label: "Pricing", href: null },
+    { label: "Services", href: "/#services" },
+    { label: "How it works", href: "/#how-it-works" },
+    { label: "Channels", href: "/#channels" },
+    { label: "FAQs", href: "/#faqs" },
   ],
+  primary: { label: "Tell us about your shop", href: "/#enquiry" },
   account: {
     login: { label: "Log in", href: "/sign-in" },
     signup: { label: "Get started", href: "/sign-up" },
@@ -63,7 +39,4 @@ export const navigationGroups = publicNavigation.groups
   .map((group) => ({ ...group, items: group.items.filter(hasDestination) }))
   .filter((group) => group.items.length > 0);
 
-export const navigationLinks = [
-  publicNavigation.home,
-  ...publicNavigation.links,
-].filter(hasDestination);
+export const navigationLinks = publicNavigation.links.filter(hasDestination);

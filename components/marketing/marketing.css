@@ -1,0 +1,31 @@
+/* Scoped to the public landing page; shared brand tokens stay in globals.css. */
+.marketing-dark {
+  color-scheme: dark;
+  --background: #241642;
+  --foreground: #f5f1ff;
+  --muted-foreground: #d6cbe7;
+  --secondary: #b8f2da;
+  --secondary-foreground: #241642;
+  --ring: #b8f2da;
+  --border: #594a71;
+}
+
+.marketing-page :is(section, article)[id] {
+  scroll-margin-top: 7rem;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  html:has(.marketing-page) {
+    scroll-behavior: smooth;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :is(.marketing-page, .public-header, .public-footer) *,
+  [data-slot="sheet-content"],
+  [data-slot="sheet-overlay"] {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
+import { readdir } from "node:fs/promises";
 import { after, before, describe, it } from "node:test";
 
 import { createPeppyPressAuth, type AuthEmail, type PeppyPressAuth } from "../lib/auth/config";
@@ -249,7 +250,11 @@ describe("Better Auth Prisma adapter against disposable PostgreSQL", { concurren
     const before = (await database.pool.query('SELECT id,role FROM "user" ORDER BY id')).rows;
     await database.migrate();
     assert.deepEqual((await database.pool.query('SELECT id,role FROM "user" ORDER BY id')).rows, before);
-    assert.equal((await database.pool.query('SELECT count(*)::int AS count FROM "_prisma_migrations" WHERE finished_at IS NOT NULL')).rows[0].count, 1);
+    const committedMigrations = (await readdir(new URL("../prisma/migrations/", import.meta.url), { withFileTypes: true }))
+      .filter((entry) => entry.isDirectory()).map((entry) => entry.name).sort();
+    const appliedMigrations = (await database.pool.query('SELECT migration_name FROM "_prisma_migrations" WHERE finished_at IS NOT NULL AND rolled_back_at IS NULL ORDER BY migration_name'))
+      .rows.map((row: { migration_name: string }) => row.migration_name);
+    assert.deepEqual(appliedMigrations, committedMigrations);
   });
 
   it("trusts only the explicitly configured Railway edge IP header", async () => {

@@ -36,6 +36,8 @@ export async function createTestDatabase() {
     password,
     port,
     persistent: true,
+    // Windows otherwise chooses WIN1252; match the application's UTF-8 DB.
+    initdbFlags: ["--encoding=UTF8"],
     postgresFlags: ["-h", "127.0.0.1"],
     onLog: () => {},
     onError: () => {},

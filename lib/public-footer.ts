@@ -13,18 +13,18 @@ const groups: FooterGroup[] = [
     id: "create-launch",
     label: "Create & launch",
     links: [
-      { label: "Product design", href: null },
-      { label: "Listing creation", href: null },
-      { label: "Shop setup", href: null },
-      { label: "Marketplace publishing", href: null },
+      { label: "Product design", href: "/#design" },
+      { label: "Listing creation", href: "/#listings" },
+      { label: "Shop setup", href: "/#shops" },
+      { label: "Marketplace publishing", href: "/#listings" },
     ],
   },
   {
     id: "run-business",
     label: "Run your business",
     links: [
-      { label: "Order management", href: null },
-      { label: "Print fulfilment", href: null },
+      { label: "Order management", href: "/#operations" },
+      { label: "Print fulfilment", href: "/#operations" },
       { label: "Accounting", href: null },
     ],
   },
@@ -32,9 +32,9 @@ const groups: FooterGroup[] = [
     id: "help-company",
     label: "Help & company",
     links: [
-      { label: "Help centre", href: null },
-      { label: "Contact", href: null },
-      { label: "About PeppyPress", href: null },
+      { label: "FAQs", href: "/#faqs" },
+      { label: "Contact", href: "/#enquiry" },
+      { label: "Our approach", href: "/#our-approach" },
     ],
   },
   {

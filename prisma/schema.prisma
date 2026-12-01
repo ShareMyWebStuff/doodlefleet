@@ -168,3 +168,29 @@ model MarketplaceConnection {
   @@index([ownerId], map: "marketplace_connections_owner_idx")
   @@map("marketplace_connections")
 }
+
+// Public enquiries are separate from seller-owned operational records. No
+// public read endpoint or implicit seller/admin resource access is provided.
+model ShopEnquiry {
+  id          String   @id @default(uuid()) @db.Uuid
+  name        String   @db.VarChar(100)
+  email       String   @db.VarChar(254)
+  stage       String   @db.VarChar(16)
+  shopUrl     String?  @map("shop_url") @db.VarChar(2048)
+  message     String
+  supportArea String?  @map("support_area") @db.VarChar(16)
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([createdAt], map: "shop_enquiries_created_idx")
+  @@map("shop_enquiries")
+}
+
+// Short-lived abuse protection stores keyed hashes, never a raw IP address.
+model EnquiryRateLimit {
+  key             String   @id @db.VarChar(64)
+  count           Int      @default(1)
+  windowStartedAt DateTime @default(now()) @map("window_started_at") @db.Timestamptz(6)
+
+  @@index([windowStartedAt], map: "enquiry_rate_limits_window_idx")
+  @@map("enquiry_rate_limits")
+}

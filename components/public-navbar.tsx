@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { ExternalLink, Menu, X } from "lucide-react";
@@ -51,7 +51,8 @@ function ExternalLabel() {
 }
 
 function AccountActions({ onNavigate }: { onNavigate?: () => void }) {
-  const { login, signup } = publicNavigation.account;
+  const { login } = publicNavigation.account;
+  const primary = publicNavigation.primary;
 
   return (
     <>
@@ -62,10 +63,10 @@ function AccountActions({ onNavigate }: { onNavigate?: () => void }) {
           </Link>
         </Button>
       )}
-      {hasDestination(signup) && (
+      {hasDestination(primary) && (
         <Button asChild className="h-11 px-5 text-sm">
-          <Link href={signup.href} onClick={onNavigate}>
-            {signup.label}
+          <Link href={primary.href} onClick={onNavigate}>
+            {primary.label}
           </Link>
         </Button>
       )}
@@ -80,7 +81,7 @@ export function DesktopNavigation() {
     <NavigationMenu
       aria-label="Main navigation"
       viewport={false}
-      className="hidden lg:flex"
+      className="hidden xl:flex"
     >
       <NavigationMenuList className="gap-1">
         {navigationLinks.map((link) => (
@@ -160,12 +161,13 @@ function MobileLink({
 
 export function NavbarActions() {
   const [open, setOpen] = useState(false);
+  const navigating = useRef(false);
   const pathname = usePathname();
   const hasAccountActions = Object.values(publicNavigation.account).some(hasDestination);
 
   // A resize must also release the modal's focus trap and body scroll lock.
   useEffect(() => {
-    const desktop = window.matchMedia("(min-width: 64rem)");
+    const desktop = window.matchMedia("(min-width: 80rem)");
     const closeOnDesktop = () => {
       if (desktop.matches) setOpen(false);
     };
@@ -173,16 +175,19 @@ export function NavbarActions() {
     return () => desktop.removeEventListener("change", closeOnDesktop);
   }, []);
 
-  const closeMenu = () => setOpen(false);
+  const closeMenu = () => {
+    navigating.current = true;
+    setOpen(false);
+  };
 
   return (
     <div className="justify-self-end">
-      <div className="hidden items-center gap-2 lg:flex">
+      <div className="hidden items-center gap-2 xl:flex">
         <AccountActions />
       </div>
       <Sheet open={open} onOpenChange={setOpen}>
         <SheetTrigger asChild>
-          <Button variant="outline" className="h-11 gap-2 border-input px-3 text-sm lg:hidden">
+          <Button variant="outline" className="h-11 gap-2 border-input px-3 text-sm xl:hidden">
             <Menu className="size-4" aria-hidden="true" />
             Menu
           </Button>
@@ -190,6 +195,10 @@ export function NavbarActions() {
         <SheetContent
           side="right"
           showCloseButton={false}
+          onCloseAutoFocus={(event) => {
+            if (navigating.current) event.preventDefault();
+            navigating.current = false;
+          }}
           className="h-dvh w-[min(100%,24rem)] gap-0 overflow-y-auto data-[side=right]:w-[min(100%,24rem)]"
         >
           <SheetHeader className="gap-3 border-b px-5 pt-6 pb-5">

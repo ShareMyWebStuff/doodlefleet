@@ -13,8 +13,9 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
+  metadataBase: process.env.BETTER_AUTH_URL ? new URL(process.env.BETTER_AUTH_URL) : undefined,
   title: "PeppyPress",
-  description: "PeppyPress — a little more pep for your creative business.",
+  description: "PeppyPress helps you create products, launch your shop and plan the next stage of your business.",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
