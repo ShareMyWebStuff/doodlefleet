@@ -235,13 +235,15 @@ describe("Better Auth Prisma adapter against disposable PostgreSQL", { concurren
     }, { method: "email-password" });
     await assert.rejects(promoteAdmin(database.prisma, { userId: chosen.id, email: unverified.email }), /No account matches/);
     await assert.rejects(promoteAdmin(database.prisma, { userId: unverified.id, email: unverified.email }), /Verify this account/);
-    await database.pool.query("INSERT INTO shops (id,owner_id,name) VALUES ($1,$2,$3)", ["promotion-owned-shop", chosen.id, "Preserved shop"]);
+    const workspace = await database.prisma.workspace.create({ data: { ownerId: chosen.id } });
+    await database.pool.query("INSERT INTO shops (id,owner_id,workspace_id,name) VALUES ($1,$2,$3,$4)", ["promotion-owned-shop", chosen.id, workspace.id, "Preserved shop"]);
     await context.internalAdapter.createSession(chosen.id);
     assert.deepEqual(await promoteAdmin(database.prisma, { userId: chosen.id, email: chosen.email }), { changed: true });
     assert.deepEqual(await promoteAdmin(database.prisma, { userId: chosen.id, email: chosen.email }), { changed: false });
     const user = (await database.pool.query('SELECT id,role FROM "user" WHERE email=$1', [chosen.email])).rows[0];
     assert.deepEqual(user, { id: chosen.id, role: "admin" });
     assert.equal((await database.pool.query("SELECT owner_id FROM shops WHERE id=$1", ["promotion-owned-shop"])).rows[0].owner_id, chosen.id);
+    assert.equal((await database.prisma.workspace.findUniqueOrThrow({ where: { ownerId: chosen.id } })).id, workspace.id);
     assert.equal((await database.pool.query('SELECT count(*)::int AS count FROM session WHERE "userId"=$1', [chosen.id])).rows[0].count, 0);
     assert.equal((await database.pool.query("SELECT count(*)::int AS count FROM admin_role_audit WHERE user_id=$1", [chosen.id])).rows[0].count, 1);
   });

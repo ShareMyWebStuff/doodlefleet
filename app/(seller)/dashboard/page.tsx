@@ -15,10 +15,10 @@ async function SellerDashboard() {
     listOwnedResources(session.user, "connections"),
   ]);
   return (
-    <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-10 sm:px-6">
+    <main id="main-content" tabIndex={-1} className="mx-auto w-full max-w-7xl flex-1 scroll-mt-6 px-4 py-10 sm:px-6 lg:px-8">
       <p className="mb-3 text-sm font-medium text-primary">Seller dashboard</p>
-      <h1 className="text-3xl font-semibold tracking-tight">Welcome, {session.user.name}</h1>
-      <p className="mt-3 text-muted-foreground">Signed in as {session.user.email}.</p>
+      <h1 className="text-3xl font-semibold tracking-tight [overflow-wrap:anywhere]">Welcome, {session.user.name}</h1>
+      <p className="mt-3 text-muted-foreground [overflow-wrap:anywhere]">Signed in as {session.user.email}.</p>
       <p className="mt-2 text-sm text-muted-foreground">Your dashboard shows only your own records.</p>
       <p className="mt-1 text-sm text-muted-foreground">Each category includes up to your 100 most recent records.</p>
       <dl className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -35,13 +35,13 @@ async function SellerDashboard() {
         ))}
       </dl>
       <div className="mt-8 grid items-start gap-6 lg:grid-cols-2">
-        <section className="rounded-xl border bg-card p-6 text-card-foreground" aria-labelledby="listings-heading">
+        <section id="your-listings" tabIndex={-1} className="min-w-0 scroll-mt-6 rounded-xl border bg-card p-6 text-card-foreground" aria-labelledby="listings-heading">
           <h2 id="listings-heading" className="text-xl font-semibold">Your listings</h2>
           {listings.length ? (
             <ul className="mt-5 divide-y">
               {listings.map((listing) => (
                 <li key={listing.id} className="flex flex-wrap items-center justify-between gap-3 py-4">
-                  <span className="min-w-0 break-words font-medium">{listing.title}</span>
+                  <span className="min-w-0 [overflow-wrap:anywhere] font-medium">{listing.title}</span>
                   <span className="rounded-full bg-secondary px-3 py-1 text-sm text-secondary-foreground">{listing.status}</span>
                 </li>
               ))}
@@ -49,8 +49,8 @@ async function SellerDashboard() {
           ) : <p className="mt-3 text-base text-muted-foreground">No listings yet. Create your first draft to get started.</p>}
           {listings.length === 100 && <p className="mt-3 text-sm text-muted-foreground">Showing your most recent 100 listings.</p>}
         </section>
-        <section className="rounded-xl border bg-card p-6 text-card-foreground" aria-labelledby="create-listing-heading">
-          <h2 id="create-listing-heading" className="text-xl font-semibold">Create a listing</h2>
+        <section id="create-draft" tabIndex={-1} className="min-w-0 scroll-mt-6 rounded-xl border bg-card p-6 text-card-foreground" aria-labelledby="create-listing-heading">
+          <h2 id="create-listing-heading" className="text-xl font-semibold">Create a draft</h2>
           <p className="mt-2 text-base leading-relaxed text-muted-foreground">Start with a title. Your new listing will be saved as a draft in your account.</p>
           <CreateListingForm />
         </section>

@@ -161,6 +161,26 @@
   --border: #594a71;
 }
 
+/* Only seller chrome uses this palette, including the portalled mobile menu. */
+.seller-workspace-chrome {
+  color-scheme: dark;
+  --background: #241642;
+  --foreground: #f5f1ff;
+  --popover: #241642;
+  --popover-foreground: #f5f1ff;
+  --muted: #34264f;
+  --muted-foreground: #d6cbe7;
+  --accent: #34264f;
+  --primary: #b8f2da;
+  --secondary: #b8f2da;
+  --border: #594a71;
+  --input: #8a779f;
+  --ring: #b8f2da;
+  --destructive: #ff9fac;
+  background: var(--background);
+  color: var(--foreground);
+}
+
 /* Keep keyboard focus opaque even when a component supplies its own ring utilities. */
 :is(a, button, summary, input, select, textarea, [tabindex]):focus-visible {
   outline: 2px solid var(--ring);

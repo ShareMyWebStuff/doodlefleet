@@ -5,6 +5,7 @@ import type { Prisma, PrismaClient } from "@/generated/prisma/client";
 
 import { assertSellerActor, type ResourceActor } from "@/lib/auth/access-policy";
 import { getDatabase } from "@/lib/db";
+import { resolvePersonalWorkspace } from "@/lib/data/workspaces";
 
 export type ResourceName = "listings" | "shops" | "orders" | "connections";
 type Value = string | null;
@@ -76,8 +77,8 @@ function parseInput(resource: ResourceName, input: unknown, partial: boolean): F
 
   const fields = definitions[resource];
   const parsed: Fields = {};
-  // Owner and role fields are never read. Ownership comes from the session.
-  const ignored = new Set(["id", "ownerId", "owner_id", "userId", "user_id", "role"]);
+  // Ownership comes only from the session's server-resolved personal workspace.
+  const ignored = new Set(["id", "ownerId", "owner_id", "userId", "user_id", "workspaceId", "workspace_id", "role"]);
   for (const key of Object.keys(input)) {
     if (!Object.hasOwn(fields, key) && !ignored.has(key)) {
       throw new ResourceError(`Unsupported field: ${key}.`, 400);
@@ -123,8 +124,8 @@ function requiredString(fields: Fields, key: string): string {
   return value;
 }
 
-async function findOwned(database: ReadDatabase, resource: ResourceName, ownerId: string, id: string): Promise<ResourceRecord> {
-  const where = { id, ownerId };
+async function findInWorkspace(database: ReadDatabase, resource: ResourceName, workspaceId: string, id: string): Promise<ResourceRecord> {
+  const where = { id, workspaceId };
   const record = await (() => {
     switch (resource) {
       case "listings": return database.listing.findFirst({ where, select: listingSelect });
@@ -137,14 +138,14 @@ async function findOwned(database: ReadDatabase, resource: ResourceName, ownerId
   return record;
 }
 
-async function verifyRelations(database: ReadDatabase, actor: ResourceActor, resource: ResourceName, fields: Fields) {
+async function verifyRelations(database: ReadDatabase, workspaceId: string, resource: ResourceName, fields: Fields) {
   if (resource !== "orders" && resource !== "connections") return;
   const shopId = optionalString(fields, "shopId");
   const listingId = optionalString(fields, "listingId");
-  if (shopId && !await database.shop.findFirst({ where: { id: shopId, ownerId: actor.id }, select: { id: true } })) {
+  if (shopId && !await database.shop.findFirst({ where: { id: shopId, workspaceId }, select: { id: true } })) {
     throw new ResourceError("Related record not found.", 404);
   }
-  if (listingId && !await database.listing.findFirst({ where: { id: listingId, ownerId: actor.id }, select: { id: true } })) {
+  if (listingId && !await database.listing.findFirst({ where: { id: listingId, workspaceId }, select: { id: true } })) {
     throw new ResourceError("Related record not found.", 404);
   }
 }
@@ -156,7 +157,8 @@ export function createResourceRepository(database: PrismaClient) {
     async list(actor: ResourceActor, resource: ResourceName, limit = 100): Promise<ResourceRecord[]> {
       assertSellerActor(actor);
       const safeLimit = Math.max(1, Math.min(Number.isFinite(limit) ? Math.floor(limit) : 100, 100));
-      const query = { where: { ownerId: actor.id }, orderBy: [{ createdAt: "desc" as const }, { id: "asc" as const }], take: safeLimit };
+      const workspace = await resolvePersonalWorkspace(database, actor);
+      const query = { where: { workspaceId: workspace.id }, orderBy: [{ createdAt: "desc" as const }, { id: "asc" as const }], take: safeLimit };
       switch (resource) {
         case "listings": return database.listing.findMany({ ...query, select: listingSelect });
         case "shops": return database.shop.findMany({ ...query, select: shopSelect });
@@ -168,14 +170,16 @@ export function createResourceRepository(database: PrismaClient) {
     async get(actor: ResourceActor, resource: ResourceName, id: string): Promise<ResourceRecord> {
       assertSellerActor(actor);
       validateId(id);
-      return findOwned(database, resource, actor.id, id);
+      const workspace = await resolvePersonalWorkspace(database, actor);
+      return findInWorkspace(database, resource, workspace.id, id);
     },
 
     async create(actor: ResourceActor, resource: ResourceName, input: unknown): Promise<ResourceRecord> {
       assertSellerActor(actor);
       const fields = parseInput(resource, input, false);
-      await verifyRelations(database, actor, resource, fields);
-      const base = { id: randomUUID(), ownerId: actor.id };
+      const workspace = await resolvePersonalWorkspace(database, actor);
+      await verifyRelations(database, workspace.id, resource, fields);
+      const base = { id: randomUUID(), ownerId: workspace.ownerId, workspaceId: workspace.id };
       try {
         switch (resource) {
           case "listings": return await database.listing.create({
@@ -200,11 +204,12 @@ export function createResourceRepository(database: PrismaClient) {
       assertSellerActor(actor);
       validateId(id);
       const fields = parseInput(resource, input, true);
-      const where = { id, ownerId: actor.id };
+      const workspace = await resolvePersonalWorkspace(database, actor);
+      const where = { id, workspaceId: workspace.id };
       const updatedAt = new Date();
       try {
         return await database.$transaction(async (transaction) => {
-          await verifyRelations(transaction, actor, resource, fields);
+          await verifyRelations(transaction, workspace.id, resource, fields);
           const result = await (() => {
             switch (resource) {
               case "listings": return transaction.listing.updateMany({
@@ -220,7 +225,7 @@ export function createResourceRepository(database: PrismaClient) {
             }
           })();
           if (result.count !== 1) throw new ResourceError("Record not found.", 404);
-          return findOwned(transaction, resource, actor.id, id);
+          return findInWorkspace(transaction, resource, workspace.id, id);
         });
       } catch (error) {
         databaseError(error);
@@ -230,7 +235,8 @@ export function createResourceRepository(database: PrismaClient) {
     async delete(actor: ResourceActor, resource: ResourceName, id: string): Promise<void> {
       assertSellerActor(actor);
       validateId(id);
-      const where = { id, ownerId: actor.id };
+      const workspace = await resolvePersonalWorkspace(database, actor);
+      const where = { id, workspaceId: workspace.id };
       try {
         const result = await (() => {
           switch (resource) {

@@ -20,6 +20,32 @@ test("Prisma resources enforce ownership independently of role and submitted IDs
     } });
   }
 
+  await t.test("PP-001 title-only listing persists as a private seller draft after a fresh list read", async () => {
+    const title = "Personalised botanical art print";
+    const draft = await repository.create(sellerA, "listings", { title });
+    try {
+      assert.equal(draft.status, "draft");
+      assert.deepEqual(await fixture.prisma.listing.findUniqueOrThrow({
+        where: { id: draft.id }, select: { title: true, status: true, ownerId: true },
+      }), { title, status: "draft", ownerId: sellerA.id });
+
+      // A new repository read represents returning to the dashboard rather
+      // than keeping the creation response in client memory.
+      const reloadedRepository = createResourceRepository(fixture.prisma);
+      const reloaded = await reloadedRepository.list(sellerA, "listings");
+      assert.deepEqual(reloaded.map(({ id, title, status }) => ({ id, title, status })), [
+        { id: draft.id, title, status: "draft" },
+      ]);
+      assert.deepEqual(await reloadedRepository.list(sellerB, "listings"), []);
+      await assert.rejects(reloadedRepository.get(sellerB, "listings", draft.id), notFound);
+      const denied = (error: unknown) => error instanceof AccessDeniedError && error.status === 403;
+      await assert.rejects(reloadedRepository.list(platformAdmin, "listings"), denied);
+      await assert.rejects(reloadedRepository.get(platformAdmin, "listings", draft.id), denied);
+    } finally {
+      await repository.delete(sellerA, "listings", draft.id);
+    }
+  });
+
   const shopA = await repository.create(sellerA, "shops", { name: "Shop A" });
   const shopB = await repository.create(sellerB, "shops", { name: "Shop B" });
   const listingA = await repository.create(sellerA, "listings", { title: "Listing A" });
@@ -42,6 +68,7 @@ test("Prisma resources enforce ownership independently of role and submitted IDs
       assert.deepEqual(own.map((record) => record.id), [ownId]);
       assert.equal((await repository.get(sellerA, resource, ownId)).id, ownId);
       assert.equal("ownerId" in own[0], false);
+      assert.equal("workspaceId" in own[0], false);
       assert.equal((await repository.update(sellerA, resource, ownId, patch)).id, ownId);
       await assert.rejects(repository.get(sellerA, resource, otherId), notFound);
       await assert.rejects(repository.update(sellerA, resource, otherId, patch), notFound);
@@ -65,11 +92,15 @@ test("Prisma resources enforce ownership independently of role and submitted IDs
   await t.test("client owner and role fields cannot reassign or create another seller's records", async () => {
     const forged = await repository.create(sellerA, "listings", {
       title: "Still owned by A", ownerId: sellerB.id, owner_id: sellerB.id, role: "admin", id: "chosen-client-id",
+      workspaceId: (await fixture.prisma.workspace.findUniqueOrThrow({ where: { ownerId: sellerB.id } })).id,
+      workspace_id: "client-supplied-workspace",
     });
     assert.notEqual(forged.id, "chosen-client-id");
-    const created = await fixture.prisma.listing.findUniqueOrThrow({ where: { id: forged.id }, select: { ownerId: true } });
+    const created = await fixture.prisma.listing.findUniqueOrThrow({ where: { id: forged.id }, select: { ownerId: true, workspaceId: true } });
     assert.equal(created.ownerId, sellerA.id);
-    await repository.update(sellerA, "listings", forged.id, { title: "Still A", ownerId: sellerB.id });
+    assert.equal(created.workspaceId, (await fixture.prisma.workspace.findUniqueOrThrow({ where: { ownerId: sellerA.id } })).id);
+    await repository.update(sellerA, "listings", forged.id, { title: "Still A", ownerId: sellerB.id, workspaceId: "client-supplied-workspace" });
+    assert.equal((await fixture.prisma.listing.findUniqueOrThrow({ where: { id: forged.id } })).workspaceId, created.workspaceId);
     await assert.rejects(repository.get(sellerB, "listings", forged.id), notFound);
     await repository.delete(sellerA, "listings", forged.id);
     await assert.rejects(repository.get(sellerA, "listings", forged.id), notFound);
@@ -82,7 +113,7 @@ test("Prisma resources enforce ownership independently of role and submitted IDs
     await assert.rejects(repository.create(sellerA, "connections", { shopId: shopB.id, marketplace: "etsy", externalShopId: "other-shop" }), notFound);
     await assert.rejects(repository.update(sellerA, "connections", connectionA.id, { shopId: shopB.id }), notFound);
     await assert.rejects(
-      fixture.pool.query("INSERT INTO orders (id, owner_id, shop_id, reference) VALUES ('bypassed', $1, $2, 'Forbidden')", [sellerA.id, shopB.id]),
+      fixture.pool.query("INSERT INTO orders (id, owner_id, workspace_id, shop_id, reference) VALUES ('bypassed', $1, $2, $3, 'Forbidden')", [sellerA.id, (await fixture.prisma.workspace.findUniqueOrThrow({ where: { ownerId: sellerA.id } })).id, shopB.id]),
       (error: unknown) => Boolean(error && typeof error === "object" && "code" in error && error.code === "23503"),
     );
   });

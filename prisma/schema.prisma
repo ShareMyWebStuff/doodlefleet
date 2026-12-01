@@ -31,6 +31,7 @@ model User {
   orders                Order[]
   marketplaceConnections MarketplaceConnection[]
   adminRoleAudits        AdminRoleAudit[]
+  personalWorkspace      Workspace?
 
   @@map("user")
 }
@@ -105,39 +106,67 @@ model AdminRoleAudit {
   @@map("admin_role_audit")
 }
 
+// PP-002 has personal workspaces only. The unique owner key is the final
+// arbiter when two first requests provision the same seller concurrently.
+model Workspace {
+  id        String   @id @default(uuid())
+  ownerId   String   @unique @map("owner_id")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  owner     User     @relation(fields: [ownerId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  listings               Listing[]
+  shops                  Shop[]
+  orders                 Order[]
+  marketplaceConnections MarketplaceConnection[]
+
+  // Retaining the legacy owner on resources also proves workspace assignment.
+  @@unique([id, ownerId])
+  @@map("workspaces")
+}
+
 model Listing {
   id        String   @id
   ownerId   String   @map("owner_id")
+  workspaceId String @map("workspace_id")
   title     String
   status    String   @default("draft")
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
   owner     User     @relation(fields: [ownerId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  workspace Workspace @relation(fields: [workspaceId, ownerId], references: [id, ownerId], onDelete: Cascade, onUpdate: NoAction)
   orders    Order[]
 
   @@unique([id, ownerId])
+  @@unique([id, workspaceId])
   @@index([ownerId], map: "listings_owner_idx")
+  @@index([workspaceId], map: "listings_workspace_idx")
   @@map("listings")
 }
 
 model Shop {
   id        String   @id
   ownerId   String   @map("owner_id")
+  workspaceId String @map("workspace_id")
   name      String
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
   owner     User     @relation(fields: [ownerId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  workspace Workspace @relation(fields: [workspaceId, ownerId], references: [id, ownerId], onDelete: Cascade, onUpdate: NoAction)
   orders    Order[]
   connections MarketplaceConnection[]
 
   @@unique([id, ownerId])
+  @@unique([id, workspaceId])
   @@index([ownerId], map: "shops_owner_idx")
+  @@index([workspaceId], map: "shops_workspace_idx")
   @@map("shops")
 }
 
 model Order {
   id        String   @id
   ownerId   String   @map("owner_id")
+  workspaceId String @map("workspace_id")
   shopId    String   @map("shop_id")
   listingId String?  @map("listing_id")
   reference String
@@ -145,16 +174,19 @@ model Order {
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
   owner     User     @relation(fields: [ownerId], references: [id], onDelete: Cascade, onUpdate: NoAction)
-  shop      Shop     @relation(fields: [shopId, ownerId], references: [id, ownerId], onDelete: NoAction, onUpdate: NoAction)
-  listing   Listing? @relation(fields: [listingId, ownerId], references: [id, ownerId], onDelete: NoAction, onUpdate: NoAction)
+  workspace Workspace @relation(fields: [workspaceId, ownerId], references: [id, ownerId], onDelete: Cascade, onUpdate: NoAction)
+  shop      Shop     @relation(fields: [shopId, workspaceId], references: [id, workspaceId], onDelete: NoAction, onUpdate: NoAction)
+  listing   Listing? @relation(fields: [listingId, workspaceId], references: [id, workspaceId], onDelete: NoAction, onUpdate: NoAction)
 
   @@index([ownerId], map: "orders_owner_idx")
+  @@index([workspaceId], map: "orders_workspace_idx")
   @@map("orders")
 }
 
 model MarketplaceConnection {
   id             String   @id
   ownerId        String   @map("owner_id")
+  workspaceId    String   @map("workspace_id")
   shopId         String   @map("shop_id")
   marketplace    String
   externalShopId String   @map("external_shop_id")
@@ -162,10 +194,13 @@ model MarketplaceConnection {
   createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt      DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
   owner          User     @relation(fields: [ownerId], references: [id], onDelete: Cascade, onUpdate: NoAction)
-  shop           Shop     @relation(fields: [shopId, ownerId], references: [id, ownerId], onDelete: NoAction, onUpdate: NoAction)
+  workspace      Workspace @relation(fields: [workspaceId, ownerId], references: [id, ownerId], onDelete: Cascade, onUpdate: NoAction)
+  shop           Shop     @relation(fields: [shopId, workspaceId], references: [id, workspaceId], onDelete: NoAction, onUpdate: NoAction)
 
   @@unique([ownerId, marketplace, externalShopId])
+  @@unique([workspaceId, marketplace, externalShopId], map: "marketplace_connections_workspace_external_key")
   @@index([ownerId], map: "marketplace_connections_owner_idx")
+  @@index([workspaceId], map: "marketplace_connections_workspace_idx")
   @@map("marketplace_connections")
 }
 

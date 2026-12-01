@@ -98,9 +98,53 @@ All self-service accounts receive `seller` on the server, including Google user 
 
 Admins have only the Admin plugin's `user:list` permission for the implemented read-only account directory (`/admin`, `/api/admin/users`); sellers have no plugin admin permissions. No impersonation, user deletion/creation, bans, role changes, or administration of other users' sessions is granted. Platform admins have no implicit seller-record access. Promotion is an operator command, never a public endpoint or startup hook.
 
-Seller data uses Prisma queries scoped by session ownership for every read/write. IDs, ownership, and roles submitted by clients cannot change ownership. Foreign/unknown IDs return 404. Composite foreign keys prevent cross-owner shop/listing relationships. No workspace model existed, so sharing is owner-only until explicit workspace membership is implemented. The dashboard creates draft listings through an independently guarded Server Action. The seller JSON API exposes collections `/api/seller/{listings|shops|orders|connections}` (`GET`/`POST`) and `/{id}` (`GET`/`PATCH`/`DELETE`), with same-origin writes and bounded input.
+Seller data uses Prisma queries scoped by the verified seller's personal workspace for every read/write. `lib/data/workspaces.ts` resolves or provisions that workspace using only the session user; a database unique owner key and conflict recovery handle concurrent first requests. IDs, ownership, workspace IDs and roles submitted by clients cannot change scope. Foreign/unknown IDs return 404. Composite foreign keys enforce matching workspace owners and same-workspace shop/listing relationships. Sharing and delegated access require future explicit workspace membership. The dashboard creates draft listings through an independently guarded Server Action. The seller JSON API exposes collections `/api/seller/{listings|shops|orders|connections}` (`GET`/`POST`) and `/{id}` (`GET`/`PATCH`/`DELETE`), with same-origin writes and bounded input. Existing URLs, request fields and response shapes are preserved; callers do not provide a workspace ID.
 
 Marketplace connections are separate from Google login accounts. Etsy records are pending, owner-scoped metadata only; they do not claim an authorised shop connection. Generic CRUD cannot submit credentials or change a connection to authorised. A dedicated marketplace OAuth flow and encrypted credential store are needed before marketplace synchronisation is enabled.
+
+## PP-001: seller shell and navigation
+
+The authenticated seller layout in `app/(seller)/layout.tsx` provides a desktop navigation row and a mobile shadcn Sheet below 768px. The three destinations are defined together in `components/seller/seller-navigation.tsx`: Home (`/dashboard`), Your listings (`/dashboard#your-listings`) and Create a draft (`/dashboard#create-draft`). These use existing dashboard content; no unavailable listing editor, shop, order or marketplace pages are advertised. Brand still links to the public homepage. Sign out remains available on desktop and inside the mobile menu.
+
+`components/seller/seller-header.tsx` shares the active destination between desktop and mobile navigation, including direct hash links, refresh and browser history. The header and portalled mobile menu use the `.seller-workspace-chrome` aubergine palette scoped in `app/globals.css`, with light text, a mint active underline and mint keyboard focus outlines in either system theme. The shared `seller-footer.tsx` aligns its compact brand and copyright with the dashboard, refreshing its current year hourly. The seller layout uses a growing content column to place the footer at the viewport bottom on short pages and after the content on longer pages.
+
+The seller layout, dashboard and draft Server Action retain their independent verified-seller guards. Data remains owner-only, without workspace sharing or implicit admin access. Admins visiting `/dashboard` are redirected to `/admin`. The public and admin layouts are unchanged, and no migration or environment change is needed.
+
+For a keyboard check on mobile, focus **Open seller menu**, press Enter, then Escape or use **Close seller menu**: focus returns to the trigger. Selecting a dashboard link closes the Sheet and focuses its destination. The PP-001 regression in `tests/resources.test.ts` checks that a title-only draft defaults to `draft`, persists on a fresh list read, stays hidden from another seller and remains inaccessible through seller operations to an admin.
+
+## PP-002: personal workspace ownership and migration
+
+`prisma/migrations/20261201113000_personal_workspaces/migration.sql` adds one personal `Workspace` per existing seller and per historical resource owner, including users whose current platform role is admin. New verified sellers receive their workspace on first resource use. The unique `workspaces.owner_id` key permits at most one personal workspace per owner. Historical admin-owned workspaces preserve their records and never grant seller access; the existing session, page and repository role checks still apply.
+
+Each Listing, Shop, Order and MarketplaceConnection now has a required `workspace_id`. Legacy `owner_id` columns remain, with composite foreign keys proving that each resource's workspace belongs to that owner. Orders and marketplace connections reference shops/listings through same-workspace foreign keys. Orders without a listing retain `listing_id = NULL`. The migration updates only the added workspace assignments; it preserves existing IDs, timestamps, titles, statuses, external shop IDs and relationships. Public ShopEnquiry records and enquiry rate limits remain separate.
+
+The migration runs in one PostgreSQL transaction and locks the user and resource tables against writes while it backfills and validates every assignment, before enabling required columns and relationships. Backfill inserts use `ON CONFLICT (owner_id) DO NOTHING`; only missing workspace IDs are assigned. An existing conflicting assignment aborts the transaction instead of moving a record. The full SQL is safe to replay, and subsequent Prisma deploys skip the already-applied migration.
+
+This release needs a maintenance window; the usual rolling pre-deploy sequence is insufficient because the old application cannot supply the new required column:
+
+1. Build the workspace-aware version and take the release database backup through your normal operator process.
+2. Stop and drain **all** old application replicas and other writers, including background jobs. Keep them stopped throughout migration and verification.
+3. Run `npm run db:migrate:deploy` from the new release with the intended environment's configuration. This applies the new migration through Prisma; do not use `db push`, reset, edit applied migrations or delete any volume.
+4. Start only the new workspace-aware application, then verify seller login, an existing draft and a newly created draft after refresh. Do not restart a pre-PP-002 binary against this schema.
+
+If migration fails, keep writers stopped, inspect the failure and verify that the transaction rolled back. Fix the cause before retrying. If Prisma has recorded a failed attempt, an operator can reconcile that failed history with `npx prisma migrate resolve --config prisma7.config.ts --rolled-back 20261201113000_personal_workspaces`, then rerun `npm run db:migrate:deploy`. Marking history rolled back does not itself undo SQL; verify database state first. See [Prisma's failed migration recovery](https://www.prisma.io/docs/orm/v7/prisma-migrate/workflows/patching-and-hotfixing#failed-migration). No Railway or production migration is performed by development checks.
+
+To confirm your existing local draft survives:
+
+1. Before migrating, note its title and ID from your local database client, or from `/api/seller/listings` while the old application version is still running.
+2. Stop `npm run dev` and any other local writers. Keep the existing PostgreSQL volume. Run `npm run db:up`, then `npm run db:migrate` to apply the checked-in migrations to the validated local database.
+3. Start `npm run dev`, sign in as the same verified seller, and open `/dashboard`. The draft should still appear under **Your listings**. Confirm `/api/seller/listings` returns its original ID, title and status.
+4. Create a new title-only draft and refresh the page. Both drafts should remain. In a trusted local SQL client, substitute your original and new listing IDs in this read-only query; both rows should show the same workspace and a matching owner:
+
+   ```sql
+   SELECT l.id, l.title, l.status, l.created_at, l.updated_at,
+          l.owner_id, l.workspace_id, w.owner_id AS workspace_owner_id
+   FROM listings AS l
+   JOIN workspaces AS w ON w.id = l.workspace_id
+   WHERE l.id IN ('ORIGINAL_DRAFT_ID', 'NEW_DRAFT_ID');
+   ```
+
+`tests/workspace-migration.test.ts` builds the genuine pre-migration schema in disposable PostgreSQL, seeds legacy records and checks exact before/after values, including microsecond timestamps. It replays the migration, checks atomic failure/retry, verifies cross-workspace database constraints, historical admin denial, migrated/new draft visibility and concurrent first reads/creates. `tests/seller-api.integration.test.ts` exercises the real seller route handlers and verified sessions, including all CRUD response contracts, forged ownership, cross-seller access, null listing links and concurrent provisioning. Its test-only Node loader selects Next's real server navigation entry point; it does not mock authentication or authorization. The existing PP-001 header, navigation and footer are retained.
 
 ## Environment settings
 
@@ -139,6 +183,8 @@ Both values must match one existing, verified account. Promotion uses a Prisma t
 ## Railway deployment
 
 Configure each Railway environment separately with its own PostgreSQL service, URL, auth secret, Resend settings, public origin, and optional Google credentials. Set the app's build command to `npm run build`, start command to `npm run start`, and **Pre-deploy Command to `npm run db:migrate:deploy`** (actual `prisma migrate deploy`). Include development dependencies in the install/build image so the pinned Prisma CLI is available for the pre-deploy step; do not use an unpinned global CLI. Keep `prisma/`, `prisma7.config.ts`, and operator scripts in the image.
+
+For the PP-002 release, follow the explicit stop/drain → migrate → start maintenance order above. A pre-deploy command running while old replicas still accept writes does not satisfy this release's compatibility requirement. Railway and production release execution are separate operator steps.
 
 The [pre-deploy step](https://docs.railway.com/deployments/pre-deploy-command) has private-network/database access and blocks deployment on migration failure. Build and app startup do not run migrations. For promotion, open an SSH shell inside the correct app service/environment (`railway ssh --service <APP_SERVICE_NAME>`) and run the same explicit first-admin command from the app root. No Railway database mutations are performed by local verification.
 

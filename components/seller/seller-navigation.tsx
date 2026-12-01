@@ -1,0 +1,127 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
+import { FilePlus2, Home, LayoutList, Menu, X } from "lucide-react";
+
+import { Brand } from "@/components/brand";
+import { SignOutButton } from "@/components/sign-out-button";
+import { Button } from "@/components/ui/button";
+import {
+  Sheet,
+  SheetClose,
+  SheetContent,
+  SheetDescription,
+  SheetFooter,
+  SheetHeader,
+  SheetTitle,
+  SheetTrigger,
+} from "@/components/ui/sheet";
+
+const sellerLinks = [
+  { label: "Home", href: "/dashboard", target: "main", icon: Home },
+  { label: "Your listings", href: "/dashboard#your-listings", target: "your-listings", icon: LayoutList },
+  { label: "Create a draft", href: "/dashboard#create-draft", target: "create-draft", icon: FilePlus2 },
+] as const;
+
+export type SellerTarget = (typeof sellerLinks)[number]["target"];
+type Destination = SellerTarget | "public-page";
+type SellerNavigationProps = { activeTarget: SellerTarget | null; onSelect: (target: SellerTarget) => void };
+
+export function SellerDesktopNavigation({ activeTarget, onSelect }: SellerNavigationProps) {
+  return (
+    <nav aria-label="Seller navigation" className="hidden items-center gap-2 pb-1 md:flex">
+      {sellerLinks.map(({ label, href, target, icon: Icon }) => (
+        <Link key={href} href={href} onNavigate={() => onSelect(target)} aria-current={activeTarget === target ? (target === "main" ? "page" : "location") : undefined} className="inline-flex min-h-12 items-center gap-2 rounded-t-lg border-b-2 border-transparent px-4 py-3 text-sm font-medium hover:bg-accent hover:text-primary aria-[current]:border-secondary aria-[current]:text-secondary">
+          <Icon className="size-4 shrink-0" aria-hidden="true" />
+          {label}
+        </Link>
+      ))}
+    </nav>
+  );
+}
+
+export function SellerMobileNavigation({ activeTarget, onSelect }: SellerNavigationProps) {
+  const [open, setOpen] = useState(false);
+  const destination = useRef<Destination | null>(null);
+
+  useEffect(() => {
+    const desktop = window.matchMedia("(min-width: 48rem)");
+    const closeOnDesktop = () => {
+      if (desktop.matches) {
+        destination.current = null;
+        setOpen(false);
+      }
+    };
+    desktop.addEventListener("change", closeOnDesktop);
+    return () => desktop.removeEventListener("change", closeOnDesktop);
+  }, []);
+
+  function navigate(target: Destination) {
+    destination.current = target;
+    if (target !== "public-page") onSelect(target);
+    setOpen(false);
+  }
+
+  return (
+    <Sheet open={open} onOpenChange={(nextOpen) => {
+      if (nextOpen) destination.current = null;
+      setOpen(nextOpen);
+    }}>
+      <SheetTrigger asChild>
+        <Button type="button" variant="outline" aria-label="Open seller menu" className="h-11 gap-2 border-input px-3 text-sm md:hidden">
+          <Menu className="size-4" aria-hidden="true" />
+          Menu
+        </Button>
+      </SheetTrigger>
+      <SheetContent
+        side="right"
+        showCloseButton={false}
+        className="seller-workspace-chrome h-dvh gap-0 overflow-y-auto data-[side=right]:w-[min(100%,24rem)] motion-reduce:animate-none motion-reduce:transition-none"
+        onCloseAutoFocus={(event) => {
+          const target = destination.current;
+          destination.current = null;
+          if (!target) return;
+
+          // Escape and the close button retain Radix's normal trigger restore.
+          // Link selection instead moves focus after the modal trap is removed.
+          event.preventDefault();
+          if (target === "public-page") return;
+          requestAnimationFrame(() => {
+            const section = target === "main"
+              ? document.querySelector<HTMLElement>("main")
+              : document.getElementById(target);
+            section?.focus({ preventScroll: true });
+            section?.scrollIntoView({ block: "start", inline: "nearest" });
+          });
+        }}
+      >
+        <SheetHeader className="gap-3 border-b px-5 pt-5 pb-5">
+          <div className="flex items-center justify-between gap-2">
+            <Brand className="gap-0 [&>span]:text-2xl" onClick={() => navigate("public-page")} />
+            <SheetClose asChild>
+              <Button type="button" variant="ghost" size="icon" className="size-11 shrink-0" aria-label="Close seller menu">
+                <X className="size-5" aria-hidden="true" />
+              </Button>
+            </SheetClose>
+          </div>
+          <SheetTitle className="text-lg font-semibold">Seller workspace</SheetTitle>
+          <SheetDescription>Your listings, drafts and account.</SheetDescription>
+        </SheetHeader>
+
+        <nav aria-label="Seller mobile navigation" className="flex-1 space-y-2 px-5 py-5">
+          {sellerLinks.map(({ label, href, target, icon: Icon }) => (
+            <Link key={href} href={href} onNavigate={() => navigate(target)} aria-current={activeTarget === target ? (target === "main" ? "page" : "location") : undefined} className="flex min-h-12 items-center gap-3 rounded-t-lg border-b-2 border-transparent px-3 py-3 text-base font-medium hover:bg-accent hover:text-primary aria-[current]:border-secondary aria-[current]:text-secondary">
+              <Icon className="size-5 shrink-0" aria-hidden="true" />
+              {label}
+            </Link>
+          ))}
+        </nav>
+
+        <SheetFooter className="border-t bg-background px-5 py-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] [&>div]:items-stretch [&_button]:w-full [&_p]:text-left">
+          <SignOutButton />
+        </SheetFooter>
+      </SheetContent>
+    </Sheet>
+  );
+}
