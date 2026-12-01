@@ -26,7 +26,12 @@ export function SellerHeader() {
     };
   }, []);
 
-  const navigation = { activeTarget: pathname === "/settings/people" ? "people" as const : pathname === "/dashboard" ? target : null, onSelect: setTarget };
+  const workRoute = pathname.match(/^\/workspaces\/([a-zA-Z0-9_-]+)\/work(?:\/[a-zA-Z0-9_-]+)?$/);
+  const navigation = {
+    activeTarget: workRoute || pathname === "/work" ? "work" as const : pathname === "/settings/people" ? "people" as const : pathname === "/dashboard" ? target : null,
+    onSelect: setTarget,
+    workHref: workRoute ? `/workspaces/${workRoute[1]}/work` : "/work",
+  };
 
   return (
     <header className="seller-workspace-chrome shrink-0 border-b">

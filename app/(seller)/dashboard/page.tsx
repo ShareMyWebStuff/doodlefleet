@@ -27,7 +27,10 @@ async function SellerDashboard() {
       <p className="mt-3 text-muted-foreground [overflow-wrap:anywhere]">Signed in as {session.user.email}.</p>
       <p className="mt-3 font-medium">Active workspace: {personal.name} (personal)</p>
       <WorkspacePicker workspaces={workspaces} activeId={personal.id} userId={session.user.id} />
-      <Link href="/settings/people" className="font-medium text-primary underline underline-offset-4">Settings → People and permissions</Link>
+      <div className="flex flex-wrap gap-4">
+        <Link href={`/workspaces/${personal.id}/work`} prefetch={false} className="font-medium text-primary underline underline-offset-4">Work → My work</Link>
+        <Link href="/settings/people" className="font-medium text-primary underline underline-offset-4">Settings → People and permissions</Link>
+      </div>
       <p className="mt-2 text-sm text-muted-foreground">Your dashboard shows only your own records.</p>
       <p className="mt-1 text-sm text-muted-foreground">Each category includes up to your 100 most recent records.</p>
       <dl className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">

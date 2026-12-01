@@ -2,8 +2,8 @@ import Link from "next/link";
 
 type WorkspaceChoice = { id: string; name: string; ownerId: string; role: string };
 
-export function WorkspacePicker({ workspaces, activeId, userId, platformRole }: {
-  workspaces: WorkspaceChoice[]; activeId: string; userId: string; platformRole?: string | null;
+export function WorkspacePicker({ workspaces, activeId, userId, platformRole, destination = "drafts" }: {
+  workspaces: WorkspaceChoice[]; activeId: string; userId: string; platformRole?: string | null; destination?: "drafts" | "work";
 }) {
   return (
     <nav aria-label="Your workspaces" className="my-6 rounded-xl border bg-card p-4 text-card-foreground">
@@ -11,7 +11,7 @@ export function WorkspacePicker({ workspaces, activeId, userId, platformRole }: 
       <ul className="mt-3 flex flex-wrap gap-2">
         {workspaces.map((workspace) => (
           <li key={workspace.id}>
-            <Link prefetch={false} href={workspace.ownerId === userId ? "/dashboard" : `/workspaces/${workspace.id}`} aria-current={workspace.id === activeId ? "page" : undefined} className="inline-flex min-h-11 items-center rounded-lg border px-3 py-2 text-sm hover:bg-accent aria-[current]:border-primary aria-[current]:bg-accent">
+            <Link prefetch={false} href={destination === "work" ? `/workspaces/${workspace.id}/work` : workspace.ownerId === userId ? "/dashboard" : `/workspaces/${workspace.id}`} aria-current={workspace.id === activeId ? "page" : undefined} className="inline-flex min-h-11 items-center rounded-lg border px-3 py-2 text-sm hover:bg-accent aria-[current]:border-primary aria-[current]:bg-accent">
               {workspace.name}{workspace.ownerId === userId ? " (personal)" : ` (${workspace.role})`}
             </Link>
           </li>

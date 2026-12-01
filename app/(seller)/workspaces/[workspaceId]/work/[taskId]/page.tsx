@@ -1,0 +1,75 @@
+import { Suspense } from "react";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { CompleteTaskForm, EditTaskForm, ReopenTaskForm } from "@/components/seller/task-forms";
+import { WorkFilterError } from "@/components/seller/work-filters";
+import { getDatabase } from "@/lib/db";
+import { WorkspaceAccessError } from "@/lib/workspaces/access";
+import { requireWorkspacePageSession } from "@/lib/workspaces/pages";
+import { CHECKLIST_ITEMS, parseTaskFilters, taskQueryString, TaskPolicyError, TASK_STATUS_LABELS } from "@/lib/workspaces/task-policy";
+import { createTaskRepository } from "@/lib/workspaces/tasks";
+
+export const metadata = { title: "Work task | PeppyPress", robots: { index: false, follow: false } };
+type Props = { params: Promise<{ workspaceId: string; taskId: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> };
+const eventLabels: Record<string, string> = { created: "Task created", updated: "Task updated", assigned: "Assignment updated", status_changed: "Status updated", completed: "Task completed", reopened: "Task reopened" };
+
+async function WorkTask({ params, searchParams }: Props) {
+  const { user } = await requireWorkspacePageSession();
+  const { workspaceId, taskId } = await params;
+  const repository = createTaskRepository(getDatabase());
+  const data = await (async () => {
+    try {
+      const options = await repository.options(user, workspaceId);
+      const task = await repository.get(user, workspaceId, taskId);
+      const query = taskQueryString(parseTaskFilters(await searchParams));
+      return { ok: true as const, options, task, query };
+    } catch (error) {
+      if (error instanceof TaskPolicyError) return { ok: false as const, error: error.message };
+      if (error instanceof WorkspaceAccessError) notFound();
+      throw error;
+    }
+  })();
+  if (!data.ok) return <WorkFilterError workspaceId={workspaceId} message={data.error} />;
+  const { options, task, query } = data;
+    const suffix = query ? `?${query}` : "";
+    const taskPath = `/workspaces/${workspaceId}/work/${task.id}${suffix}`;
+    const source = CHECKLIST_ITEMS.find((item) => item.id === task.checklistSourceId);
+    return <main id="main-content" tabIndex={-1} className="mx-auto w-full max-w-7xl flex-1 px-4 py-10 sm:px-6 lg:px-8">
+      <Link href={`/workspaces/${workspaceId}/work${suffix}`} prefetch={false} className="inline-flex min-h-11 items-center text-primary underline underline-offset-4">Back to My work</Link>
+      <p className="mt-4 text-sm font-medium text-primary">{task.checklistSourceId} · {source?.title}</p>
+      <h1 className="mt-3 text-3xl font-semibold [overflow-wrap:anywhere]">{task.title}</h1>
+      <p className="mt-3 font-medium [overflow-wrap:anywhere]">Active workspace: {options.access.name}</p>
+      <dl className="mt-5 flex flex-wrap gap-x-8 gap-y-4 text-sm">
+        <div><dt className="text-muted-foreground">Status</dt><dd className="mt-1 font-medium">{TASK_STATUS_LABELS[task.status]}</dd></div>
+        <div><dt className="text-muted-foreground">Assignee</dt><dd className="mt-1 font-medium">{task.assignee?.name ?? "Unassigned"}</dd></div>
+        <div><dt className="text-muted-foreground">Due date</dt><dd className="mt-1 font-medium">{task.dueDate ?? "No due date"}</dd></div>
+        <div><dt className="text-muted-foreground">Created by</dt><dd className="mt-1 font-medium">{task.creator.name}</dd></div>
+      </dl>
+      {task.needsReassignment && <p role="status" className="mt-4 rounded-lg border border-destructive/40 p-4 text-sm">The previous assignee no longer has task access. This outstanding task also appears in Unassigned so it can be reassigned.</p>}
+      {task.nextAction && <p className="mt-5 max-w-prose whitespace-pre-wrap rounded-lg bg-muted p-4 [overflow-wrap:anywhere]"><strong>Needed next: </strong>{task.nextAction}</p>}
+      <p className="mt-5 [overflow-wrap:anywhere]">Related draft: {task.listing ? <Link prefetch={false} href={`/workspaces/${workspaceId}/listings/${task.listing.id}?returnTo=${encodeURIComponent(taskPath)}`} className="font-medium text-primary underline underline-offset-4">{task.listing.title}</Link> : "Draft unavailable"}</p>
+      <div className="mt-6 grid items-start gap-6 lg:grid-cols-2">
+        <section className="min-w-0 rounded-xl border bg-card p-6" aria-labelledby="progress-heading">
+          <h2 id="progress-heading" className="text-xl font-semibold">{task.status === "completed" ? "Completed work" : "Assignment and progress"}</h2>
+          {task.status === "completed" ? <><p className="mt-3 text-sm text-muted-foreground">Reopen this task to make changes. Previous completion evidence will be retained.</p><ReopenTaskForm key={`${task.id}:${task.version}`} workspaceId={workspaceId} task={task} /></> : <EditTaskForm key={`${task.id}:${task.version}`} workspaceId={workspaceId} workspaceName={options.access.name} task={task} assignees={options.assignees} />}
+        </section>
+        <section className="min-w-0 rounded-xl border bg-card p-6" aria-labelledby="evidence-heading">
+          <h2 id="evidence-heading" className="text-xl font-semibold">Expected evidence</h2>
+          <p className="mt-3 whitespace-pre-wrap [overflow-wrap:anywhere]">{task.expectedEvidence}</p>
+          <p className="mt-3 text-sm text-muted-foreground">{task.evidenceRequired ? "Evidence is required before this task can be completed." : "Evidence is optional for this task."}</p>
+          {task.status !== "completed" && <CompleteTaskForm key={`${task.id}:${task.version}`} workspaceId={workspaceId} task={task} />}
+          {task.completions.length > 0 && <div className="mt-6 border-t pt-5"><h3 className="font-semibold">Completion evidence history</h3><ul className="mt-4 space-y-5">{task.completions.map((completion) => <li key={completion.id} className="rounded-lg bg-muted p-4">
+            <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">{completion.evidence || "Completed without evidence (optional task)."}</p>
+            <p className="mt-3 text-sm text-muted-foreground">Recorded by {completion.actorName} · <time dateTime={completion.createdAt.toISOString()}>{completion.createdAt.toISOString().replace("T", " ").slice(0, 19)} UTC</time></p>
+          </li>)}</ul></div>}
+        </section>
+      </div>
+      <section className="mt-6 rounded-xl border bg-card p-6" aria-labelledby="history-heading"><h2 id="history-heading" className="text-xl font-semibold">Task history</h2>
+        <ul className="mt-4 space-y-3 text-sm">{task.events.map((event) => <li key={event.id}>{eventLabels[event.event] ?? "Task changed"} · {event.actorName} · <time dateTime={event.createdAt.toISOString()}>{event.createdAt.toISOString().replace("T", " ").slice(0, 19)} UTC</time></li>)}</ul>
+      </section>
+    </main>;
+}
+
+export default function WorkTaskPage(props: Props) {
+  return <Suspense fallback={<p role="status" className="p-6">Loading task…</p>}><WorkTask {...props} /></Suspense>;
+}

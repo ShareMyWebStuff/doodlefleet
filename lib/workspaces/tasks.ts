@@ -1,0 +1,322 @@
+import "server-only";
+
+import type { Prisma, PrismaClient } from "@/generated/prisma/client";
+import { WorkspaceAccessError, withWorkspaceAccess, type WorkspaceAccess, type WorkspaceActor } from "@/lib/workspaces/access";
+import {
+  CHECKLIST_ITEMS, TASK_STATUSES, TaskPolicyError, isTaskOverdue, parseTaskFilters, validateTaskDate,
+  type TaskStatus,
+} from "@/lib/workspaces/task-policy";
+
+const personSelect = { id: true, name: true } as const;
+const taskSelect = {
+  id: true, workspaceId: true, listingId: true, creatorId: true, assigneeId: true,
+  checklistSourceId: true, title: true, expectedEvidence: true, evidenceRequired: true,
+  dueDate: true, status: true, nextAction: true, version: true, createdAt: true, updatedAt: true,
+  creator: { select: personSelect }, assignee: { select: personSelect },
+  listing: { select: { id: true, title: true, status: true } },
+  completions: {
+    select: { id: true, evidence: true, actorId: true, actorName: true, createdAt: true },
+    orderBy: [{ taskVersion: "asc" }, { id: "asc" }],
+  },
+  events: {
+    select: { id: true, event: true, actorId: true, actorName: true, details: true, createdAt: true },
+    orderBy: [{ sequence: "asc" }, { id: "asc" }],
+  },
+} as const satisfies Prisma.WorkspaceTaskSelect;
+
+type StoredTask = Prisma.WorkspaceTaskGetPayload<{ select: typeof taskSelect }>;
+export type TaskRecord = Omit<StoredTask, "dueDate" | "status" | "listing"> & {
+  dueDate: string | null;
+  status: TaskStatus;
+  assigneeEligible: boolean;
+  needsReassignment: boolean;
+  listing: StoredTask["listing"] | null;
+};
+type TaskEventName = "created" | "updated" | "assigned" | "status_changed" | "completed" | "reopened";
+
+function inputFields(input: unknown, allowed: readonly string[]): Record<string, unknown> {
+  if (!input || typeof input !== "object" || Array.isArray(input) || ![Object.prototype, null].includes(Object.getPrototypeOf(input))) {
+    throw new WorkspaceAccessError(400, "Provide valid task details.");
+  }
+  if (Object.keys(input).some((field) => !allowed.includes(field))) {
+    throw new WorkspaceAccessError(400, "The request contains a field that cannot be changed.");
+  }
+  return input as Record<string, unknown>;
+}
+
+function text(value: unknown, label: string, max: number): string {
+  if (typeof value !== "string" || !value.trim() || value.trim().length > max) {
+    throw new WorkspaceAccessError(400, `${label} must contain between 1 and ${max} characters.`);
+  }
+  return value.trim();
+}
+
+function boolean(value: unknown): boolean {
+  if (typeof value !== "boolean") throw new WorkspaceAccessError(400, "Choose whether completion evidence is required.");
+  return value;
+}
+
+function dueDate(value: unknown): Date | null {
+  if (value === null) return null;
+  try { return new Date(`${validateTaskDate(value)}T00:00:00.000Z`); }
+  catch (error) {
+    if (error instanceof TaskPolicyError) throw new WorkspaceAccessError(400, error.message);
+    throw error;
+  }
+}
+
+function calendarDate(date: Date | null): string | null { return date?.toISOString().slice(0, 10) ?? null; }
+
+function nextAction(value: unknown): string | null {
+  if (value === null) return null;
+  if (typeof value !== "string" || value.trim().length > 2000) throw new WorkspaceAccessError(400, "Next action must be text of up to 2000 characters.");
+  return value.trim() || null;
+}
+
+function version(value: unknown): number {
+  if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 1 || value > 2_147_483_647) {
+    throw new WorkspaceAccessError(400, "Provide the task version shown in your form.");
+  }
+  return value;
+}
+
+function currentVersion(task: StoredTask, value: unknown) {
+  if (version(value) !== task.version) {
+    throw new WorkspaceAccessError(409, "This task changed after you opened it. Refresh before saving again.");
+  }
+}
+
+function requireNextAction(status: string, value: string | null) {
+  if ((status === "waiting_on_client" || status === "blocked") && !value?.trim()) {
+    throw new WorkspaceAccessError(400, "Record the next action or question before waiting on a client or marking a task blocked.");
+  }
+}
+
+async function eligibleAssignees(transaction: Prisma.TransactionClient, access: WorkspaceAccess) {
+  return transaction.user.findMany({
+    where: {
+      emailVerified: true, banned: false,
+      OR: [
+        { id: access.ownerId, role: "seller" },
+        { role: { in: ["seller", "admin"] }, workspaceMemberships: { some: { workspaceId: access.id, role: "operator" } } },
+      ],
+    }, select: personSelect, orderBy: [{ name: "asc" }, { id: "asc" }],
+  });
+}
+
+async function validAssignee(transaction: Prisma.TransactionClient, access: WorkspaceAccess, value: unknown): Promise<string | null> {
+  if (value === null) return null;
+  if (typeof value !== "string" || !value || value.length > 200 || !(await eligibleAssignees(transaction, access)).some((person) => person.id === value)) {
+    throw new WorkspaceAccessError(400, "Assign the task to the workspace owner or a current verified Operator, or leave it unassigned.");
+  }
+  return value;
+}
+
+async function storedTask(transaction: Prisma.TransactionClient, workspaceId: string, id: string): Promise<StoredTask> {
+  if (typeof id !== "string" || !id || id.length > 200) throw new WorkspaceAccessError(404, "Task not found.");
+  const task = await transaction.workspaceTask.findFirst({ where: { id, workspaceId }, select: taskSelect });
+  if (!task) throw new WorkspaceAccessError(404, "Task not found.");
+  return task;
+}
+
+function taskRecord(task: StoredTask, eligibleIds: ReadonlySet<string>): TaskRecord {
+  const assigneeEligible = task.assigneeId !== null && eligibleIds.has(task.assigneeId);
+  return {
+    ...task, status: task.status as TaskStatus, dueDate: calendarDate(task.dueDate), assigneeEligible,
+    listing: task.listing.status === "draft" ? task.listing : null,
+    needsReassignment: task.status !== "completed" && task.assigneeId !== null && !assigneeEligible,
+  };
+}
+
+async function recordFor(transaction: Prisma.TransactionClient, access: WorkspaceAccess, task: StoredTask): Promise<TaskRecord> {
+  const eligible = await eligibleAssignees(transaction, access);
+  return taskRecord(task, new Set(eligible.map((person) => person.id)));
+}
+
+async function actorSnapshot(transaction: Prisma.TransactionClient, actor: WorkspaceActor) {
+  return transaction.user.findUniqueOrThrow({ where: { id: actor.id }, select: personSelect });
+}
+
+async function appendEvent(
+  transaction: Prisma.TransactionClient, taskId: string, actor: { id: string; name: string },
+  event: TaskEventName, details: Prisma.InputJsonObject, createdAt: Date,
+) {
+  await transaction.workspaceTaskEvent.create({ data: { taskId, actorId: actor.id, actorName: actor.name, event, details, createdAt } });
+}
+
+function orderTasks(a: TaskRecord, b: TaskRecord): number {
+  const completed = Number(a.status === "completed") - Number(b.status === "completed");
+  if (completed) return completed;
+  const date = (a.dueDate ?? "9999-99-99").localeCompare(b.dueDate ?? "9999-99-99");
+  if (date) return date;
+  const status = TASK_STATUSES.indexOf(a.status) - TASK_STATUSES.indexOf(b.status);
+  return status || a.createdAt.getTime() - b.createdAt.getTime() || a.id.localeCompare(b.id);
+}
+
+export function createTaskRepository(database: PrismaClient, config: { now?: () => Date } = {}) {
+  const clock = config.now ?? (() => new Date());
+  function now() {
+    const at = new Date(clock().getTime());
+    if (!Number.isFinite(at.getTime())) throw new WorkspaceAccessError(400, "A valid server date is required.");
+    return at;
+  }
+
+  return {
+    options(actor: WorkspaceActor, workspaceId: string) {
+      return withWorkspaceAccess(database, actor, workspaceId, "tasks:read", async (transaction, access) => {
+        const [assignees, drafts] = await Promise.all([
+          eligibleAssignees(transaction, access),
+          transaction.listing.findMany({ where: { workspaceId, status: "draft" }, select: { id: true, title: true }, orderBy: [{ title: "asc" }, { id: "asc" }] }),
+        ]);
+        return { access, assignees, drafts };
+      });
+    },
+
+    list(actor: WorkspaceActor, workspaceId: string, input?: unknown) {
+      return withWorkspaceAccess(database, actor, workspaceId, "tasks:read", async (transaction, access) => {
+        let filters;
+        try { filters = parseTaskFilters(input); }
+        catch (error) {
+          if (error instanceof TaskPolicyError) throw new WorkspaceAccessError(400, error.message);
+          throw error;
+        }
+        const eligible = new Set((await eligibleAssignees(transaction, access)).map((person) => person.id));
+        const all = (await transaction.workspaceTask.findMany({ where: { workspaceId }, select: taskSelect })).map((task) => taskRecord(task, eligible));
+        const today = now();
+        const tasks = all.filter((task) => {
+          if (filters.view === "mine" && task.assigneeId !== actor.id) return false;
+          if (filters.view === "unassigned" && (task.status === "completed" || task.assigneeEligible)) return false;
+          if (filters.view === "overdue" && !isTaskOverdue(task, today)) return false;
+          if (filters.view === "waiting" && task.status !== "waiting_on_client") return false;
+          if (filters.assignee && task.assigneeId !== filters.assignee) return false;
+          if (filters.status && task.status !== filters.status) return false;
+          if (filters.dueFrom && (task.dueDate === null || task.dueDate < filters.dueFrom)) return false;
+          if (filters.dueTo && (task.dueDate === null || task.dueDate > filters.dueTo)) return false;
+          return true;
+        }).sort(orderTasks);
+        // No hidden cap: counts and rows describe the same authorised workspace.
+        return { tasks, totalCount: all.length, filteredCount: tasks.length };
+      });
+    },
+
+    get(actor: WorkspaceActor, workspaceId: string, id: string): Promise<TaskRecord> {
+      return withWorkspaceAccess(database, actor, workspaceId, "tasks:read", async (transaction, access) => recordFor(transaction, access, await storedTask(transaction, workspaceId, id)));
+    },
+
+    create(actor: WorkspaceActor, workspaceId: string, input: unknown): Promise<TaskRecord> {
+      return withWorkspaceAccess(database, actor, workspaceId, "tasks:manage", async (transaction, access) => {
+        const fields = inputFields(input, ["checklistSourceId", "title", "expectedEvidence", "evidenceRequired", "dueDate", "assigneeId", "listingId"]);
+        const source = CHECKLIST_ITEMS.find((item) => item.id === fields.checklistSourceId);
+        if (!source) throw new WorkspaceAccessError(400, "Choose one of the available checklist items.");
+        const listingId = text(fields.listingId, "Draft listing", 200);
+        const listing = await transaction.listing.findFirst({ where: { id: listingId, workspaceId, status: "draft" }, select: { id: true } });
+        if (!listing) throw new WorkspaceAccessError(404, "Draft not found in this workspace.");
+        const assigneeId = await validAssignee(transaction, access, fields.assigneeId ?? null);
+        const at = now();
+        const person = await actorSnapshot(transaction, actor);
+        const task = await transaction.workspaceTask.create({
+          data: {
+            workspaceId, listingId, creatorId: person.id, assigneeId, checklistSourceId: source.id,
+            title: text(fields.title === undefined ? source.taskTitle : fields.title, "Task title", 200),
+            expectedEvidence: text(fields.expectedEvidence === undefined ? source.expectedEvidence : fields.expectedEvidence, "Expected evidence", 2000),
+            evidenceRequired: boolean(fields.evidenceRequired), dueDate: dueDate(fields.dueDate === undefined ? null : fields.dueDate),
+            status: "open", version: 1, createdAt: at, updatedAt: at,
+          }, select: { id: true },
+        });
+        await appendEvent(transaction, task.id, person, "created", { checklistSourceId: source.id, listingId, assigneeId }, at);
+        if (assigneeId) await appendEvent(transaction, task.id, person, "assigned", { from: null, to: assigneeId }, at);
+        return recordFor(transaction, access, await storedTask(transaction, workspaceId, task.id));
+      });
+    },
+
+    update(actor: WorkspaceActor, workspaceId: string, id: string, input: unknown): Promise<TaskRecord> {
+      return withWorkspaceAccess(database, actor, workspaceId, "tasks:manage", async (transaction, access) => {
+        const fields = inputFields(input, ["version", "title", "expectedEvidence", "evidenceRequired", "dueDate", "assigneeId", "status", "nextAction"]);
+        const task = await storedTask(transaction, workspaceId, id);
+        currentVersion(task, fields.version);
+        if (task.status === "completed") throw new WorkspaceAccessError(409, "Reopen this task before changing it.");
+        if (!Object.keys(fields).some((field) => field !== "version")) throw new WorkspaceAccessError(400, "Provide at least one editable task field.");
+        const patch: {
+          title?: string; expectedEvidence?: string; evidenceRequired?: boolean; dueDate?: Date | null;
+          assigneeId?: string | null; status?: string; nextAction?: string | null;
+        } = {};
+        if (Object.hasOwn(fields, "title")) patch.title = text(fields.title, "Task title", 200);
+        if (Object.hasOwn(fields, "expectedEvidence")) patch.expectedEvidence = text(fields.expectedEvidence, "Expected evidence", 2000);
+        if (Object.hasOwn(fields, "evidenceRequired")) patch.evidenceRequired = boolean(fields.evidenceRequired);
+        if (Object.hasOwn(fields, "dueDate")) patch.dueDate = dueDate(fields.dueDate);
+        if (Object.hasOwn(fields, "assigneeId")) patch.assigneeId = await validAssignee(transaction, access, fields.assigneeId);
+        if (Object.hasOwn(fields, "nextAction")) patch.nextAction = nextAction(fields.nextAction);
+        if (Object.hasOwn(fields, "status")) {
+          if (typeof fields.status !== "string" || fields.status === "completed" || !(TASK_STATUSES as readonly string[]).includes(fields.status)) {
+            throw new WorkspaceAccessError(400, "Choose an outstanding task status. Complete tasks using the evidence form.");
+          }
+          patch.status = fields.status;
+        }
+        requireNextAction(patch.status ?? task.status, patch.nextAction === undefined ? task.nextAction : patch.nextAction);
+        const at = now();
+        const changed = await transaction.workspaceTask.updateMany({
+          where: { id, workspaceId, version: task.version, status: { not: "completed" } },
+          data: { ...patch, version: { increment: 1 }, updatedAt: at },
+        });
+        if (changed.count !== 1) throw new WorkspaceAccessError(409, "This task changed. Refresh before saving again.");
+        const person = await actorSnapshot(transaction, actor);
+        const changes: Prisma.InputJsonObject = Object.fromEntries(Object.entries(patch).map(([key, value]) => [key, {
+          from: key === "dueDate" ? calendarDate(task.dueDate) : task[key as keyof typeof patch],
+          to: value instanceof Date ? calendarDate(value) : value,
+        }]));
+        await appendEvent(transaction, id, person, "updated", { changes }, at);
+        if (patch.assigneeId !== undefined && patch.assigneeId !== task.assigneeId) {
+          await appendEvent(transaction, id, person, "assigned", { from: task.assigneeId, to: patch.assigneeId }, at);
+        }
+        if (patch.status !== undefined && patch.status !== task.status) {
+          await appendEvent(transaction, id, person, "status_changed", { from: task.status, to: patch.status, nextAction: patch.nextAction === undefined ? task.nextAction : patch.nextAction }, at);
+        }
+        return recordFor(transaction, access, await storedTask(transaction, workspaceId, id));
+      });
+    },
+
+    complete(actor: WorkspaceActor, workspaceId: string, id: string, input: unknown): Promise<TaskRecord> {
+      return withWorkspaceAccess(database, actor, workspaceId, "tasks:manage", async (transaction, access) => {
+        const fields = inputFields(input, ["version", "evidence"]);
+        const task = await storedTask(transaction, workspaceId, id);
+        // A second click observes the existing completion before checking a
+        // stale version. It cannot replace evidence, attribution or timestamps.
+        if (task.status === "completed") return recordFor(transaction, access, task);
+        currentVersion(task, fields.version);
+        if (typeof fields.evidence !== "string" || fields.evidence.trim().length > 4000 || (task.evidenceRequired && !fields.evidence.trim())) {
+          throw new WorkspaceAccessError(400, "Provide the required completion evidence, using up to 4000 characters.");
+        }
+        const at = now();
+        const changed = await transaction.workspaceTask.updateMany({
+          where: { id, workspaceId, version: task.version, status: { not: "completed" } },
+          data: { status: "completed", nextAction: null, version: { increment: 1 }, updatedAt: at },
+        });
+        if (changed.count !== 1) throw new WorkspaceAccessError(409, "This task changed. Refresh before completing it.");
+        const person = await actorSnapshot(transaction, actor);
+        const completion = await transaction.workspaceTaskCompletion.create({ data: {
+          taskId: id, taskVersion: task.version + 1, actorId: person.id, actorName: person.name, evidence: fields.evidence.trim(), createdAt: at,
+        }, select: { id: true } });
+        await appendEvent(transaction, id, person, "completed", { completionId: completion.id, from: task.status }, at);
+        return recordFor(transaction, access, await storedTask(transaction, workspaceId, id));
+      });
+    },
+
+    reopen(actor: WorkspaceActor, workspaceId: string, id: string, input: unknown): Promise<TaskRecord> {
+      return withWorkspaceAccess(database, actor, workspaceId, "tasks:manage", async (transaction, access) => {
+        const fields = inputFields(input, ["version"]);
+        const task = await storedTask(transaction, workspaceId, id);
+        currentVersion(task, fields.version);
+        if (task.status !== "completed") throw new WorkspaceAccessError(409, "Only completed tasks can be reopened.");
+        const at = now();
+        const changed = await transaction.workspaceTask.updateMany({
+          where: { id, workspaceId, version: task.version, status: "completed" },
+          data: { status: "open", nextAction: null, version: { increment: 1 }, updatedAt: at },
+        });
+        if (changed.count !== 1) throw new WorkspaceAccessError(409, "This task changed. Refresh before reopening it.");
+        const person = await actorSnapshot(transaction, actor);
+        await appendEvent(transaction, id, person, "reopened", { from: "completed", to: "open" }, at);
+        return recordFor(transaction, access, await storedTask(transaction, workspaceId, id));
+      });
+    },
+  };
+}

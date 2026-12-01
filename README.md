@@ -198,6 +198,46 @@ Changed-file map:
 | Framework/docs | `components/public-header.tsx` (dynamic-path Suspense), `next.config.ts` (token-safe logs), `README.md` |
 | Tests | `tests/workspace-access.integration.test.ts`, `auth-return.test.ts`, `invitation-logging.test.ts`, `workspace-migration.test.ts` |
 
+## PP-004: work queue and checklist records
+
+**Work → My work** opens `/workspaces/{workspaceId}/work`; an individual task lives at `/workspaces/{workspaceId}/work/{taskId}`. `/work` is a guarded convenience redirect to the seller's personal queue, or an explicitly granted Operator workspace for an admin. The workspace picker on a queue stays in Work when switching between authorised workspaces. Personal seller endpoints keep their existing destinations.
+
+Tasks are created only when someone submits the checklist form. The picker offers **01.07 Collect existing business assets**, **04.08 Record ongoing account obligations**, and **16.03 Run multi-client work queues**. Each task stores its checklist source, title, expected evidence, evidence requirement, optional calendar due date, status, creating actor, optional assignee and a composite workspace/draft reference. The workspace owner, creating actor and assignee are separate facts. The server permits an assignee only if they are the verified workspace owner or a currently authorised verified Operator; a task may remain unassigned.
+
+Explicit `tasks:read` and `tasks:manage` permissions belong to Owners and Operators. Reviewers retain draft access and gain no task or evidence access. The same fresh account/membership checks and workspace lock used for PP-003 protect every task page, Server Action and API. Revoking a member preserves their task assignments, historical actions and completion evidence. Outstanding tasks assigned to someone who can no longer perform them are marked **needs reassignment** and included in **Unassigned**. Another eligible person can reassign them without rewriting the previous actor records.
+
+The queue provides All work, Assigned to me, Unassigned, Overdue and Waiting on client views. Optional `view`, `assignee`, `status`, `dueFrom` and `dueTo` URL parameters survive refresh, Back, task navigation and the return from a related draft. Filters combine; date ranges include both endpoints. Empty queues and filters with no matches have distinct messages. Due dates use PostgreSQL `DATE` and the Europe/London calendar: a task due today becomes overdue only on the following day; completed and undated tasks are excluded. Tasks in this story relate to draft listings, which have no real shop association, so no shop filter is offered.
+
+Statuses are Open, In progress, Waiting on client, Blocked and Completed. Waiting or blocked work requires a next action/question. Completion uses a dedicated evidence operation, rather than a generic status write. The task's expected evidence appears before the completion form. Required evidence cannot be blank; lightweight notes can identify the received asset or reference an existing file. Completion stores the authenticated actor/name, server timestamp and evidence in the same transaction as the completed state. Repeated or concurrent completion requests return the original completion unchanged. Reopening retains every evidence record; optimistic versions reject stale edits and old completion retries after reopening.
+
+An exact draft page at `/workspaces/{workspaceId}/listings/{listingId}` supports the complete task → draft → task → filtered queue journey. Owners/Operators can edit that draft; Reviewers can still read it. A draft that later becomes a non-draft record is shown as unavailable in tasks, without exposing its new title/status or granting broader listing access.
+
+The JSON API exposes `/api/workspaces/{workspaceId}/tasks` (`GET` filtered list, `POST` creation), `/tasks/options` (`GET` scoped drafts and eligible assignee names), `/tasks/{id}` (`GET`, `PATCH`), `/tasks/{id}/complete` (`POST`) and `/tasks/{id}/reopen` (`POST`). Writes require a same-origin session. Creation accepts `{checklistSourceId, title, expectedEvidence, evidenceRequired, listingId, assigneeId, dueDate}`; omitted assignee/date remain null. Updates require `{version, ...editableFields}`; completion accepts `{version, evidence}` and reopening `{version}`. Collection responses contain `{tasks, totalCount, filteredCount}`, single-task responses `{task}`. Strict whitelists reject submitted ownership, actor, completion timestamp and other unsupported fields. Options expose eligible names and IDs, not member email addresses. Protected responses are uncached.
+
+Migration `20261201170000_workspace_checklist_tasks` adds `workspace_tasks`, `workspace_task_completions` and `workspace_task_events`, together with status/source constraints, a same-workspace draft foreign key, and one completion record per task version. It does not seed tasks or change existing workspace/resource ownership. For local use, stop the dev server, run `npm run db:up`, then `npm run db:migrate`, and restart. Releases use the existing `npm run db:migrate:deploy` process before starting the updated app. No new environment settings are required.
+
+Owner/Operator walkthrough using two browser profiles:
+
+1. In the owner profile, create a draft and invite/accept an Operator in the second profile using People and permissions. Open the owner's workspace, then **Work → My work**.
+2. Select **01.07**, the exact draft, a due date and expected evidence such as “Master artwork filename, version and storage location”. Leave the assignee blank and create the task. Return to **Unassigned** and open it.
+3. Assign the task to the Operator and save. In the Operator profile, open that shared workspace's My work and select **Assigned to me**. Change the task to **Waiting on client**, enter what is needed next and save.
+4. Select **Waiting on client**, optionally add assignee/date filters, and refresh. Open the task, follow its draft link, then **Return to task** and **Back to My work**; the selected view/filters are retained.
+5. Try completing with no required evidence; the form/server rejects it. Enter a note naming the artwork received or an existing file reference, then complete. Refresh to check the evidence, actor and timestamp. Reopen to see that the previous completion evidence remains.
+6. Leave an outstanding task form open in the Operator profile. Revoke the Operator from the owner profile and attempt to save the old form. Saving fails, the task stays unchanged, and the owner sees its outstanding assignment in **Unassigned** for reassignment. The Operator's personal workspace continues working.
+
+`tests/workspace-tasks.integration.test.ts` uses disposable embedded PostgreSQL, real verified Better Auth sessions and actual API handlers. It covers the journey, assignment/record validation, evidence requirements, immutable duplicate/concurrent completion, reopening history, London overdue boundaries, role/workspace isolation, same-origin writes and signed-in revocation. `tests/task-policy.test.ts` covers London midnight/DST, due-today/completed exclusions and safe filtered return links. Test emails stay in memory. File uploads, approval decisions, notifications and background jobs are deferred.
+
+Changed-file map:
+
+| Area | Files |
+| --- | --- |
+| Schema/permissions | `prisma/schema.prisma`, `prisma/migrations/20261201170000_workspace_checklist_tasks/migration.sql`, `lib/workspaces/access.ts` |
+| Task services/policy | `lib/workspaces/tasks.ts`, `task-policy.ts`, `work-links.ts` |
+| Pages/actions | `app/(seller)/work/page.tsx`; `app/(seller)/workspaces/[workspaceId]/work/{page.tsx,actions.ts}`; `work/[taskId]/page.tsx`; `listings/[listingId]/page.tsx`; workspace `page.tsx`, `actions.ts`; `app/(seller)/dashboard/page.tsx` |
+| APIs | `app/api/workspaces/[workspaceId]/tasks/route.ts`, `options/route.ts`, `[id]/route.ts`, `[id]/complete/route.ts`, `[id]/reopen/route.ts` |
+| UI/navigation | `components/seller/task-forms.tsx`, `work-filters.tsx`, `workspace-picker.tsx`, `seller-header.tsx`, `seller-navigation.tsx` |
+| Verification/docs | `tests/workspace-tasks.integration.test.ts`, `tests/task-policy.test.ts`, `README.md` |
+
 ## Environment settings
 
 Use different databases **and different auth secrets** for local development, Railway development, and production. Keep each environment's secret stable across its own deployments/replicas. Do not copy `.env.local` or its example database credentials to Railway. Real environment files, generated Prisma Client, and database dumps are ignored by Git; `.env.example` contains placeholders/local examples only.

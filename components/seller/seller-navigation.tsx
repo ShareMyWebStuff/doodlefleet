@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { FilePlus2, Home, LayoutList, Menu, Settings, X } from "lucide-react";
+import { ClipboardList, FilePlus2, Home, LayoutList, Menu, Settings, X } from "lucide-react";
 
 import { Brand } from "@/components/brand";
 import { SignOutButton } from "@/components/sign-out-button";
@@ -22,18 +22,19 @@ const sellerLinks = [
   { label: "Home", href: "/dashboard", target: "main", icon: Home },
   { label: "Your listings", href: "/dashboard#your-listings", target: "your-listings", icon: LayoutList },
   { label: "Create a draft", href: "/dashboard#create-draft", target: "create-draft", icon: FilePlus2 },
+  { label: "Work", href: "/work", target: "work", icon: ClipboardList },
   { label: "Settings", href: "/settings/people", target: "people", icon: Settings },
 ] as const;
 
 export type SellerTarget = (typeof sellerLinks)[number]["target"];
 type Destination = SellerTarget | "public-page";
-type SellerNavigationProps = { activeTarget: SellerTarget | null; onSelect: (target: SellerTarget) => void };
+type SellerNavigationProps = { activeTarget: SellerTarget | null; onSelect: (target: SellerTarget) => void; workHref?: string };
 
-export function SellerDesktopNavigation({ activeTarget, onSelect }: SellerNavigationProps) {
+export function SellerDesktopNavigation({ activeTarget, onSelect, workHref = "/work" }: SellerNavigationProps) {
   return (
     <nav aria-label="Seller navigation" className="hidden items-center gap-2 pb-1 md:flex">
       {sellerLinks.map(({ label, href, target, icon: Icon }) => (
-        <Link key={href} href={href} onNavigate={() => onSelect(target)} aria-current={activeTarget === target ? (target === "main" || target === "people" ? "page" : "location") : undefined} className="inline-flex min-h-12 items-center gap-2 rounded-t-lg border-b-2 border-transparent px-4 py-3 text-sm font-medium hover:bg-accent hover:text-primary aria-[current]:border-secondary aria-[current]:text-secondary">
+        <Link key={href} href={target === "work" ? workHref : href} prefetch={target === "work" ? false : undefined} onNavigate={() => onSelect(target)} aria-current={activeTarget === target ? (target === "main" || target === "people" || target === "work" ? "page" : "location") : undefined} className="inline-flex min-h-12 items-center gap-2 rounded-t-lg border-b-2 border-transparent px-4 py-3 text-sm font-medium hover:bg-accent hover:text-primary aria-[current]:border-secondary aria-[current]:text-secondary">
           <Icon className="size-4 shrink-0" aria-hidden="true" />
           {label}
         </Link>
@@ -42,7 +43,7 @@ export function SellerDesktopNavigation({ activeTarget, onSelect }: SellerNaviga
   );
 }
 
-export function SellerMobileNavigation({ activeTarget, onSelect }: SellerNavigationProps) {
+export function SellerMobileNavigation({ activeTarget, onSelect, workHref = "/work" }: SellerNavigationProps) {
   const [open, setOpen] = useState(false);
   const destination = useRef<Destination | null>(null);
 
@@ -89,7 +90,7 @@ export function SellerMobileNavigation({ activeTarget, onSelect }: SellerNavigat
           event.preventDefault();
           if (target === "public-page") return;
           requestAnimationFrame(() => {
-            const section = target === "main" || target === "people"
+            const section = target === "main" || target === "people" || target === "work"
               ? document.querySelector<HTMLElement>("main")
               : document.getElementById(target);
             section?.focus({ preventScroll: true });
@@ -107,12 +108,12 @@ export function SellerMobileNavigation({ activeTarget, onSelect }: SellerNavigat
             </SheetClose>
           </div>
           <SheetTitle className="text-lg font-semibold">Seller workspace</SheetTitle>
-          <SheetDescription>Your listings, drafts and account.</SheetDescription>
+          <SheetDescription>Your listings, drafts, work and account.</SheetDescription>
         </SheetHeader>
 
         <nav aria-label="Seller mobile navigation" className="flex-1 space-y-2 px-5 py-5">
           {sellerLinks.map(({ label, href, target, icon: Icon }) => (
-            <Link key={href} href={href} onNavigate={() => navigate(target)} aria-current={activeTarget === target ? (target === "main" || target === "people" ? "page" : "location") : undefined} className="flex min-h-12 items-center gap-3 rounded-t-lg border-b-2 border-transparent px-3 py-3 text-base font-medium hover:bg-accent hover:text-primary aria-[current]:border-secondary aria-[current]:text-secondary">
+            <Link key={href} href={target === "work" ? workHref : href} prefetch={target === "work" ? false : undefined} onNavigate={() => navigate(target)} aria-current={activeTarget === target ? (target === "main" || target === "people" || target === "work" ? "page" : "location") : undefined} className="flex min-h-12 items-center gap-3 rounded-t-lg border-b-2 border-transparent px-3 py-3 text-base font-medium hover:bg-accent hover:text-primary aria-[current]:border-secondary aria-[current]:text-secondary">
               <Icon className="size-5 shrink-0" aria-hidden="true" />
               {label}
             </Link>

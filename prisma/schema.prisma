@@ -33,6 +33,8 @@ model User {
   adminRoleAudits        AdminRoleAudit[]
   personalWorkspace      Workspace?
   workspaceMemberships   WorkspaceMembership[]
+  createdWorkspaceTasks  WorkspaceTask[] @relation("WorkspaceTaskCreator")
+  assignedWorkspaceTasks WorkspaceTask[] @relation("WorkspaceTaskAssignee")
 
   @@map("user")
 }
@@ -124,6 +126,7 @@ model Workspace {
   memberships            WorkspaceMembership[]
   invitations            WorkspaceInvitation[]
   accessAudits           WorkspaceAccessAudit[]
+  tasks                  WorkspaceTask[]
 
   // Retaining the legacy owner on resources also proves workspace assignment.
   @@unique([id, ownerId])
@@ -180,6 +183,69 @@ model WorkspaceAccessAudit {
   @@map("workspace_access_audits")
 }
 
+// Tasks retain the workspace, draft and creating actor independently. A grant
+// being revoked must not remove an assignment or its completion/history facts.
+model WorkspaceTask {
+  id                String    @id @default(uuid())
+  workspaceId       String    @map("workspace_id")
+  listingId         String    @map("listing_id")
+  creatorId         String    @map("creator_id")
+  assigneeId        String?   @map("assignee_id")
+  checklistSourceId String    @map("checklist_source_id") @db.VarChar(5)
+  title             String    @db.VarChar(200)
+  expectedEvidence  String    @map("expected_evidence") @db.VarChar(2000)
+  evidenceRequired  Boolean   @default(true) @map("evidence_required")
+  dueDate           DateTime? @map("due_date") @db.Date
+  status            String    @default("open") @db.VarChar(24)
+  nextAction        String?   @map("next_action") @db.VarChar(2000)
+  version           Int       @default(1)
+  createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  workspace         Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  listing           Listing   @relation(fields: [listingId, workspaceId], references: [id, workspaceId], onDelete: NoAction, onUpdate: NoAction)
+  creator           User      @relation("WorkspaceTaskCreator", fields: [creatorId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  assignee          User?     @relation("WorkspaceTaskAssignee", fields: [assigneeId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  completions       WorkspaceTaskCompletion[]
+  events            WorkspaceTaskEvent[]
+
+  @@index([workspaceId, status, dueDate], map: "workspace_tasks_workspace_status_due_idx")
+  @@index([workspaceId, assigneeId], map: "workspace_tasks_workspace_assignee_idx")
+  @@map("workspace_tasks")
+}
+
+// Append-only through the service: reopening preserves every prior completion.
+// Actor names are snapshots; an account rename or revoked grant cannot rewrite
+// who recorded the evidence at the server timestamp.
+model WorkspaceTaskCompletion {
+  id        String   @id @default(uuid())
+  taskId    String   @map("task_id")
+  taskVersion Int    @map("task_version")
+  actorId   String   @map("actor_id")
+  actorName String   @map("actor_name")
+  evidence  String
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  task      WorkspaceTask @relation(fields: [taskId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([taskId, createdAt], map: "workspace_task_completions_task_created_idx")
+  @@unique([taskId, taskVersion], map: "workspace_task_completions_task_version_key")
+  @@map("workspace_task_completions")
+}
+
+model WorkspaceTaskEvent {
+  id        String   @id @default(uuid())
+  sequence  Int      @default(autoincrement())
+  taskId    String   @map("task_id")
+  actorId   String   @map("actor_id")
+  actorName String   @map("actor_name")
+  event     String   @db.VarChar(24)
+  details   Json
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  task      WorkspaceTask @relation(fields: [taskId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([taskId, createdAt], map: "workspace_task_events_task_created_idx")
+  @@map("workspace_task_events")
+}
+
 model Listing {
   id        String   @id
   ownerId   String   @map("owner_id")
@@ -191,6 +257,7 @@ model Listing {
   owner     User     @relation(fields: [ownerId], references: [id], onDelete: Cascade, onUpdate: NoAction)
   workspace Workspace @relation(fields: [workspaceId, ownerId], references: [id, ownerId], onDelete: Cascade, onUpdate: NoAction)
   orders    Order[]
+  tasks     WorkspaceTask[]
 
   @@unique([id, ownerId])
   @@unique([id, workspaceId])

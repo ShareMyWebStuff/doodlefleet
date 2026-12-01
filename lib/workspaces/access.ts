@@ -13,7 +13,7 @@ export type WorkspaceActor = {
 
 export type WorkspaceMemberRole = "operator" | "reviewer";
 export type WorkspaceRole = "owner" | WorkspaceMemberRole;
-export type WorkspacePermission = "read" | "edit" | "manage";
+export type WorkspacePermission = "read" | "edit" | "manage" | "tasks:read" | "tasks:manage";
 export type WorkspaceAccess = { id: string; name: string; ownerId: string; role: WorkspaceRole };
 type AccessDatabase = Pick<Prisma.TransactionClient, "user" | "workspace" | "workspaceMembership">;
 
@@ -92,6 +92,21 @@ export async function lockWorkspace(transaction: Prisma.TransactionClient, works
   await transaction.$queryRaw`SELECT id FROM workspaces WHERE id = ${workspaceId} FOR UPDATE`;
 }
 
+// Task evidence and operational notes are a distinct grant from reviewing
+// drafts. Reviewers deliberately retain only the existing draft read access.
+export function assertWorkspacePermission(access: WorkspaceAccess, permission: WorkspacePermission): void {
+  const permitted: Record<WorkspacePermission, readonly WorkspaceRole[]> = {
+    read: ["owner", "operator", "reviewer"],
+    edit: ["owner", "operator"],
+    manage: ["owner"],
+    "tasks:read": ["owner", "operator"],
+    "tasks:manage": ["owner", "operator"],
+  };
+  if (!permitted[permission]?.includes(access.role)) {
+    throw new WorkspaceAccessError(403, "You do not have permission to perform this action.");
+  }
+}
+
 // Revocation and writes acquire the same lock. A write cannot pass a stale grant
 // and commit after a completed revoke; an already-open form must reauthorize.
 export async function withWorkspaceAccess<T>(
@@ -105,9 +120,7 @@ export async function withWorkspaceAccess<T>(
   return database.$transaction(async (transaction) => {
     await lockWorkspace(transaction, workspaceId);
     const access = await getWorkspaceAccess(transaction, actor, workspaceId);
-    if ((permission === "manage" && access.role !== "owner") || (permission === "edit" && access.role === "reviewer")) {
-      throw new WorkspaceAccessError(403, "You do not have permission to perform this action.");
-    }
+    assertWorkspacePermission(access, permission);
     return callback(transaction, access);
   });
 }
