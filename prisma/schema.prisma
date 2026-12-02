@@ -142,6 +142,7 @@ model Workspace {
   printPreparations      PrintPreparation[]
   mockupTemplates        MockupTemplate[]
   sceneBatches           SceneBatch[]
+  mediaPacks             MediaPack[]
 
   // Retaining the legacy owner on resources also proves workspace assignment.
   @@unique([id, ownerId])
@@ -297,6 +298,7 @@ model Listing {
   titleVersions ListingTitleVersion[]
   approvalRequests ApprovalRequest[]
   briefRangeItems BriefRangeItem[]
+  mediaPacks MediaPack[]
 
   @@unique([id, ownerId])
   @@unique([id, workspaceId])
@@ -406,6 +408,7 @@ model Shop {
   etsyConnection EtsyShopConnection?
   etsyAttempts EtsyOAuthAttempt[]
   etsyEvents EtsyConnectionEvent[]
+  mediaPacks MediaPack[]
 
   @@unique([id, ownerId])
   @@unique([id, workspaceId])
@@ -1665,6 +1668,7 @@ model SceneRevision {
   assignments SceneAssignment[]
   inspection SceneInspection?
   decision SceneDecision?
+  mediaItems MediaPackRevisionItem[]
 
   @@unique([id, workspaceId], map: "scene_revisions_scope_key")
   @@unique([imageId, number], map: "scene_revisions_number_key")
@@ -1726,4 +1730,171 @@ model SceneDecision {
   @@unique([revisionId, workspaceId], map: "scene_decisions_revision_scope_key")
   @@unique([inspectionId, revisionId, workspaceId], map: "scene_decisions_inspection_scope_key")
   @@map("scene_decisions")
+}
+
+// This explicit local destination does not authorise or publish anything on
+// the marketplace. Ordered gallery drafts and approvals retain exact bytes.
+model MediaPack {
+  id String @id @default(uuid()) @db.Uuid
+  workspaceId String @map("workspace_id")
+  listingId String @map("listing_id")
+  shopId String @map("shop_id")
+  channel String @default("etsy") @db.VarChar(16)
+  requestKey String @map("request_key") @db.Uuid
+  requestFingerprint String @map("request_fingerprint") @db.VarChar(64)
+  currentRevision Int @default(1) @map("current_revision")
+  creatorId String @map("creator_id")
+  creatorName String @map("creator_name")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @default(now()) @map("updated_at") @db.Timestamptz(6)
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  listing Listing @relation(fields: [listingId, workspaceId], references: [id, workspaceId], onDelete: NoAction, onUpdate: NoAction)
+  shop Shop @relation(fields: [shopId, workspaceId], references: [id, workspaceId], onDelete: NoAction, onUpdate: NoAction)
+  revisions MediaPackRevision[]
+  items MediaPackItem[]
+  assets MediaAsset[]
+  heroReviews MediaHeroReview[]
+  versions MediaPackVersion[]
+
+  @@unique([id, workspaceId], map: "media_packs_scope_key")
+  @@unique([workspaceId, listingId, shopId, channel], map: "media_packs_destination_key")
+  @@unique([workspaceId, requestKey], map: "media_packs_request_key")
+  @@index([workspaceId, updatedAt], map: "media_packs_workspace_updated_idx")
+  @@map("media_packs")
+}
+
+model MediaAsset {
+  id String @id @default(uuid()) @db.Uuid
+  packId String @map("pack_id") @db.Uuid
+  workspaceId String @map("workspace_id")
+  requestKey String @map("request_key") @db.Uuid
+  stagingKey String @unique @map("staging_key") @db.VarChar(500)
+  objectKey String @unique @map("object_key") @db.VarChar(500)
+  filename String @db.VarChar(240)
+  contentType String @map("content_type") @db.VarChar(32)
+  byteSize Int @map("byte_size")
+  width Int?
+  height Int?
+  sha256 String? @db.VarChar(64)
+  hasAlpha Boolean? @map("has_alpha")
+  orientation Int?
+  status String @default("pending") @db.VarChar(16)
+  failureReason String? @map("failure_reason") @db.VarChar(40)
+  operationId String? @map("operation_id") @db.Uuid
+  operationExpiresAt DateTime? @map("operation_expires_at") @db.Timestamptz(6)
+  uploaderId String @map("uploader_id")
+  uploaderName String @map("uploader_name")
+  expiresAt DateTime @map("expires_at") @db.Timestamptz(6)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  completedAt DateTime? @map("completed_at") @db.Timestamptz(6)
+  pack MediaPack @relation(fields: [packId, workspaceId], references: [id, workspaceId], onDelete: NoAction, onUpdate: NoAction)
+  revisionItems MediaPackRevisionItem[]
+
+  @@unique([id, packId, workspaceId], map: "media_assets_scope_key")
+  @@unique([workspaceId, requestKey], map: "media_assets_request_key")
+  @@index([packId, createdAt], map: "media_assets_pack_created_idx")
+  @@map("media_assets")
+}
+
+model MediaPackItem {
+  id String @id @default(uuid()) @db.Uuid
+  packId String @map("pack_id") @db.Uuid
+  workspaceId String @map("workspace_id")
+  creatorId String @map("creator_id")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  pack MediaPack @relation(fields: [packId, workspaceId], references: [id, workspaceId], onDelete: NoAction, onUpdate: NoAction)
+  revisions MediaPackRevisionItem[]
+  heroReviews MediaHeroReview[]
+
+  @@unique([id, packId, workspaceId], map: "media_pack_items_scope_key")
+  @@map("media_pack_items")
+}
+
+model MediaPackRevision {
+  id String @id @default(uuid()) @db.Uuid
+  packId String @map("pack_id") @db.Uuid
+  workspaceId String @map("workspace_id")
+  number Int
+  heroId String? @map("hero_id") @db.Uuid
+  requirements Json @db.JsonB
+  fingerprint String @db.VarChar(64)
+  inheritedHeroReviewId String? @map("inherited_hero_review_id") @db.Uuid
+  actorId String @map("actor_id")
+  actorName String @map("actor_name")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  pack MediaPack @relation(fields: [packId, workspaceId], references: [id, workspaceId], onDelete: NoAction, onUpdate: NoAction)
+  items MediaPackRevisionItem[]
+  ownHeroReview MediaHeroReview? @relation("MediaOwnHeroReview")
+  inheritedHeroReview MediaHeroReview? @relation("MediaInheritedHeroReview", fields: [inheritedHeroReviewId, packId, workspaceId], references: [id, packId, workspaceId], onDelete: NoAction, onUpdate: NoAction)
+  version MediaPackVersion?
+
+  @@unique([packId, number], map: "media_pack_revisions_number_key")
+  @@unique([id, packId, workspaceId], map: "media_pack_revisions_scope_key")
+  @@map("media_pack_revisions")
+}
+
+model MediaPackRevisionItem {
+  revisionId String @map("revision_id") @db.Uuid
+  packId String @map("pack_id") @db.Uuid
+  workspaceId String @map("workspace_id")
+  itemId String @map("item_id") @db.Uuid
+  position Int
+  kind String @db.VarChar(24)
+  altText String @default("") @map("alt_text") @db.VarChar(1000)
+  sceneRevisionId String? @map("scene_revision_id") @db.Uuid
+  assetId String? @map("asset_id") @db.Uuid
+  sourceChecksum String @map("source_checksum") @db.VarChar(64)
+  revision MediaPackRevision @relation(fields: [revisionId, packId, workspaceId], references: [id, packId, workspaceId], onDelete: NoAction, onUpdate: NoAction)
+  item MediaPackItem @relation(fields: [itemId, packId, workspaceId], references: [id, packId, workspaceId], onDelete: NoAction, onUpdate: NoAction)
+  scene SceneRevision? @relation(fields: [sceneRevisionId, workspaceId], references: [id, workspaceId], onDelete: NoAction, onUpdate: NoAction)
+  asset MediaAsset? @relation(fields: [assetId, packId, workspaceId], references: [id, packId, workspaceId], onDelete: NoAction, onUpdate: NoAction)
+
+  @@id([revisionId, itemId])
+  @@unique([revisionId, position], map: "media_pack_revision_items_position_key")
+  @@map("media_pack_revision_items")
+}
+
+model MediaHeroReview {
+  id String @id @default(uuid()) @db.Uuid
+  revisionId String @unique @map("revision_id") @db.Uuid
+  packId String @map("pack_id") @db.Uuid
+  workspaceId String @map("workspace_id")
+  itemId String @map("item_id") @db.Uuid
+  sourceFingerprint String @map("source_fingerprint") @db.VarChar(64)
+  sourceChecksum String @map("source_checksum") @db.VarChar(64)
+  finishedExampleConfirmed Boolean @map("finished_example_confirmed")
+  notes String? @db.VarChar(2000)
+  actorId String @map("actor_id")
+  actorName String @map("actor_name")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  pack MediaPack @relation(fields: [packId, workspaceId], references: [id, workspaceId], onDelete: NoAction, onUpdate: NoAction)
+  item MediaPackItem @relation(fields: [itemId, packId, workspaceId], references: [id, packId, workspaceId], onDelete: NoAction, onUpdate: NoAction)
+  revision MediaPackRevision @relation("MediaOwnHeroReview", fields: [revisionId, packId, workspaceId], references: [id, packId, workspaceId], onDelete: NoAction, onUpdate: NoAction)
+  inheritedBy MediaPackRevision[] @relation("MediaInheritedHeroReview")
+  versions MediaPackVersion[]
+
+  @@unique([id, packId, workspaceId], map: "media_hero_reviews_scope_key")
+  @@unique([revisionId, packId, workspaceId], map: "media_hero_reviews_revision_scope_key")
+  @@map("media_hero_reviews")
+}
+
+model MediaPackVersion {
+  id String @id @default(uuid()) @db.Uuid
+  packId String @map("pack_id") @db.Uuid
+  workspaceId String @map("workspace_id")
+  number Int
+  revisionId String @unique @map("revision_id") @db.Uuid
+  heroReviewId String? @map("hero_review_id") @db.Uuid
+  manifest Json @db.JsonB
+  manifestHash String @map("manifest_hash") @db.VarChar(64)
+  actorId String @map("actor_id")
+  actorName String @map("actor_name")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  pack MediaPack @relation(fields: [packId, workspaceId], references: [id, workspaceId], onDelete: NoAction, onUpdate: NoAction)
+  revision MediaPackRevision @relation(fields: [revisionId, packId, workspaceId], references: [id, packId, workspaceId], onDelete: NoAction, onUpdate: NoAction)
+  heroReview MediaHeroReview? @relation(fields: [heroReviewId, packId, workspaceId], references: [id, packId, workspaceId], onDelete: NoAction, onUpdate: NoAction)
+
+  @@unique([packId, number], map: "media_pack_versions_number_key")
+  @@unique([revisionId, packId, workspaceId], map: "media_pack_versions_revision_scope_key")
+  @@map("media_pack_versions")
 }

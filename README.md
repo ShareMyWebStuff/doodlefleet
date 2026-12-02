@@ -982,6 +982,91 @@ Changed-file map:
 | Navigation, jobs and logging | `components/seller/{seller-header,seller-navigation,workspace-picker}.tsx`, `components/render-jobs/progress.tsx`, workspace job pages, `next.config.ts` |
 | Verification | `tests/scene*.test.ts`, `tests/helpers/scene-*`, `README.md` |
 
+## PP-018: Prepare the listing media pack
+
+This slice covers the requested media-pack journey for PRD checklist items **09.05, 09.06 and 09.09**. Open **Studio → Media packs**, a listing's **Prepare listing media pack** link, or an approved scene's **Use approved scene in a media pack** link. Personal navigation starts at `/studio/media-packs`; explicit workspace routes use `/workspaces/[workspaceId]/media-packs` and `/workspaces/[workspaceId]/media-packs/[packId]`.
+
+Choose the listing and destination shop before opening the editor. The existing Listing model has no shop assignment, so each local pack explicitly binds **workspace + listing + shop + Etsy channel**, with one pack for that tuple. Both names stay visible in the editor and preview. An existing tuple opens its saved pack unchanged; a scene selected from PP-017 can be added explicitly if it was not already present. Different shops have separate drafts, uploads, reviews and approval version numbers. Preparing a local pack does not require a verified marketplace connection.
+
+Owners and active Operators have explicit `media:read` and `media:edit` permissions; only the workspace owner has `media:approve`, matching PP-015/017 approval authority. Operators receive only the listing/shop labels needed for this destination, without order totals, credentials or connection details. Reviewer membership or platform Admin status alone grants no media-pack access. Every page, API, review, upload and private file read rechecks current workspace authority.
+
+### Gallery, incomplete drafts and exact hero review
+
+Select approved PP-017 scene versions and privately upload PNG/JPEG detail, option, size-guide, contents-guide or frame-guide images. Each gallery item retains a stable item ID and an immutable scene revision or uploaded-image reference/checksum. Uploaded assets belong to that pack and do not create artificial artwork or listing records. Thumbnails, editable alt text, hero selection, Move earlier/later buttons and pointer dragging operate on the same gallery order. The hero is always first in the buyer-facing preview and saved gallery; other images retain their chosen order.
+
+Incomplete drafts can be saved, including an empty gallery or missing alt text. Product/guide requirements are stored independently from item presence. A framed product requires a size guide; contents/frame guides and other size guides can be designated where applicable. Removing a required guide leaves the draft savable, names the missing guide and blocks server-side approval until it is restored or replaced. Approval also requires an approved room scene, one hero and alt text for every image.
+
+For a personalised product, save the draft, inspect the chosen hero at review size or open its full private image, then confirm that it depicts a **finished personalised example**. The owner records the exact item, source version/checksum, actor, server time and optional note. Changing, clearing or replacing the saved hero breaks review inheritance. Saving A → B → A still needs a new review of A. Alt-text/order changes can retain the review when the immediately preceding draft has the same exact hero. The UI binds its checkbox to the loaded image and requires saving before a review or approval.
+
+Review the gallery in buyer-facing order and explicitly approve it as owner. Each approval stores an immutable snapshot of the listing/destination names and IDs, ordered images and versions, checksums, hero, alt text, applicability requirements, personalised review and approval actor/time. Later edits append a new draft revision; earlier approved versions and their private images remain retrievable. Duplicate/concurrent approval requests retain one version and its original evidence. Snapshot hashes use the exact stored JSON representation, including timestamp strings.
+
+### Exact approved-version lookup and private files
+
+Server callers can retrieve an exact approved pack with:
+
+```ts
+const result = await getMediaPackService().lookup(sessionUser, workspaceId, listingId, {
+  shopId,
+  channel: "etsy",
+  version: 1,
+});
+// result.packId and result.version contain the pinned approved manifest.
+```
+
+The authenticated HTTP equivalent is `GET /api/workspaces/{workspaceId}/listings/{listingId}/media-packs?shopId={shopId}&channel=etsy&version=1`. Every destination key and version is required exactly once; there is no fallback to another shop or latest version. A different listing, shop, channel or workspace cannot resolve that pack. The editor's Approved version selector shows its saved gallery and provides the exact lookup link.
+
+Private image routes resolve the item from its pinned draft revision or approved version: `/api/workspaces/{workspaceId}/media-packs/{packId}/revisions/{revision}/items/{itemId}/file` and `/versions/{version}/items/{itemId}/file` under the same pack path. They still resolve the original bytes after an image is removed or replaced in the draft. Reads verify size/checksum and recheck authority after storage access. Responses use the existing authenticated private/no-store proxy, without public or signed download URLs.
+
+### Upload storage, migration and local walkthrough
+
+Reuse the PP-013 private R2 credentials, bucket permissions and browser-upload CORS. Upload capabilities still sign server-generated `artwork-staging/` keys for ten minutes; completed immutable image bytes use the new server-only `listing-media/` prefix. Keep that prefix private and outside staging expiry. Preserve the at-least-two-day staging lifecycle for the 24-hour completion recovery window. Sources accept **PNG/JPEG up to 100 MiB / 100 million pixels**, preserve original bytes and record oriented dimensions/checksums. These are local upload limits, not Etsy publishing limits. The editor supports up to **twenty gallery images**.
+
+Interrupted or invalid uploads stay incomplete and can be retried. The original uploader can retry stored completion for 24 hours; completion uses a six-minute claim, exact-byte validation, immutable conditional write/readback and fresh permission before commit. A failed replacement leaves earlier gallery images available. Media asset IDs cannot be attached to a different pack. Next request logging excludes media-pack and exact listing-lookup paths/queries; retain the existing infrastructure rules for private bodies and presigned upload queries.
+
+The additive, already-named migration is `prisma/migrations/20261202130000_listing_media_packs/migration.sql`. It adds destination-bound packs, immutable draft revisions/items, private assets, exact hero reviews and approved manifests, with scoped foreign keys and database state/immutability guards. Genuine PP-017 scene approvals, render files, templates, print files and masters are preserved. Stop the dev server before applying it:
+
+```powershell
+npm run db:up
+npm run db:migrate
+npm run dev
+```
+
+Releases use `npm run db:migrate:deploy`; no migration name needs to be supplied. Verification did not migrate or reset the persistent development database. Media-pack editing/review needs no worker once scenes are approved. To generate missing source scenes, start the existing worker in another terminal with the same database/R2 settings:
+
+```powershell
+npm run render:worker
+```
+
+Shortest walkthrough from an approved scene:
+
+1. Select **Use approved scene in a media pack**, choose the listing and intended Etsy shop, then **Open media pack**. Confirm both names in the editor. Add a second approved scene if needed.
+2. Mark Framed product, upload a PNG/JPEG with Image purpose set to Size guide, then enter alt text for every image. Select the second room scene as hero and move the remaining images using buttons or dragging. Save draft, refresh and compare the gallery preview.
+3. Remove the size guide and save. Approval readiness names it and the approval API rejects the incomplete pack. Select its saved private image, add it as a Size guide, enter its alt text and save again.
+4. For a personalised product, choose a hero with a finished sample name, save, inspect the displayed hero and record its confirmation. Replacing that source or saving another hero requires a fresh review. Review the gallery checkbox and **Approve media pack**.
+5. Edit/save the draft after approval, then inspect approved version 1: its original hero, order, alt text and files remain unchanged. Use Open another shop destination to prepare a separate pack. Its source uploads and approvals remain separate.
+
+Reproducible verification without live R2 credentials:
+
+```powershell
+npm run db:generate
+node --conditions=react-server --import tsx --test --test-concurrency=1 tests/media*.test.ts
+```
+
+Verification on 2 December 2026: `npm run lint`, `npm run typecheck`, `npm test` (**361 passed**, none failed or skipped) and `npm run build` passed. The focused suite passed **17 checks**, including genuine PP-017 migration preservation/replay/schema consistency, captured verified sessions, transparent PNG/JPEG orientation and interrupted uploads, required-guide removal/restoration, hero-first order, personalised A → B → A and same-item replacement, concurrent approval, immutable version retrieval, two-shop/cross-workspace/source isolation, revoked in-flight reads and installed Next logging. Disposable PostgreSQL and private storage fixtures were cleaned up; no live email or R2 credentials were used.
+
+A production Next/Chrome walkthrough passed **14 checks** with real verified account cookies, genuine approved PP-017 scenes and mocked private S3 transport. It used native guide/finished-example uploads, selected scene 2 as hero, checked pointer/keyboard ordering and alt text after refresh, removed/restored the required guide, reviewed an actual framed Amelia example, approved version 1, replaced its hero with Nora and required a new review for version 2. The original approved gallery/files remained retrievable. Exact lookup rejected another listing/shop and repeated destination parameters; a second shop opened a separate pack. Operators could edit but not approve; revoked/open-page and other-merchant reads, writes, downloads and lookups were denied. Mobile navigation and 360px/1280px layouts had no overflow, browser/runtime errors or overlapping PostgreSQL query warnings. Approval left the existing pending channel connection and listing draft unchanged. Disposable browser, web, storage and database resources were cleaned up. Live R2 bucket/CORS verification remains a deployment step.
+
+Changed-file map:
+
+| Area | Files |
+| --- | --- |
+| Data and permissions | `prisma/schema.prisma`, `prisma/migrations/20261202130000_listing_media_packs/migration.sql`, `lib/workspaces/access.ts` |
+| Pack workflow and private uploads | `lib/media-packs/{service,policy,runtime,assets}.ts`, `lib/artwork/storage.ts` |
+| Listing/shop chooser and editor | `app/(seller)/studio/media-packs/**`, `app/(seller)/workspaces/[workspaceId]/media-packs/**`, `components/media-packs/**` |
+| Exact lookup and media APIs | `app/api/workspaces/[workspaceId]/media-packs/**`, `app/api/workspaces/[workspaceId]/listings/[id]/media-packs/route.ts` |
+| Entry points/navigation/logging | workspace listing page, `components/scenes/{batch,review}.tsx`, `components/seller/{seller-header,seller-navigation,workspace-picker}.tsx`, `next.config.ts` |
+| Verification | `tests/media*.test.ts`, `tests/helpers/media-*`, `README.md` |
+
 ## Environment settings
 
 Use different databases **and different auth secrets** for local development, Railway development, and production. Keep each environment's secret stable across its own deployments/replicas. Do not copy `.env.local` or its example database credentials to Railway. Real environment files, generated Prisma Client, and database dumps are ignored by Git; `.env.example` contains placeholders/local examples only.

@@ -45,6 +45,7 @@ async function DraftListing({ params, searchParams }: DraftPageProps) {
       <div className="mt-5 flex flex-wrap gap-4">
         <Link prefetch={false} href={homeHref} className="font-medium text-primary underline underline-offset-4">Return to Home</Link>
         {canEdit && <Link prefetch={false} href={returnTo} className="font-medium text-primary underline underline-offset-4">{returningToTask ? "Return to task" : "Work → My work"}</Link>}
+        {canEdit && <Link prefetch={false} href={`/workspaces/${workspaceId}/media-packs?listingId=${encodeURIComponent(listingId)}`} className="font-medium text-primary underline underline-offset-4">Prepare listing media pack</Link>}
         <Link prefetch={false} href={`/workspaces/${workspaceId}/approvals`} className="font-medium text-primary underline underline-offset-4">Work → Approvals</Link>
         <Link prefetch={false} href={`${homeHref}#your-listings`} className="font-medium text-primary underline underline-offset-4">All workspace drafts</Link>
       </div>
