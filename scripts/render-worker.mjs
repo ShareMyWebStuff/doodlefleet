@@ -1,0 +1,49 @@
+import { resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { setTimeout as delay } from "node:timers/promises";
+import { config } from "dotenv";
+
+export async function main() {
+  config({ path: [".env.local", ".env"], quiet: true });
+  const args = process.argv.slice(2);
+  if (args.some((argument) => argument !== "--once") || args.length > 1) {
+    console.error("Usage: npm run render:worker -- [--once]"); process.exitCode = 1; return;
+  }
+  const concurrency = Number(process.env.RENDER_WORKER_CONCURRENCY ?? 1);
+  if (!Number.isSafeInteger(concurrency) || concurrency < 1 || concurrency > 4 || !process.env.DATABASE_URL) {
+    console.error("Set DATABASE_URL and RENDER_WORKER_CONCURRENCY to an integer from 1 to 4."); process.exitCode = 1; return;
+  }
+  let database; let stopping = false;
+  const idle = new AbortController();
+  const stop = () => { stopping = true; idle.abort(); };
+  process.once("SIGINT", stop); process.once("SIGTERM", stop);
+  try {
+    const [{ createDatabaseClient }, { createR2ArtworkStorage }, { readArtworkConfiguration, assertArtworkConfigured }, { configurePreviewRenderer }, { createRenderWorker }] = await Promise.all([
+      import("../lib/prisma-client.ts"), import("../lib/artwork/storage.ts"), import("../lib/artwork/config.ts"), import("../lib/render-jobs/renderer.ts"), import("../lib/render-jobs/worker.ts"),
+    ]);
+    const storageConfiguration = readArtworkConfiguration(); assertArtworkConfigured(storageConfiguration);
+    database = createDatabaseClient(process.env.DATABASE_URL);
+    configurePreviewRenderer();
+    const worker = createRenderWorker({ database, storage: createR2ArtworkStorage(storageConfiguration), concurrency });
+    console.log(`Artwork preview worker started with concurrency ${concurrency}.`);
+    while (!stopping) {
+      const result = await worker.runOnce();
+      if (result.claimed) console.log(`Preview items processed: ${result.completed} completed, ${result.failed} failed, ${result.queued} awaiting retry, ${result.lost} superseded claims.`);
+      if (args.includes("--once")) break;
+      if (!result.claimed && !stopping) await delay(2000, undefined, { signal: idle.signal }).catch(() => {});
+    }
+    console.log("Artwork preview worker stopped; unfinished claims can recover after their lease expires.");
+  } catch {
+    // Database/provider exceptions can contain URLs, credentials or private
+    // record values. Operational diagnostics deliberately expose no raw error.
+    console.error("Artwork worker could not complete a polling cycle. Check database migrations and private storage configuration; persisted work remains recoverable.");
+    process.exitCode = 1;
+  } finally {
+    process.removeListener("SIGINT", stop); process.removeListener("SIGTERM", stop);
+    await database?.$disconnect();
+  }
+}
+
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  void main().catch(() => { console.error("Artwork worker stopped. Check its server configuration."); process.exitCode = 1; });
+}

@@ -22,6 +22,7 @@
     "intake:revoke": "node --import tsx scripts/intake-access.mjs revoke",
     "service-plan:assign": "node --import tsx scripts/service-plan-access.mjs assign",
     "service-plan:revoke": "node --import tsx scripts/service-plan-access.mjs revoke",
+    "render:worker": "node --conditions=react-server --import tsx scripts/render-worker.mjs",
     "test": "prisma generate --config prisma7.config.ts && node --conditions=react-server --import tsx --test --test-concurrency=1 tests/*.test.ts"
   },
   "dependencies": {

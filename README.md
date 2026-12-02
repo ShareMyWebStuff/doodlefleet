@@ -689,6 +689,87 @@ Changed-file map:
 | Navigation and configuration | Seller header/navigation/workspace picker, `next.config.ts`, `.env.example`, package files, `README.md` |
 | Verification | `tests/artwork*.test.ts`, `tests/helpers/artwork-runtime*` |
 
+## PP-014: Durable artwork previews and progress
+
+From **Studio · Artwork**, choose **Generate preview** beside a specific completed master, or select up to 25 exact versions in a batch. The artwork library also supports batches of the current versions on its page. Preview settings are 512, 1024 or 1600 pixels on the longest edge, without enlargement. The worker creates a PNG while preserving aspect ratio and transparency; it never changes the original master. [Sharp's resize](https://sharp.pixelplumbing.com/api-resize/) and [output](https://sharp.pixelplumbing.com/api-output/) documentation were checked on 2 December 2026.
+
+The web request authorises the verified account, then commits the workspace, requester, version IDs, normalised settings, renderer identity and job items before returning a job link. No image processing or storage transfer occurs in that request. A batch is separate from its logical outputs: matching workspace/input-version/settings/renderer combinations share one durable output even across several jobs. A repeated request key returns the same job; changing its request data is rejected. The renderer identity includes the pinned Sharp/libvips implementation so a changed renderer cannot silently stand in for the submitted one.
+
+Open **Work → Jobs and alerts** at `/workspaces/[workspaceId]/jobs`. Each job shows real queued/running/completed/failed counts, its requester and date, and each item's exact source version, settings, result or useful error. Active job details poll every two seconds; the list refreshes every five seconds while visible. Closing the browser does not affect execution. Refreshing or reopening reads persisted database state. Successful outputs remain available when a neighbouring batch item fails; **Retry failed item** queues only that failed logical output.
+
+### Run the web app and worker locally
+
+The additive migration is `prisma/migrations/20261202090000_durable_artwork_render_jobs/migration.sql`. It adds batch requests/items, deduplicated render work and explicit retry records, with scoped foreign keys and immutable request/input/completed-output guards. Existing PP-013 masters, rights revisions and storage keys remain unchanged. With dev stopped, prepare the local database:
+
+```powershell
+npm run db:up
+npm run db:migrate
+```
+
+The migration is already named. Configure the same `DATABASE_URL` and private R2 settings documented for PP-013. In one terminal, start the web app:
+
+```powershell
+npm run dev
+```
+
+In a second terminal from the same repository, start the separate worker:
+
+```powershell
+npm run render:worker
+```
+
+`RENDER_WORKER_CONCURRENCY=1` is the default; valid values are 1–4 **per process**. Native image processing uses one thread per operation. Account for worker replicas and memory for a high-resolution source when increasing concurrency. The worker loads `.env.local` before `.env`, while existing process environment settings take precedence. `tsx` is a runtime dependency and the command enables the server-only module condition. For a single polling cycle that processes at most the configured concurrency and then exits:
+
+```powershell
+npm run render:worker -- --once
+```
+
+An empty cycle exits promptly. The continuous command polls every two seconds when idle. Ctrl+C/SIGTERM stops new cycles and drains the current bounded set; a forced stop leaves recoverable claims. Worker logs contain start/stop messages and aggregate outcome counts, never object keys, credentials, signed URLs or private evidence.
+
+### Claims, recovery and private results
+
+Workers use PostgreSQL row locks with `SKIP LOCKED`, consistently acquiring the workspace lock before the render row. Each claim has a persisted UUID and a **six-minute lease**. Two workers cannot hold the same live claim. An expired lease is reclaimable after a crash; automatic attempts are limited to three, with five- and ten-second backoffs for retryable failures. Invalid input, unavailable authority or a renderer-version mismatch requires attention instead of endless retries. Explicit retries retain total attempt counts and record their own authenticated actor/time. PostgreSQL documents [`SKIP LOCKED` for queue consumers](https://www.postgresql.org/docs/18/sql-select.html#SQL-FOR-UPDATE-SHARE).
+
+The worker verifies the exact master checksum, rechecks current workspace authority before processing, before writing and before committing, writes the output with conditional create semantics, then reads it back and verifies PNG dimensions and checksum. Only then does it mark the item completed. A crash after upload is recovered by comparing the existing immutable output with the deterministic render. Lease checks and conditional state updates fence late workers, and completed outputs cannot be reversed. Each output belongs to one input version; version 1 finishing after version 2 cannot change version 2's preview.
+
+The current PP-013 grants apply: owners and active Operators can queue/retry; artwork readers can inspect jobs and retrieve results. Reviewer membership or platform Admin alone grants no artwork/job access. Execution checks current authority from a linked request or explicit retry. A revoked requester's queued grant cannot execute; an independently valid linked owner's request can still authorise the shared output. Result endpoints proxy private bytes, verify size/checksum and recheck access after storage reads. No public or signed result URL is returned. Browser upload capabilities still cover `artwork-staging/` only; previews use the server-only `artwork-previews/` prefix. Keep that prefix private and outside the staging expiry rule.
+
+### Railway worker service
+
+Use two services from the same repository and release. Both build with `npm run build`; the web start command is **`npm run start`**, and the separate worker's start-command override is **`npm run render:worker`**. Preserve the repository's `scripts/`, `lib/`, TypeScript configuration and generated Prisma client in the worker image; the Next standalone web bundle alone is insufficient. Set the same environment's database and private-bucket credentials on both services, plus optional `RENDER_WORKER_CONCURRENCY` on the worker. The worker needs no public domain, HTTP port or HTTP health-check path. Configure process restart on failure so temporary infrastructure outages can resume persisted work. See [Railway services](https://docs.railway.com/services) and [start-command overrides](https://docs.railway.com/deployments/start-command).
+
+Run **`npm run db:migrate:deploy`** once as the release's database migration step before starting the new web/worker code. Stop or drain old workers when changing renderer implementations; old completed results remain readable, and queued work for an unavailable implementation reports that a new preview should be queued. Each environment needs its own database, R2 bucket/credentials and worker. There is no browser timer, in-process web background task or new external queue dependency.
+
+### Seller walkthrough and local fixtures
+
+1. Stop the worker. Open a saved T-Rex artwork, choose an exact version and **Generate preview**. The web request returns a job link promptly. Refresh: it remains Queued. Close the page.
+2. Start `npm run render:worker`, then return through **Jobs and alerts**. Open the job and its completed private PNG. Its longest edge is bounded by the saved setting; its proportions/transparency and original master remain intact.
+3. Select several versions to queue a batch. A failed item shows its error and retry action; successful neighbours remain downloadable. Correct the underlying problem, then retry only the failed item. Refresh to verify persisted counts and its new outcome.
+4. Reopen each source link to its exact artwork version. Another workspace and a revoked member must be denied on direct job, retry and result requests.
+
+The reproducible fixture command needs **no live R2 credentials**:
+
+```powershell
+npm run db:generate
+node --conditions=react-server --import tsx --test --test-concurrency=1 tests/render*.test.ts
+```
+
+It uses disposable PostgreSQL, real migrations/sessions, captured local emails and the PP-013 private storage fixture pattern. Test-only loaders inject storage into actual API handlers and the separate worker process; production has no fixture endpoint or storage/authentication bypass. Real bucket permissions and a production R2 smoke test remain deployment steps.
+
+Verification on 2 December 2026: `npm run lint`, `npm run typecheck`, `npm test` (**277 passed**, none failed or skipped) and `npm run build` passed. The focused render suite passed **20 checks**, including preservation of genuine PP-013 masters/rights and schema consistency, prompt queue persistence with the worker stopped, exact PNG/JPEG previews, duplicate request/output deduplication, independently retryable batches, two claimers, abandoned leases, crash-after-upload recovery, readback failure, late workers, version 1 finishing after version 2, immutable history, workspace isolation and revoked execution/download grants. It also ran the documented Node worker command as a separate process against persisted work.
+
+A production Next/Chrome walkthrough passed **16 checks** with a separate actual Node worker and mocked R2 transport. It closed the initiating page before starting the worker, then reopened the completed job and verified the generated PNG, transparency and unchanged original checksums. It also exercised live polling, three bounded failures followed by failed-item retry without rerendering the successful neighbour, duplicate submission, direct-access denial, revoked access, keyboard navigation and 360px/1280px layouts. There were no browser errors or horizontal overflow; actual web/worker logs excluded credentials, upload signatures and private evidence. All temporary application, worker, browser, storage-fixture and database resources were cleaned up. The persistent development database was not migrated or reset, and no live R2 credentials were used.
+
+Changed-file map:
+
+| Area | Files |
+| --- | --- |
+| Durable records | `prisma/schema.prisma`, `prisma/migrations/20261202090000_durable_artwork_render_jobs/migration.sql` |
+| Queue and worker | `lib/render-jobs/{policy,service,renderer,worker,runtime}.ts`, `scripts/render-worker.mjs`, `package.json` |
+| Private outputs | `lib/artwork/storage.ts`, workspace jobs API routes |
+| Progress and entry points | `components/render-jobs/**`, personal/shared jobs pages, artwork list/detail pages, seller navigation/workspace picker |
+| Configuration and verification | `.env.example`, `next.config.ts`, `tests/render*.test.ts`, render fixture helpers, `README.md` |
+
 ## Environment settings
 
 Use different databases **and different auth secrets** for local development, Railway development, and production. Keep each environment's secret stable across its own deployments/replicas. Do not copy `.env.local` or its example database credentials to Railway. Real environment files, generated Prisma Client, and database dumps are ignored by Git; `.env.example` contains placeholders/local examples only.

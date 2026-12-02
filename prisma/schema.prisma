@@ -137,6 +137,8 @@ model Workspace {
   brandBriefs            BrandBrief[]
   shopChecklists         ShopChecklist[]
   artworks               Artwork[]
+  renderJobs             RenderJob[]
+  artworkRenders         ArtworkRender[]
 
   // Retaining the legacy owner on resources also proves workspace assignment.
   @@unique([id, ownerId])
@@ -1233,6 +1235,7 @@ model ArtworkVersion {
   artwork Artwork @relation(fields: [artworkId, workspaceId], references: [id, workspaceId], onDelete: Cascade, onUpdate: NoAction)
   upload ArtworkUpload @relation("CompletedArtworkUpload", fields: [uploadId, artworkId, workspaceId], references: [id, artworkId, workspaceId], onDelete: NoAction, onUpdate: NoAction)
   rightsRevisions ArtworkRightsRevision[]
+  renders ArtworkRender[]
 
   @@unique([artworkId, number], map: "artwork_versions_number_key")
   @@unique([uploadId, artworkId, workspaceId], map: "artwork_versions_upload_scope_key")
@@ -1258,4 +1261,85 @@ model ArtworkRightsRevision {
 
   @@unique([versionId, revision], map: "artwork_rights_revision_key")
   @@map("artwork_rights_revisions")
+}
+
+// Durable render work is separate from a batch request. Several jobs can refer
+// to one exact-version/settings/renderer output without processing it twice.
+model RenderJob {
+  id String @id @default(uuid()) @db.Uuid
+  workspaceId String @map("workspace_id")
+  requesterId String @map("requester_id")
+  requesterName String @map("requester_name")
+  requestKey String @map("request_key") @db.Uuid
+  requestFingerprint String @map("request_fingerprint") @db.VarChar(64)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  items RenderJobItem[]
+
+  @@unique([workspaceId, requestKey], map: "render_jobs_request_key")
+  @@unique([id, workspaceId], map: "render_jobs_scope_key")
+  @@index([workspaceId, createdAt], map: "render_jobs_workspace_created_idx")
+  @@map("render_jobs")
+}
+
+model ArtworkRender {
+  id String @id @default(uuid()) @db.Uuid
+  workspaceId String @map("workspace_id")
+  artworkId String @map("artwork_id")
+  inputVersionId String @map("input_version_id") @db.Uuid
+  settings Json @db.JsonB
+  settingsHash String @map("settings_hash") @db.VarChar(64)
+  rendererVersion String @map("renderer_version") @db.VarChar(80)
+  outputKey String @unique @map("output_key") @db.VarChar(500)
+  status String @default("queued") @db.VarChar(16)
+  attemptCount Int @default(0) @map("attempt_count")
+  retryAttempt Int @default(0) @map("retry_attempt")
+  nextAttemptAt DateTime @default(now()) @map("next_attempt_at") @db.Timestamptz(6)
+  leaseId String? @map("lease_id") @db.Uuid
+  leaseExpiresAt DateTime? @map("lease_expires_at") @db.Timestamptz(6)
+  lastError String? @map("last_error") @db.VarChar(2000)
+  outputByteSize Int? @map("output_byte_size")
+  outputWidth Int? @map("output_width")
+  outputHeight Int? @map("output_height")
+  outputSha256 String? @map("output_sha256") @db.VarChar(64)
+  outputContentType String? @map("output_content_type") @db.VarChar(32)
+  completedAt DateTime? @map("completed_at") @db.Timestamptz(6)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  inputVersion ArtworkVersion @relation(fields: [inputVersionId, artworkId, workspaceId], references: [id, artworkId, workspaceId], onDelete: NoAction, onUpdate: NoAction)
+  jobs RenderJobItem[]
+  retries RenderRetry[]
+
+  @@unique([workspaceId, inputVersionId, settingsHash, rendererVersion], map: "artwork_renders_logical_key")
+  @@unique([id, workspaceId], map: "artwork_renders_scope_key")
+  @@index([status, nextAttemptAt, leaseExpiresAt], map: "artwork_renders_claim_idx")
+  @@map("artwork_renders")
+}
+
+model RenderJobItem {
+  jobId String @map("job_id") @db.Uuid
+  renderId String @map("render_id") @db.Uuid
+  workspaceId String @map("workspace_id")
+  job RenderJob @relation(fields: [jobId, workspaceId], references: [id, workspaceId], onDelete: Cascade, onUpdate: NoAction)
+  render ArtworkRender @relation(fields: [renderId, workspaceId], references: [id, workspaceId], onDelete: NoAction, onUpdate: NoAction)
+
+  @@id([jobId, renderId])
+  @@index([renderId], map: "render_job_items_render_idx")
+  @@map("render_job_items")
+}
+
+// Explicit retries record their own actor; the original batch requester is
+// never rewritten. Workers recheck a current request/retry grant at execution.
+model RenderRetry {
+  id String @id @default(uuid()) @db.Uuid
+  workspaceId String @map("workspace_id")
+  renderId String @map("render_id") @db.Uuid
+  actorId String @map("actor_id")
+  actorName String @map("actor_name")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  render ArtworkRender @relation(fields: [renderId, workspaceId], references: [id, workspaceId], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([renderId, createdAt], map: "render_retries_render_created_idx")
+  @@map("render_retries")
 }

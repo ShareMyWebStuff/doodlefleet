@@ -1,0 +1,123 @@
+import "server-only";
+
+import { createHash, randomUUID } from "node:crypto";
+import type { Prisma, PrismaClient } from "@/generated/prisma/client";
+import { ARTWORK_MAX_BYTES } from "@/lib/artwork/config";
+import { artworkFields, artworkUuid } from "@/lib/artwork/policy";
+import type { ArtworkStorage } from "@/lib/artwork/storage";
+import { normalizePreviewSettings, renderPage, type PreviewSettings } from "@/lib/render-jobs/policy";
+import { PREVIEW_RENDERER_VERSION } from "@/lib/render-jobs/renderer";
+import { getVerifiedWorkspaceActor, withWorkspaceAccess, WorkspaceAccessError, type WorkspaceAccess, type WorkspaceActor } from "@/lib/workspaces/access";
+
+const inputInclude = { artwork: { select: { id: true, title: true } } } as const;
+const itemInclude = { render: { include: { inputVersion: { include: inputInclude } } } } as const;
+const jobInclude = { items: { include: itemInclude, orderBy: { renderId: "asc" as const } } } as const;
+type StoredJob = Prisma.RenderJobGetPayload<{ include: typeof jobInclude }>;
+type StoredItem = StoredJob["items"][number];
+export type RenderStatus = "queued" | "running" | "completed" | "failed";
+export type RenderCounts = { total: number; queued: number; running: number; completed: number; failed: number };
+export type RenderJobSummary = { id: string; requester: { id: string; name: string }; createdAt: Date; status: RenderStatus; counts: RenderCounts };
+export type RenderJobItemRecord = {
+  id: string; artwork: { id: string; title: string }; inputVersion: { id: string; number: number; filename: string };
+  settings: PreviewSettings; rendererVersion: string; status: RenderStatus; attempts: number;
+  lastError: string | null; nextAttemptAt: Date; completedAt: Date | null; canRetry: boolean;
+  result: { contentType: string; byteSize: number; width: number; height: number; sha256: string } | null;
+};
+export type RenderJobDetail = { access: WorkspaceAccess; job: RenderJobSummary; items: RenderJobItemRecord[]; permissions: { canQueue: boolean } };
+function summary(row: StoredJob): RenderJobSummary {
+  const counts: RenderCounts = { total: row.items.length, queued: 0, running: 0, completed: 0, failed: 0 };
+  for (const item of row.items) counts[item.render.status as RenderStatus]++;
+  const status: RenderStatus = counts.running ? "running" : counts.queued ? "queued" : counts.failed ? "failed" : "completed";
+  return { id: row.id, requester: { id: row.requesterId, name: row.requesterName }, createdAt: row.createdAt, status, counts };
+}
+function itemRecord(item: StoredItem): RenderJobItemRecord {
+  const row = item.render; const source = row.inputVersion;
+  return {
+    id: row.id, artwork: source.artwork, inputVersion: { id: source.id, number: source.number, filename: source.filename },
+    settings: normalizePreviewSettings(row.settings), rendererVersion: row.rendererVersion, status: row.status as RenderStatus,
+    attempts: row.attemptCount, lastError: row.lastError, nextAttemptAt: row.nextAttemptAt, completedAt: row.completedAt,
+    canRetry: row.status === "failed", result: row.status === "completed" && row.outputByteSize !== null && row.outputWidth !== null && row.outputHeight !== null && row.outputSha256 && row.outputContentType ? { contentType: row.outputContentType, byteSize: row.outputByteSize, width: row.outputWidth, height: row.outputHeight, sha256: row.outputSha256 } : null,
+  };
+}
+async function storedJob(transaction: Prisma.TransactionClient, workspaceId: string, id: string) {
+  const row = await transaction.renderJob.findFirst({ where: { id: artworkUuid(id, "job ID"), workspaceId }, include: jobInclude });
+  if (!row) throw new WorkspaceAccessError(404, "Render job not found.");
+  return row;
+}
+function detail(row: StoredJob, access: WorkspaceAccess): RenderJobDetail { return { access, job: summary(row), items: row.items.map(itemRecord), permissions: { canQueue: true } }; }
+function hash(value: string) { return createHash("sha256").update(value).digest("hex"); }
+
+export function createRenderJobService(configuration: { database: PrismaClient; storage: ArtworkStorage; now?: () => Date }) {
+  const { database, storage } = configuration;
+  const clock = configuration.now ?? (() => new Date());
+  function now() { const at = new Date(clock().getTime()); if (!Number.isFinite(at.getTime())) throw new WorkspaceAccessError(400, "A valid server time is required."); return at; }
+  return {
+    async queue(actor: WorkspaceActor, workspaceId: string, value: unknown): Promise<RenderJobDetail> {
+      const input = artworkFields(value, ["requestKey", "versionIds", "settings"]);
+      const requestKey = artworkUuid(input.requestKey, "render request key");
+      if (!Array.isArray(input.versionIds) || input.versionIds.length < 1 || input.versionIds.length > 25) throw new WorkspaceAccessError(400, "Select between 1 and 25 completed artwork versions.");
+      const versionIds = [...new Set(input.versionIds.map((id) => artworkUuid(id, "artwork version ID")))].sort();
+      const settings = normalizePreviewSettings(input.settings); const settingsHash = hash(JSON.stringify(settings));
+      const fingerprint = hash(JSON.stringify({ versionIds, settings, rendererVersion: PREVIEW_RENDERER_VERSION }));
+      return withWorkspaceAccess(database, actor, workspaceId, "artwork:upload", async (transaction, access) => {
+        const current = await getVerifiedWorkspaceActor(transaction, actor);
+        const existing = await transaction.renderJob.findUnique({ where: { workspaceId_requestKey: { workspaceId, requestKey } }, include: jobInclude });
+        if (existing) {
+          if (existing.requesterId !== current.id || existing.requestFingerprint !== fingerprint) throw new WorkspaceAccessError(409, "This request key already belongs to another render request.");
+          return detail(existing, access);
+        }
+        const versions = await transaction.artworkVersion.findMany({ where: { id: { in: versionIds }, workspaceId }, select: { id: true, artworkId: true } });
+        if (versions.length !== versionIds.length) throw new WorkspaceAccessError(404, "Choose completed artwork versions in this workspace.");
+        const at = now();
+        const job = await transaction.renderJob.create({ data: { workspaceId, requesterId: current.id, requesterName: current.name, requestKey, requestFingerprint: fingerprint, createdAt: at } });
+        for (const versionId of versionIds) {
+          let output = await transaction.artworkRender.findUnique({ where: { workspaceId_inputVersionId_settingsHash_rendererVersion: { workspaceId, inputVersionId: versionId, settingsHash, rendererVersion: PREVIEW_RENDERER_VERSION } } });
+          if (!output) {
+            const id = randomUUID(); const source = versions.find((version) => version.id === versionId)!;
+            output = await transaction.artworkRender.create({ data: { id, workspaceId, artworkId: source.artworkId, inputVersionId: versionId, settings, settingsHash, rendererVersion: PREVIEW_RENDERER_VERSION, outputKey: `artwork-previews/${workspaceId}/${id}/preview`, nextAttemptAt: at, createdAt: at, updatedAt: at } });
+          }
+          await transaction.renderJobItem.create({ data: { jobId: job.id, renderId: output.id, workspaceId } });
+        }
+        return detail(await storedJob(transaction, workspaceId, job.id), access);
+      });
+    },
+    async list(actor: WorkspaceActor, workspaceId: string, input: { page?: number | string } = {}) {
+      const page = renderPage(input.page);
+      return withWorkspaceAccess(database, actor, workspaceId, "artwork:read", async (transaction, access) => {
+        const total = await transaction.renderJob.count({ where: { workspaceId } });
+        const rows = await transaction.renderJob.findMany({ where: { workspaceId }, include: jobInclude, orderBy: [{ createdAt: "desc" }, { id: "desc" }], take: 20, skip: (page - 1) * 20 });
+        return { access, total, page, pageSize: 20, records: rows.map(summary) };
+      });
+    },
+    async get(actor: WorkspaceActor, workspaceId: string, jobId: string): Promise<RenderJobDetail> {
+      return withWorkspaceAccess(database, actor, workspaceId, "artwork:read", async (transaction, access) => detail(await storedJob(transaction, workspaceId, jobId), access));
+    },
+    async retry(actor: WorkspaceActor, workspaceId: string, jobId: string, renderId: string): Promise<RenderJobDetail> {
+      return withWorkspaceAccess(database, actor, workspaceId, "artwork:upload", async (transaction, access) => {
+        const job = await storedJob(transaction, workspaceId, jobId); const id = artworkUuid(renderId, "render item ID");
+        const item = job.items.find((item) => item.renderId === id);
+        if (!item) throw new WorkspaceAccessError(404, "Render item not found in this job.");
+        if (item.render.status !== "failed") throw new WorkspaceAccessError(409, "Only failed items can be retried. Refresh the job to see its current progress.");
+        const current = await getVerifiedWorkspaceActor(transaction, actor); const at = now();
+        const updated = await transaction.artworkRender.updateMany({ where: { id, workspaceId, status: "failed" }, data: { status: "queued", retryAttempt: 0, nextAttemptAt: at, lastError: null, leaseId: null, leaseExpiresAt: null, updatedAt: at } });
+        if (updated.count !== 1) throw new WorkspaceAccessError(409, "This item has already progressed. Refresh the job.");
+        await transaction.renderRetry.create({ data: { workspaceId, renderId: id, actorId: current.id, actorName: current.name, createdAt: at } });
+        return detail(await storedJob(transaction, workspaceId, jobId), access);
+      });
+    },
+    async download(actor: WorkspaceActor, workspaceId: string, jobId: string, renderId: string) {
+      const selected = await withWorkspaceAccess(database, actor, workspaceId, "artwork:read", async (transaction) => {
+        const job = await storedJob(transaction, workspaceId, jobId); const item = job.items.find((item) => item.renderId === artworkUuid(renderId, "render item ID"));
+        if (!item) throw new WorkspaceAccessError(404, "Render item not found in this job.");
+        if (item.render.status !== "completed" || !item.render.outputSha256 || !item.render.outputByteSize || !item.render.outputContentType) throw new WorkspaceAccessError(409, "This preview has not completed yet.");
+        return item.render;
+      });
+      let bytes: Buffer;
+      try { bytes = await storage.read(selected.outputKey, ARTWORK_MAX_BYTES); if (bytes.length !== selected.outputByteSize || createHash("sha256").update(bytes).digest("hex") !== selected.outputSha256) throw new Error(); }
+      catch { throw new WorkspaceAccessError(503, "The private preview could not be verified. Retry the download later."); }
+      await withWorkspaceAccess(database, actor, workspaceId, "artwork:read", async () => undefined);
+      const name = selected.inputVersion.filename.replace(/\.[^.]*$/u, "").slice(0, 180);
+      return { bytes, filename: `${name}-version-${selected.inputVersion.number}-preview.png`, contentType: selected.outputContentType!, sha256: selected.outputSha256! };
+    },
+  };
+}

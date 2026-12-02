@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { WorkspacePicker } from "@/components/seller/workspace-picker";
 import { ArtworkUploadForm } from "@/components/artwork/upload-form";
+import { QueuePreviewForm } from "@/components/render-jobs/queue-form";
 import { ArtworkTime, artworkCard, artworkLink } from "@/components/artwork/presentation";
 import { getArtworkService } from "@/lib/artwork/runtime";
 import { getDatabase } from "@/lib/db";
@@ -29,6 +30,7 @@ async function ArtworkLibrary({ params, searchParams }: Props) {
       {data.items.length ? <ul className="mt-3 divide-y">{data.items.map((artwork) => <li key={artwork.id} className="grid gap-3 py-4 sm:grid-cols-3"><div className="min-w-0"><Link href={`${path}/${artwork.id}`} prefetch={false} className={artworkLink}>{artwork.title}</Link><p className="text-xs text-muted-foreground">Updated <ArtworkTime value={artwork.updatedAt} /></p></div><div className="text-sm">{artwork.currentVersion ? <><p>Version {artwork.currentVersion.number} · {artwork.currentVersion.width} × {artwork.currentVersion.height}</p><p className="mt-2 text-muted-foreground">Rights {artwork.currentVersion.rights?.status === "reviewed" ? "reviewed" : "to confirm"}</p></> : <p>No completed master yet</p>}</div><div className="text-sm">{artwork.incompleteUploads > 0 && <p>{artwork.incompleteUploads} incomplete {artwork.incompleteUploads === 1 ? "upload" : "uploads"}</p>}<Link href={`${path}/${artwork.id}`} prefetch={false} className={artworkLink}>Open artwork and versions</Link></div></li>)}</ul> : <p className="mt-4 text-muted-foreground">{query.q ? "No artwork matches this search. Clear the search to see your library." : "No artwork yet. Upload a master to start the private library."}</p>}
       <nav aria-label="Artwork pages" className="mt-4 flex flex-wrap gap-5">{data.page > 1 && <Link href={pageHref(data.page - 1)} prefetch={false} className={artworkLink}>Previous page</Link>}{data.page < data.pages && <Link href={pageHref(data.page + 1)} prefetch={false} className={artworkLink}>Next page</Link>}</nav>
     </section>
+    {data.items.some((artwork) => artwork.currentVersion) && <section className={artworkCard + " mt-6"}><h2 className="text-xl font-semibold">Generate a preview batch</h2><p className="mt-3 text-sm text-muted-foreground">Select current versions from this page, or open an artwork to select an earlier version.</p><QueuePreviewForm key={workspaceId + ":batch"} workspaceId={workspaceId} versions={data.items.flatMap((artwork) => artwork.currentVersion ? [{ id: artwork.currentVersion.id, label: `${artwork.title} · Version ${artwork.currentVersion.number}` }] : [])} /></section>}
     <section id="upload-master" className={artworkCard + " mt-6 max-w-3xl"}><h2 className="text-xl font-semibold">Upload a master</h2><ArtworkUploadForm key={workspaceId} workspaceId={workspaceId} /></section>
   </main>;
 }
