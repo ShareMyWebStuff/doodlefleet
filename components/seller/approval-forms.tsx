@@ -31,20 +31,21 @@ export function RequestApprovalForm({ workspaceId, listingId, titleVersion, appr
   </form>;
 }
 
-export function ApprovalDecisionForm({ workspaceId, requestId, titleVersion, proposedTitle, personalisationRevision, supplierRevision, supplierLabel, approvalLabel = "Approve this version", allowApproval = true }: {
-  workspaceId: string; requestId: string; titleVersion: number; proposedTitle: string; personalisationRevision?: number; supplierRevision?: number; supplierLabel?: string; approvalLabel?: string; allowApproval?: boolean;
+export function ApprovalDecisionForm({ workspaceId, requestId, titleVersion, proposedTitle, personalisationRevision, supplierRevision, supplierLabel, pricingRevision, requireApprovalReason = false, approvalLabel = "Approve this version", allowApproval = true }: {
+  workspaceId: string; requestId: string; titleVersion: number; proposedTitle: string; personalisationRevision?: number; supplierRevision?: number; supplierLabel?: string; pricingRevision?: number; requireApprovalReason?: boolean; approvalLabel?: string; allowApproval?: boolean;
 }) {
   const [state, action, pending] = useActionState(decideListingApproval, {});
   const [decision, setDecision] = useState(allowApproval ? "approved" : "changes_requested");
   const [reason, setReason] = useState("");
   return <form action={action} className="mt-5 space-y-4">
     <input type="hidden" name="workspaceId" value={workspaceId} /><input type="hidden" name="requestId" value={requestId} /><input type="hidden" name="titleVersion" value={titleVersion} />
+    {pricingRevision !== undefined && <input type="hidden" name="pricingRevision" value={pricingRevision} />}
     {supplierRevision !== undefined && <input type="hidden" name="supplierRevision" value={supplierRevision} />}
     {personalisationRevision !== undefined && <input type="hidden" name="personalisationRevision" value={personalisationRevision} />}
-    <p className="text-sm [overflow-wrap:anywhere]">Your decision applies to {supplierRevision !== undefined ? `${supplierLabel ?? "supplier review"} revision ${supplierRevision}` : personalisationRevision !== undefined ? `design and policy revision ${personalisationRevision}` : `version ${titleVersion}`}: <strong>{proposedTitle}</strong>.</p>
+    <p className="text-sm [overflow-wrap:anywhere]">Your decision applies to {pricingRevision !== undefined ? `pricing revision ${pricingRevision}` : supplierRevision !== undefined ? `${supplierLabel ?? "supplier review"} revision ${supplierRevision}` : personalisationRevision !== undefined ? `design and policy revision ${personalisationRevision}` : `version ${titleVersion}`}: <strong>{proposedTitle}</strong>.</p>
     <fieldset disabled={pending} className="space-y-4">
       <label className="block text-sm font-medium">Decision<select name="decision" value={decision} onChange={(event) => setDecision(event.target.value)} className={inputClass}><option value="approved" disabled={!allowApproval}>{approvalLabel}</option><option value="changes_requested">Request changes</option></select></label>
-      <label className="block text-sm font-medium">{decision === "changes_requested" ? "Reason for requested changes (required)" : "Approval note (optional)"}<textarea name="reason" required={decision === "changes_requested"} maxLength={4000} value={reason} onChange={(event) => setReason(event.target.value)} rows={4} className={inputClass} /></label>
+      <label className="block text-sm font-medium">{decision === "changes_requested" ? "Reason for requested changes (required)" : requireApprovalReason ? "Reason for authorising this exact pricing exception (required)" : "Approval note (optional)"}<textarea name="reason" required={decision === "changes_requested" || requireApprovalReason} maxLength={4000} value={reason} onChange={(event) => setReason(event.target.value)} rows={4} className={inputClass} /></label>
       <Button type="submit" disabled={pending} aria-busy={pending} className="min-h-11">{pending ? "Recording…" : decision === "changes_requested" ? "Request changes" : approvalLabel}</Button>
     </fieldset>
     <Feedback state={state} />

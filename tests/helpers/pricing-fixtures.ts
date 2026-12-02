@@ -1,0 +1,32 @@
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import sharp from "sharp";
+import { createCollectionService } from "../../lib/collections/service";
+import { createProductService } from "../../lib/products/service";
+import { createSupplierService } from "../../lib/suppliers/service";
+import { createSupplierPhotoService } from "../../lib/suppliers/photos";
+import { createApprovalRepository } from "../../lib/workspaces/approvals";
+import { createShopRepository } from "../../lib/workspaces/shops";
+import { legacyReadyCollectionBaseline } from "./collection-fixtures";
+import { approvedSupplierPrint } from "./supplier-fixtures";
+import type { SceneFixtureContext } from "./scene-fixtures";
+
+/** Actual PP015/PP021 approval chain, with the worked GBP 7+4 physical costs. */
+export async function readyPricingCatalogue(context: SceneFixtureContext) {
+  const { database, store, actor, workspaceId, now } = context; const print = await approvedSupplierPrint(context, "A4"); const products = createProductService({ database, now });
+  let physical = await products.createProduct(actor, workspaceId, { name: "Kingfisher physical print", type: "physical", artworkId: print.source.artworkId }); physical = await products.addVariant(actor, workspaceId, physical.product.id, { sku: "KINGFISHER-A4-UNFRAMED", size: "A4", frame: "Unframed", finish: "Matt", status: "active" });
+  let digital = await products.createProduct(actor, workspaceId, { name: "Kingfisher digital download", type: "digital", artworkId: print.source.artworkId }); digital = await products.addVariant(actor, workspaceId, digital.product.id, { sku: "KINGFISHER-DIGITAL", status: "active" });
+  const supplier = createSupplierService({ database, now }); const photos = createSupplierPhotoService({ database, storage: store.storage, now }); const approvals = createApprovalRepository(database, { now });
+  const option = await supplier.createOption(actor, workspaceId, { supplierName: "Local fixture printer", name: "Kingfisher A4 unframed GBP costs", reference: "PRICING-A4-GB", variant: { size: "A4", frame: "Unframed", finish: "Matt" }, requirements: { widthMm: 210, heightMm: 297, minPpi: 300, maxBytes: 10 * 1024 * 1024, formats: ["png"] }, costs: { unitCostMinor: 700, shippingCostMinor: 400, sampleCostMinor: 1100, currency: "GBP" }, markets: ["GB"], terms: "Recorded local test costs only; no supplier order or marketplace call.", provenance: { kind: "manual", reference: "PP023 deterministic GBP fixture" } });
+  const sample = await supplier.createSample(actor, workspaceId, option.option.id, { variantId: physical.variants[0].id, printApprovalId: print.approvalId, market: "GB", plannedCostMinor: 1100, currency: "GBP" }); const spend = await supplier.requestSpendApproval(actor, workspaceId, option.option.id, sample.sample.id, { dueDate: "2026-12-04", changeSummary: "Local fixture sample spend only." }); await approvals.decide(actor, workspaceId, spend.id, { titleVersion: spend.titleVersion, supplierRevision: spend.supplier!.revision, decision: "approved" });
+  const file = await print.prints.download(actor, workspaceId, print.detail.preparation.id, { revision: 1, purpose: "full" }); const photoBytes = await sharp(file.bytes).resize({ width: 300 }).png().toBuffer(); const photo = await photos.upload(actor, workspaceId, option.option.id, sample.sample.id, { requestKey: randomUUID(), filename: "Kingfisher pricing sample.png", contentType: "image/png", bytes: photoBytes }); const inspection = await supplier.recordInspection(actor, workspaceId, option.option.id, sample.sample.id, { sampleReference: "PRICING-A4-SAMPLE", findings: { printQuality: "pass", paper: "pass", frame: "not_applicable", packaging: "pass", delivery: "pass", notes: "Actual local sample photograph and recorded passing inspection." }, photoIds: [photo.id] }); const quality = await supplier.requestQualityApproval(actor, workspaceId, option.option.id, sample.sample.id, { inspectionRevision: inspection.sample.inspections[0].number, dueDate: "2026-12-04", changeSummary: "Inspect the immutable A4 quality evidence." }); await approvals.decide(actor, workspaceId, quality.id, { titleVersion: quality.titleVersion, supplierRevision: quality.supplier!.revision, decision: "approved" }); const mapping = await supplier.mapVariant(actor, workspaceId, physical.product.id, physical.variants[0].id, { market: "GB", optionId: option.option.id, printApprovalId: print.approvalId }); assert.equal(mapping.eligibility.productionReady, true);
+  const shop = await createShopRepository(database).create(actor, workspaceId, { name: "CosyHousePrints" }); return { print, products, physical, digital, supplier, photos, approvals, option, sample, photo, photoBytes, quality, mapping, shop };
+}
+
+/** Real immutable PP022 set/order snapshot created before the PP023 migration. */
+export async function legacyPricingBaseline(context: SceneFixtureContext) {
+  let clock = new Date("2026-12-02T08:00:00Z"); const retained = await legacyReadyCollectionBaseline({ ...context, now: () => clock }); const { database, actor, workspaceId } = context; clock = new Date("2026-12-02T09:00:00Z"); const collections = createCollectionService({ database, now: () => clock });
+  const collection = await collections.createCollection(actor, workspaceId, { name: "Existing Botanical range", productIds: [retained.catalogue.product.id], requestKey: randomUUID() }); let set = await collections.createSet(actor, workspaceId, { name: "Existing Kingfisher pair", sku: "LEGACY-KINGFISHER-PAIR", components: [{ variantId: retained.variant.id, quantity: 1, artworkVersionId: retained.print.source.versionId }], requestKey: randomUUID() }); await collections.setStatus(actor, workspaceId, set.set.id, { status: "active", version: 1, market: "GB" });
+  const line = await collections.recordPurchase(actor, workspaceId, set.set.id, { version: 1, market: "GB", quantity: 2, purchaseAt: clock.toISOString(), orderId: retained.order.id, externalLineRef: "existing-authoritative-set-line", requestKey: randomUUID() }); clock = new Date("2026-12-02T10:00:00Z"); set = await collections.saveSetVersion(actor, workspaceId, set.set.id, { name: "Existing Kingfisher pair revised", expectedVersion: 1, components: [{ variantId: retained.variant.id, quantity: 2, artworkVersionId: retained.print.source.versionId }], requestKey: randomUUID() }); assert.equal(set.current.number, 2); assert.equal(line.snapshot.components[0].totalQuantity, 2);
+  return { ...retained, collections, collection, set, line };
+}

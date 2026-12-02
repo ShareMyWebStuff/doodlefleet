@@ -61,6 +61,13 @@ function approvalPredicate(access: WorkspaceAccess, actor: WorkspaceActor): Pris
         WHERE sample.id = request.supplier_sample_id AND sample.workspace_id = request.workspace_id
           AND option.withdrawn_at IS NULL AND (request.subject_kind = 'supplier_spend' OR inspection.number = sample.current_inspection)
       ))
+      OR (request.subject_kind = 'pricing' AND EXISTS (
+        SELECT 1 FROM pricing_revisions price
+        JOIN pricing_profiles profile ON profile.id=price.profile_id AND profile.workspace_id=price.workspace_id
+        JOIN product_variants variant ON variant.id=profile.variant_id AND variant.workspace_id=profile.workspace_id
+        WHERE price.id=request.pricing_revision_id AND price.workspace_id=request.workspace_id
+          AND price.number=profile.current_revision AND variant.status<>'archived'
+      ))
     )
     AND (${access.role === "owner"} OR (
       ${access.role === "reviewer"} AND request.authorized_by_id = ${access.ownerId}

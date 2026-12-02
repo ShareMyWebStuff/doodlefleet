@@ -2,6 +2,8 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ApprovalDecisionForm, AuthoriseApproverForm } from "@/components/seller/approval-forms";
+import { PricingApprovalReview } from "@/components/pricing/approval-review";
+import { getPricingService } from "@/lib/pricing/runtime";
 import { SupplierApprovalReview } from "@/components/suppliers/approval-review";
 import { getSupplierService } from "@/lib/suppliers/runtime";
 import { PersonalisationApprovalReview } from "@/components/personalisation/approval-review";
@@ -26,7 +28,7 @@ async function Review({ params, searchParams }: Props) {
       const view = (await searchParams).view ?? (access.role === "operator" ? "all" : "mine");
       if (typeof view !== "string" || !["all", "mine", "history"].includes(view)) throw new WorkspaceAccessError(400, "Choose a valid approval view.");
       const request = await repository.get(user, workspaceId, requestId);
-      const options = request.canAuthorize ? request.supplier ? await getSupplierService().options(user, workspaceId) : request.subjectKind === "personalisation" ? await getPersonalisationService().options(user, workspaceId, { listingId: request.listingId ?? undefined }) : await repository.options(user, workspaceId, request.listingId ?? "") : null;
+      const options = request.canAuthorize ? request.pricing ? await getPricingService().options(user, workspaceId) : request.supplier ? await getSupplierService().options(user, workspaceId) : request.subjectKind === "personalisation" ? await getPersonalisationService().options(user, workspaceId, { listingId: request.listingId ?? undefined }) : await repository.options(user, workspaceId, request.listingId ?? "") : null;
       return { access, request, options, view };
     } catch (error) {
       if (error instanceof WorkspaceAccessError) notFound();
@@ -34,6 +36,7 @@ async function Review({ params, searchParams }: Props) {
     }
   })();
   const { access, request, options, view } = data;
+  if (request.pricing) return <PricingApprovalReview workspaceId={workspaceId} request={request} access={access} view={view} approvers={options?.approvers ?? []} />;
   if (request.supplier) return <SupplierApprovalReview workspaceId={workspaceId} request={request} access={access} view={view} approvers={options?.approvers ?? []} />;
   if (request.subjectKind === "personalisation" && request.personalisation) return <PersonalisationApprovalReview workspaceId={workspaceId} userId={user.id} access={access} request={request} view={view} approvers={options?.approvers ?? []} />;
   const isCurrent = request.currentTitleVersion === request.titleVersion;

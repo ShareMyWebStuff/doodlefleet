@@ -14,7 +14,7 @@ function formError(error: unknown): ApprovalFormState {
   return { error: "The approval request could not be saved. Please try again." };
 }
 
-function refreshApproval(workspaceId: string, requestId: string, listingId: string | null, taskId: string, templateId?: string, supplier?: { optionId: string; sampleId: string }) {
+function refreshApproval(workspaceId: string, requestId: string, listingId: string | null, taskId: string, templateId?: string, supplier?: { optionId: string; sampleId: string }, pricingProfileId?: string) {
   revalidatePath(`/workspaces/${workspaceId}/approvals`);
   revalidatePath(`/workspaces/${workspaceId}/approvals/${requestId}`);
   if (listingId) revalidatePath(`/workspaces/${workspaceId}/listings/${listingId}`);
@@ -22,6 +22,10 @@ function refreshApproval(workspaceId: string, requestId: string, listingId: stri
   revalidatePath(`/workspaces/${workspaceId}/work/${taskId}`);
   revalidatePath(`/workspaces/${workspaceId}`);
   revalidatePath("/dashboard");
+  if (pricingProfileId) {
+    revalidatePath(`/workspaces/${workspaceId}/pricing`);
+    revalidatePath(`/workspaces/${workspaceId}/pricing/${pricingProfileId}`);
+  }
   if (supplier) {
     revalidatePath(`/workspaces/${workspaceId}/suppliers`);
     revalidatePath(`/workspaces/${workspaceId}/suppliers/options/${supplier.optionId}`);
@@ -59,20 +63,23 @@ export async function decideListingApproval(_previous: ApprovalFormState, data: 
   let listingId: string | null;
   let taskId: string;
   let templateId: string | undefined;
+  let pricingProfileId: string | undefined;
   let supplier: { optionId: string; sampleId: string } | undefined;
   try {
     const { user } = await requireSession();
     const request = await createApprovalRepository(getDatabase()).decide(user, workspaceId, id, {
       titleVersion: Number(data.get("titleVersion")), decision: data.get("decision"), reason: data.get("reason") ?? "",
       ...(data.has("personalisationRevision") ? { personalisationRevision: Number(data.get("personalisationRevision")) } : {}),
+      ...(data.has("pricingRevision") ? { pricingRevision: Number(data.get("pricingRevision")) } : {}),
       ...(data.has("supplierRevision") ? { supplierRevision: Number(data.get("supplierRevision")) } : {}),
     });
     listingId = request.listingId;
     taskId = request.taskId;
     templateId = request.personalisation?.templateId;
+    pricingProfileId = request.pricing?.profileId;
     supplier = request.supplier ?? undefined;
   } catch (error) { return formError(error); }
-  refreshApproval(workspaceId, id, listingId, taskId, templateId, supplier);
+  refreshApproval(workspaceId, id, listingId, taskId, templateId, supplier, pricingProfileId);
   return { success: "Your decision has been recorded for this version." };
 }
 

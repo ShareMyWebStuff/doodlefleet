@@ -1399,6 +1399,85 @@ Changed-file map:
 | Navigation, shared forms and local-test totals | seller header/navigation/picker, `components/seller/use-workspace-save.ts`, `components/suppliers/shared.tsx`, `lib/workspaces/home.ts`, `next.config.ts` |
 | Regression fixtures/docs | `tests/collections*.test.ts`, `tests/helpers/collection-*`, historical product/supplier fixture helpers, `README.md` |
 
+## PP-023: Prices, contribution and discount limits
+
+**Pricing and margins** opens `/pricing` for a personal workspace, or `/workspaces/{workspaceId}/pricing` in an explicit workspace. Each product variant links directly to its SKU and market pricing form. Owners and active Operators can read and edit proposals. Operators request Owner approval; only the Owner can explicitly authorise a named Reviewer for that exact PP-005 request. Reviewer membership and platform Admin status alone grant no catalogue pricing access. Named Reviewers see only their assigned immutable approval snapshot. Purchase-time lookups and retained sale quote snapshots are Owner-only.
+
+### Figures, sources and calculations
+
+All money is stored as integer minor units; percentages are integer basis points. GBP, EUR, USD, CAD and AUD are supported without automatic currency conversion. **Blank is unknown; zero is an explicit known amount.** Incomplete drafts can be saved, but missing required inputs block submission and approval and identify the affected SKU.
+
+A pricing revision retains the product/variant identity, market, chosen money inputs, source reference, captured PP-021 mapping/option costs and time, fee assumptions, calculated contribution, limits, target and requested effective time. Physical costs default from the exact SKU/market supplier mapping. **Refresh recorded supplier costs** loads that quote. Select **Operator assumption / estimate** to use different costs or deliberately leave one unknown, and record why. A quote in a different currency stays unknown until supplied in the chosen currency. A digital variant records explicit zero physical production and shipping costs. The source/reference is required for every submitted fee/cost assumption, including zero fee assumptions; no rates are claimed to be current marketplace rates.
+
+Contribution = net item revenue + buyer delivery - production - supplier shipping - selling fees - other costs. Discounts and production/listing/other costs are per unit. A proposed discount greater than the original item price is invalid. Transaction and payment percentages use the explicitly selected net-item or net-item-plus-delivery basis. The fixed payment fee is per order. Target contribution is shown for comparison; it adds no implicit approval authority.
+
+The mixed-basket preview loads exact saved revisions server-side, for one currency and destination market. Set the order's buyer delivery and fixed payment fee once; they replace each line's standalone order assumptions. Buyer delivery is allocated to physical lines when present; an all-digital basket allocates its explicit delivery assumption across digital lines. Quantity multiplies per-unit costs. A shared supplier shipment is opt-in using an identical group key and equal known quoted shipping amounts; otherwise shipping stays per unit. Integer largest-remainder allocation and percentage-fee rounding make every line sum to the basket total. A basket preview does not approve any price or authorise a sale.
+
+Illustrative GBP example (not verified provider fees):
+
+| Line | Item | Discount | Buyer delivery | Production | Supplier shipping | Selling fees | Contribution |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Physical print | 20.00 | 2.00 | 3.00 | 7.00 | 4.00 | 1.00 | 9.00 |
+| Digital download | 5.00 | 0.00 | 0.00 | 0.00 | 0.00 | 1.00 | 4.00 |
+| Basket | 25.00 | 2.00 | 3.00 | 7.00 | 4.00 | 2.00 | 13.00 |
+
+Use a per-unit listing/selling fee of 1.00 and explicit zero percentage/fixed/other fees for this fixture. In the basket, buyer delivery is 3.00 and the one order fixed fee is 0.00.
+
+### Limits and exact decisions
+
+The floor is the **net unit item price after discount, excluding buyer delivery**. Maximum discount is a percentage of the original undiscounted unit price. Equality passes both checks. A crossed floor or cap requires a saved exception request reason and an actual PP-005 decision on that exact pricing revision. The approver must enter a reason and choose **Approve pricing and exact exception**. Direct requests enforce the same constraints. Ordinary task completion cannot approve a price.
+
+Requests create one PP-004 review task, appear in Approvals and Home, and record actor/time/history through PP-005. Retry and competing decisions create one terminal decision and one approved version. Revocation is rechecked inside the write transaction. Saving a replacement proposal supersedes a pending review; an earlier approved version remains effective until the replacement takes effect. A new proposal cannot inherit an exception.
+
+Approved versions are immutable. Effective time is the later of requested start and server decision time, so approval never backdates a price. This slice requires successive approved/scheduled versions to start strictly after the previous approved/scheduled version; cancelling or rearranging an already approved schedule is not supported. The server identifies an invalid schedule rather than silently moving it. `effectiveForPurchase` resolves the latest approved version with `effectiveAt <= purchaseAt` and explicitly returns `version: null` when none existed. Its retained inputs do not depend on today's supplier costs or fee assumptions. Owner-only `recordSaleSnapshot` retains those purchase-time figures and quantity immutably for future order integration; it creates no payment or order. Future purchase timestamps may be previewed but cannot be recorded as an occurred sale.
+
+### Migration and local verification
+
+The additive migration is already named: `20261202180000_pricing_contribution`. It adds pricing profiles, immutable proposal revisions, approved effective versions, immutable sale quote snapshots and a nullable PP-005 pricing reference. Scoped foreign keys, revision/idempotency uniqueness and SQL guards protect exact decisions and retained history. It preserves PP-022 catalogue, set and order-line records. No environment variables or live supplier credentials are added.
+
+Apply committed migrations to the intended local database, then start the app:
+
+```powershell
+npm run db:up
+npm run db:migrate:deploy
+npm run dev
+```
+
+`db:migrate:deploy` uses the configured `DATABASE_URL`; ensure it points at the intended local database. The committed migration needs no migration-name prompt. Verification uses disposable local PostgreSQL, captured authentication emails and local private storage, never the persistent development database:
+
+```powershell
+node --conditions=react-server --import tsx --test --test-concurrency=1 tests/pricing*.test.ts
+npm run lint
+npm run typecheck
+npm test
+npm run build
+```
+
+### Shortest print walkthrough
+
+1. Open an existing physical SKU from **Products**, select **Pricing and margins for this SKU and market**, use market `GB` and currency `GBP`. Refresh its recorded supplier quote, or choose an operator assumption with an illustrative source reference.
+2. Enter item price20, discount2, buyer delivery3, production7, shipping4, listing/selling fee1 and the other fees/costs0. Enter target9, floor18 and maximum discount10%. Save: contribution is9 and both boundary rules pass. Refresh to inspect the retained proposal and source.
+3. In the Owner profile, submit the saved revision with a due date and summary. Open the linked PP-005 review and approve it. An Operator can request the Owner's decision in a second browser profile. Open **Approved version1** to retrieve its exact figures.
+4. Save a digital SKU at5 with selling fee1, known-zero fulfilment and other fees0. In **Mixed-basket preview**, add both saved revisions with quantity1, order delivery3 and fixed fee0. The lines show9 and4; total13. Clear physical shipping in an assumption revision: it saves as Incomplete, names the SKU and cannot be submitted for approval.
+5. Lower net item price below18 or increase the discount above10%. Record an exact exception request reason and submit. An authorised approver must record a decision reason. Changing the proposal invalidates that pending request.
+6. Approve a future-dated replacement. In the Owner's **Purchase-time pricing lookup**, try one instant before its effective time and the exact effective time. The former resolves the earlier version, the latter the replacement. Open approved version1 after later cost edits to confirm its figures are unchanged.
+
+Verification: `npm run lint`, `npm run typecheck`, `npm test` and `npm run build` passed. The final-source production build also passed after the UI review fixes. The full suite passed **460 tests**, with zero failures, cancellations or skips; focused PP-023 verification passed **31 checks**. All verification used disposable data and captured test emails. The persistent development database was not migrated or reset.
+
+The final production Next/Chrome journey passed **17 checks** with verified Owner, Operator, named Reviewer and other-merchant profiles. It created saved physical9/digital4 pricing and the basket13 through the real UI; checked quantities and once-only order charges; approved exact versions; retained a two-unit15 quote after refresh; and approved a reasoned future exception without losing timestamp milliseconds. UK-to-GB reopening, a USD query preserving an existing GBP profile, Owner200/other-merchant403 exact-version API calls, open-form revocation, private history isolation, native keyboard navigation and 360px/desktop layout passed. Seven screenshots were inspected. No browser exceptions, production server errors, overlapping-query warnings or credential/signed-URL log leaks occurred. Temporary PostgreSQL, private storage, browser profiles and processes were cleaned up. The fixtures use illustrative fees and require no live supplier credentials or paid order.
+
+Changed-file map:
+
+| Area | Files |
+| --- | --- |
+| Schema and migration | `prisma/schema.prisma`, `prisma/migrations/20261202180000_pricing_contribution/migration.sql` |
+| Money, sources and history | `lib/pricing/{calculations,policy,service,runtime,http}.ts` |
+| Permissions, PP-005 decisions and Home | `lib/workspaces/{access,approvals,home}.ts` |
+| Seller editor and basket | `components/pricing/**`, `app/(seller)/pricing/**`, `app/(seller)/workspaces/[workspaceId]/pricing/**` |
+| Navigation, variant and review links | seller header/navigation/picker, product/variant pages, approval pages/actions/forms, `next.config.ts` |
+| Authenticated APIs | `app/api/workspaces/[workspaceId]/pricing/**` |
+| Verification and migration fixtures | `tests/pricing*.test.ts`, `tests/helpers/pricing*`, historical collection fixture compatibility, `README.md` |
+
 ## Environment settings
 
 Use different databases **and different auth secrets** for local development, Railway development, and production. Keep each environment's secret stable across its own deployments/replicas. Do not copy `.env.local` or its example database credentials to Railway. Real environment files, generated Prisma Client, and database dumps are ignored by Git; `.env.example` contains placeholders/local examples only.
