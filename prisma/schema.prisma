@@ -139,6 +139,7 @@ model Workspace {
   artworks               Artwork[]
   renderJobs             RenderJob[]
   artworkRenders         ArtworkRender[]
+  printPreparations      PrintPreparation[]
 
   // Retaining the legacy owner on resources also proves workspace assignment.
   @@unique([id, ownerId])
@@ -1180,6 +1181,7 @@ model Artwork {
   workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade, onUpdate: NoAction)
   uploads ArtworkUpload[]
   versions ArtworkVersion[]
+  printPreparations PrintPreparation[]
 
   @@unique([id, workspaceId], map: "artworks_scope_key")
   @@index([workspaceId, updatedAt], map: "artworks_workspace_updated_idx")
@@ -1236,6 +1238,7 @@ model ArtworkVersion {
   upload ArtworkUpload @relation("CompletedArtworkUpload", fields: [uploadId, artworkId, workspaceId], references: [id, artworkId, workspaceId], onDelete: NoAction, onUpdate: NoAction)
   rightsRevisions ArtworkRightsRevision[]
   renders ArtworkRender[]
+  printRevisions PrintRevision[]
 
   @@unique([artworkId, number], map: "artwork_versions_number_key")
   @@unique([uploadId, artworkId, workspaceId], map: "artwork_versions_upload_scope_key")
@@ -1275,6 +1278,7 @@ model RenderJob {
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade, onUpdate: NoAction)
   items RenderJobItem[]
+  printLinks PrintRenderLink[]
 
   @@unique([workspaceId, requestKey], map: "render_jobs_request_key")
   @@unique([id, workspaceId], map: "render_jobs_scope_key")
@@ -1310,6 +1314,9 @@ model ArtworkRender {
   inputVersion ArtworkVersion @relation(fields: [inputVersionId, artworkId, workspaceId], references: [id, artworkId, workspaceId], onDelete: NoAction, onUpdate: NoAction)
   jobs RenderJobItem[]
   retries RenderRetry[]
+  printLinks PrintRenderLink[]
+  printVisualReviews PrintVisualReview[]
+  printApprovals PrintApproval[]
 
   @@unique([workspaceId, inputVersionId, settingsHash, rendererVersion], map: "artwork_renders_logical_key")
   @@unique([id, workspaceId], map: "artwork_renders_scope_key")
@@ -1342,4 +1349,107 @@ model RenderRetry {
 
   @@index([renderId, createdAt], map: "render_retries_render_created_idx")
   @@map("render_retries")
+}
+
+// A preparation has immutable settings revisions. Reviews and approvals bind
+// to that revision and exact retained render checksum, never a mutable crop.
+model PrintPreparation {
+  id String @id @default(uuid()) @db.Uuid
+  workspaceId String @map("workspace_id")
+  artworkId String @map("artwork_id")
+  requestKey String @map("request_key") @db.Uuid
+  requestFingerprint String @map("request_fingerprint") @db.VarChar(64)
+  title String @db.VarChar(200)
+  currentRevision Int @default(1) @map("current_revision")
+  creatorId String @map("creator_id")
+  creatorName String @map("creator_name")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  artwork Artwork @relation(fields: [artworkId, workspaceId], references: [id, workspaceId], onDelete: NoAction, onUpdate: NoAction)
+  revisions PrintRevision[]
+
+  @@unique([workspaceId, requestKey], map: "print_preparations_request_key")
+  @@unique([id, artworkId, workspaceId], map: "print_preparations_scope_key")
+  @@index([workspaceId, artworkId, updatedAt], map: "print_preparations_artwork_updated_idx")
+  @@map("print_preparations")
+}
+
+model PrintRevision {
+  id String @id @default(uuid()) @db.Uuid
+  preparationId String @map("preparation_id") @db.Uuid
+  artworkId String @map("artwork_id")
+  workspaceId String @map("workspace_id")
+  inputVersionId String @map("input_version_id") @db.Uuid
+  number Int
+  title String @db.VarChar(200)
+  settings Json @db.JsonB
+  geometry Json @db.JsonB
+  settingsHash String @map("settings_hash") @db.VarChar(64)
+  actorId String @map("actor_id")
+  actorName String @map("actor_name")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  preparation PrintPreparation @relation(fields: [preparationId, artworkId, workspaceId], references: [id, artworkId, workspaceId], onDelete: Cascade, onUpdate: NoAction)
+  inputVersion ArtworkVersion @relation(fields: [inputVersionId, artworkId, workspaceId], references: [id, artworkId, workspaceId], onDelete: NoAction, onUpdate: NoAction)
+  renders PrintRenderLink[]
+  review PrintVisualReview?
+  approval PrintApproval?
+
+  @@unique([preparationId, number], map: "print_revisions_number_key")
+  @@unique([id, workspaceId], map: "print_revisions_scope_key")
+  @@map("print_revisions")
+}
+
+model PrintRenderLink {
+  id String @id @default(uuid()) @db.Uuid
+  revisionId String @map("revision_id") @db.Uuid
+  workspaceId String @map("workspace_id")
+  purpose String @db.VarChar(16)
+  renderId String @map("render_id") @db.Uuid
+  jobId String @map("job_id") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  revision PrintRevision @relation(fields: [revisionId, workspaceId], references: [id, workspaceId], onDelete: Cascade, onUpdate: NoAction)
+  render ArtworkRender @relation(fields: [renderId, workspaceId], references: [id, workspaceId], onDelete: NoAction, onUpdate: NoAction)
+  job RenderJob @relation(fields: [jobId, workspaceId], references: [id, workspaceId], onDelete: NoAction, onUpdate: NoAction)
+
+  @@unique([revisionId, purpose, jobId], map: "print_render_links_job_key")
+  @@index([revisionId, purpose, createdAt], map: "print_render_links_revision_idx")
+  @@map("print_render_links")
+}
+
+model PrintVisualReview {
+  id String @id @default(uuid()) @db.Uuid
+  revisionId String @unique @map("revision_id") @db.Uuid
+  workspaceId String @map("workspace_id")
+  renderId String @map("render_id") @db.Uuid
+  previewChecksum String @map("preview_checksum") @db.VarChar(64)
+  settingsHash String @map("settings_hash") @db.VarChar(64)
+  clippingConfirmed Boolean @map("clipping_confirmed")
+  notes String? @db.VarChar(2000)
+  actorId String @map("actor_id")
+  actorName String @map("actor_name")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  revision PrintRevision @relation(fields: [revisionId, workspaceId], references: [id, workspaceId], onDelete: Cascade, onUpdate: NoAction)
+  render ArtworkRender @relation(fields: [renderId, workspaceId], references: [id, workspaceId], onDelete: NoAction, onUpdate: NoAction)
+
+  @@unique([revisionId, workspaceId], map: "print_visual_reviews_scope_key")
+  @@map("print_visual_reviews")
+}
+
+model PrintApproval {
+  id String @id @default(uuid()) @db.Uuid
+  revisionId String @unique @map("revision_id") @db.Uuid
+  workspaceId String @map("workspace_id")
+  renderId String @map("render_id") @db.Uuid
+  reviewId String @map("review_id") @db.Uuid
+  outputChecksum String @map("output_checksum") @db.VarChar(64)
+  settingsHash String @map("settings_hash") @db.VarChar(64)
+  actorId String @map("actor_id")
+  actorName String @map("actor_name")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  revision PrintRevision @relation(fields: [revisionId, workspaceId], references: [id, workspaceId], onDelete: Cascade, onUpdate: NoAction)
+  render ArtworkRender @relation(fields: [renderId, workspaceId], references: [id, workspaceId], onDelete: NoAction, onUpdate: NoAction)
+
+  @@unique([revisionId, workspaceId], map: "print_approvals_scope_key")
+  @@map("print_approvals")
 }

@@ -770,6 +770,81 @@ Changed-file map:
 | Progress and entry points | `components/render-jobs/**`, personal/shared jobs pages, artwork list/detail pages, seller navigation/workspace picker |
 | Configuration and verification | `.env.example`, `next.config.ts`, `tests/render*.test.ts`, render fixture helpers, `README.md` |
 
+## PP-015: Print sizes, ratios and preflight
+
+Open **Studio · Artwork**, choose a specific completed master version and select **Prepare print file**. Preparations are saved under that artwork, with dated immutable revisions and the original master version recorded on each. Owners and Operators can prepare, render and record visual clipping checks using PP-013 artwork permissions; only the workspace owner can approve a print file. Platform Admin or Reviewer membership alone grants no print access. Approval does not publish a listing or contact a print supplier.
+
+The editor supports ISO **A0–A10**, **2:3**, **3:4**, **4:5**, **11:14** and **5:7** in portrait or landscape. It records actual physical width/height and inches, centimetres or millimetres. ISO sizes use their standard millimetre dimensions; ratio sizes permit a chosen physical width with the matching height. Choose **Fit whole artwork** or **Fill and crop**, reposition retained pixels and choose a uniform white, black or transparent border. PNG and JPEG outputs record format and quality; JPEG transparency is flattened to white.
+
+Crop coordinates use the exact original **encoded master-pixel grid**, never a scaled thumbnail. JPEG EXIF orientation metadata does not rotate that grid. The editor shows cut edges, retained pixels, protected areas, border and final dimensions before rendering; inspect the generated proof to confirm the intended orientation and content. A centred, borderless 2:3 fill of a 7200 × 9000 master retains **6000 × 9000 at x=600**, removing 600 pixels from each side.
+
+### Source quality and visual checks
+
+The initial merchant default is a **required minimum of 300 effective source PPI**, labelled separately from verified supplier requirements. This slice records **no verified supplier requirement** and does not invent one from the merchant default. Preflight uses pixels remaining after cropping divided by the physical area actually occupied by the artwork, accounting for border and fit letterboxing. It uses the requested physical size, including fractional dimensions, rather than deriving physical quality from rounded output pixels or density metadata.
+
+For example, an 8 × 10 inch output at 300 PPI is **2400 × 3000 pixels**. A borderless 1200 × 1500 source printed at 16 × 20 inches supplies **75 source PPI** and fails. Upscaling it or writing 300-PPI density metadata cannot change that result. Use a higher-resolution master, a smaller printed artwork area or an appropriate border to resolve insufficient resolution. A fractional size can remain below 300 source PPI even when output-pixel rounding happens to produce the same pixel dimensions as a passing size.
+
+Known text/protected areas can be recorded with labelled rectangles in original pixels. Any area crossing the retained trim boundary blocks approval; reposition the crop, use Fit whole artwork or revise the master. PeppyPress does not infer text bounds from flattened artwork. A completed generated crop proof and an explicit **visual clipping check** are required before approval, even when no protected rectangles were supplied.
+
+### Exact proof, full file and approval
+
+Save settings, choose **Generate crop proof** and **Render print file**, and follow progress through the existing **Jobs and alerts** pages. Both run in the existing `npm run render:worker` process. The proof is a downsample of the actual encoded full-file canvas, so it shares the same original-pixel extraction, border, format and quality decisions. The render identity includes exact master version, physical size/units, crop position/rectangle, border, output format, quality and renderer implementation. Matching retries reuse the logical output.
+
+Print jobs retain PP-014 claiming, bounded retries and private conditional writes/readback checks. Print items use an eight-minute lease; ordinary PP-014 previews retain six minutes. Uploaded masters remain limited to 100 million pixels. Print outputs have a separate **200-million-pixel / 100 MiB** limit to accommodate A0 at 300 PPI; source quality can still fail for an oversized printed artwork area. Keep worker concurrency at 1 initially and budget at least 3 GiB of memory for large print formats. PNG proofs are bounded to a 1600-pixel longest edge. Existing R2 credentials apply to the private `artwork-prints/` prefix; keep it outside the staging expiry policy and unavailable to browser upload signatures. [Sharp resize](https://sharp.pixelplumbing.com/api-resize/), [composite](https://sharp.pixelplumbing.com/api-composite/) and [output/density](https://sharp.pixelplumbing.com/api-output/) documentation was checked on 2 December 2026.
+
+The owner must inspect the completed full file and explicitly approve it. The server blocks approval for failed source quality, a trim failure, an exceeded output limit, missing visual review, stale revision or mismatched output checksum. Approval records the actor, server time, exact settings and checksum. Changing crop, border, master or output settings saves a fresh revision with fresh review requirements. Earlier masters, reviewed wording and approved files remain retrievable. Proofs and full files are pinned to their review/approval render IDs; later renderer outputs cannot replace an already reviewed or approved file. A new renderer requires a fresh preparation/review when its output differs.
+
+### Migration, commands and walkthrough
+
+Migration: `prisma/migrations/20261202100000_print_preflight_approvals/migration.sql` adds print preparations, immutable revisions, render links, visual reviews and approvals. It extends the existing output guard for print-specific PNG/JPEG files while retaining PP-014 preview limits. It preserves existing artwork, rights, jobs and completed previews. With dev stopped:
+
+```powershell
+npm run db:up
+npm run db:migrate
+```
+
+The migration is already named. Releases use `npm run db:migrate:deploy`. Start web and worker in separate terminals with the same database/private R2 settings:
+
+```powershell
+npm run dev
+```
+
+```powershell
+npm run render:worker
+```
+
+Railway keeps the existing two-service configuration: web starts with `npm run start`, worker with `npm run render:worker`. Stop/drain old workers before migrating and starting the new print-capable release.
+
+1. Open a 7200 × 9000 T-Rex master and **Prepare print file**. The initial 4:5, 8 × 10 inch preparation shows 2400 × 3000 output pixels. Select 2:3 and Fill and crop to inspect the centred 6000 × 9000 source crop; move it with the original-pixel sliders if needed.
+2. Set the intended physical size, border and format; save the revision. Generate its crop proof and full file. Leave the page if desired, then return through Jobs and alerts or the artwork's saved preparations.
+3. Inspect the generated proof, confirm the visual clipping checkbox and record the check. Inspect the completed full file, then approve its exact checksum as owner. Refresh and download the approved print.
+4. Change the crop or choose a replacement master. The new revision needs its own proof, visual check and approval. Earlier approved revisions remain downloadable in history. A failed render can be retried from its job without rerendering successful outputs.
+5. Try a 1200 × 1500 source at borderless 16 × 20 inches. It displays 75 source PPI and blocks approval. Try a protected rectangle crossing the crop edge to see the required trim failure.
+
+The reproducible local fixture path needs no live R2 credentials:
+
+```powershell
+npm run db:generate
+node --conditions=react-server --import tsx --test --test-concurrency=1 tests/print*.test.ts
+```
+
+It uses real disposable PostgreSQL migrations and verified sessions, locally captured emails, the private storage fixture and existing worker implementation. No production fixture endpoint or authentication bypass is added.
+
+Verification on 2 December 2026: `npm run lint`, `npm run typecheck`, `npm test` (**300 passed**, none failed or skipped) and `npm run build` passed. The focused print suite passed **23 checks**: genuine PP-014 migration preservation/schema consistency, all ISO/ratio/orientation/unit combinations, exact centred 6000 × 9000 edge-marker extraction, 2400 × 3000 output, matching proof/full edges, border-aware and fractional-size source PPI, 75-PPI rejection, PNG/JPEG worker outputs and quality identities, required clipping review, stale/duplicate/concurrent decisions, immutable approved-file history, failed retry, isolation and revocation. Future-renderer tests prove that later proof/full objects cannot replace a reviewed or approved file. Temporary database/file fixtures were cleaned up; the persistent development database was not migrated or reset. No live R2 credentials were used.
+
+A production Next/Chrome walkthrough passed **16 checks** using the existing separate Node worker and mocked R2 transport. It exercised native artwork selection and a second preparation after Back, the complete 8 × 10 proof/review/approval/download journey, review checkboxes resetting when output identities change, the centred 2:3 crop and matching edge pixels, three failed attempts followed by Jobs retry, retained approved/master checksums, 75-PPI rejection, protected-area clipping, JPEG encoded-pixel orientation, revoked/other-workspace access, keyboard operation and 360px/1280px layouts. There were no browser errors or horizontal overflow; application/worker logs excluded private evidence and credentials. All temporary application, worker, browser, storage-fixture and database resources were cleaned up. A live R2/supplier print smoke test remains a deployment/merchant step.
+
+Changed-file map:
+
+| Area | Files |
+| --- | --- |
+| Data and retained decisions | `prisma/schema.prisma`, `prisma/migrations/20261202100000_print_preflight_approvals/migration.sql` |
+| Print geometry/workflow | `lib/prints/{geometry,renderer,policy,service,runtime}.ts` |
+| Existing queue and private bytes | `lib/render-jobs/{service,worker}.ts`, `lib/artwork/storage.ts` |
+| Editor and source entry | `components/prints/**`, selected artwork page, nested print-preparation page, seller header |
+| API and job presentation | `app/api/workspaces/[workspaceId]/prints/**`, `components/render-jobs/progress.tsx`, job pages, `next.config.ts` |
+| Verification | `tests/print*.test.ts`, `tests/helpers/print-*`, `README.md` |
+
 ## Environment settings
 
 Use different databases **and different auth secrets** for local development, Railway development, and production. Keep each environment's secret stable across its own deployments/replicas. Do not copy `.env.local` or its example database credentials to Railway. Real environment files, generated Prisma Client, and database dumps are ignored by Git; `.env.example` contains placeholders/local examples only.

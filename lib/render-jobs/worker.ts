@@ -8,6 +8,8 @@ import { ArtworkStorageError, type ArtworkStorage } from "@/lib/artwork/storage"
 import { lockWorkspace } from "@/lib/workspaces/access";
 import { findRenderAuthority, normalizePreviewSettings } from "@/lib/render-jobs/policy";
 import { PREVIEW_MAX_BYTES, PREVIEW_RENDERER_VERSION, PreviewRenderError, renderArtworkPreview } from "@/lib/render-jobs/renderer";
+import { computePrintGeometry, normalizePrintRenderSettings, PrintGeometryError } from "@/lib/prints/geometry";
+import { PRINT_MAX_BYTES, PRINT_PROOF_MAX_EDGE, PRINT_RENDERER_VERSION, PrintRenderError, renderPrintArtwork, validatePrintOutput } from "@/lib/prints/renderer";
 
 export type RenderClaim = { id: string; workspaceId: string; leaseId: string; outputKey: string; inputVersion: ArtworkVersion };
 export type RenderProcessResult = { id: string; status: "completed" | "queued" | "failed" | "lost" };
@@ -20,6 +22,7 @@ export function createRenderWorker(configuration: {
   database: PrismaClient;
   storage: ArtworkStorage;
   render?: typeof renderArtworkPreview;
+  printRender?: typeof renderPrintArtwork;
   now?: () => Date;
   leaseMs?: number;
   retryDelayMs?: number;
@@ -28,6 +31,7 @@ export function createRenderWorker(configuration: {
 }) {
   const { database, storage } = configuration;
   const render = configuration.render ?? renderArtworkPreview;
+  const printRender = configuration.printRender ?? renderPrintArtwork;
   const clock = configuration.now ?? (() => new Date());
   const leaseMs = configuration.leaseMs ?? 360_000;
   const retryDelayMs = configuration.retryDelayMs ?? 5_000;
@@ -53,8 +57,8 @@ export function createRenderWorker(configuration: {
       const selected = await current(tx, claim);
       if (!selected.row) return { id: claim.id, status: selected.revoked ? "failed" : "lost" };
       const row = selected.row; const at = now();
-      const terminal = error instanceof PreviewRenderError || (error instanceof RenderWorkError && error.terminal) || row.retryAttempt >= maxAttempts;
-      const message = error instanceof PreviewRenderError || error instanceof RenderWorkError ? error.message : "Private storage could not produce a verified preview. Automatic retries are bounded; retry this item if it needs attention.";
+      const terminal = error instanceof PreviewRenderError || error instanceof PrintRenderError || error instanceof PrintGeometryError || (error instanceof RenderWorkError && error.terminal) || row.retryAttempt >= maxAttempts;
+      const message = error instanceof PreviewRenderError || error instanceof PrintRenderError || error instanceof PrintGeometryError || error instanceof RenderWorkError ? error.message : "Private storage could not produce a verified image. Automatic retries are bounded; retry this item if it needs attention.";
       await tx.artworkRender.updateMany({ where: { id: row.id, status: "running", leaseId: claim.leaseId }, data: {
         status: terminal ? "failed" : "queued", leaseId: null, leaseExpiresAt: null, lastError: message,
         nextAttemptAt: new Date(at.getTime() + Math.min(retryDelayMs * 2 ** Math.max(0, row.retryAttempt - 1), 300_000)), updatedAt: at,
@@ -79,7 +83,9 @@ export function createRenderWorker(configuration: {
         if (!await findRenderAuthority(tx, row.workspaceId, row.id)) { await failWithoutLease(tx, row, permissionError, checkedAt); return null; }
         if (row.retryAttempt >= maxAttempts) { await failWithoutLease(tx, row, attemptsError, checkedAt); return null; }
         const leaseId = randomUUID();
-        await tx.artworkRender.update({ where: { id: row.id }, data: { status: "running", leaseId, leaseExpiresAt: new Date(checkedAt.getTime() + leaseMs), attemptCount: { increment: 1 }, retryAttempt: { increment: 1 }, lastError: null, updatedAt: checkedAt } });
+        const kind = row.settings && typeof row.settings === "object" && !Array.isArray(row.settings) ? row.settings.kind : null;
+        const claimLeaseMs = configuration.leaseMs ?? (kind === "print-preview" || kind === "print-full" ? 480_000 : leaseMs);
+        await tx.artworkRender.update({ where: { id: row.id }, data: { status: "running", leaseId, leaseExpiresAt: new Date(checkedAt.getTime() + claimLeaseMs), attemptCount: { increment: 1 }, retryAttempt: { increment: 1 }, lastError: null, updatedAt: checkedAt } });
         return { id: row.id, workspaceId: row.workspaceId, leaseId, outputKey: row.outputKey, inputVersion: row.inputVersion };
       });
       if (selected) return selected;
@@ -91,28 +97,38 @@ export function createRenderWorker(configuration: {
       const initial = await authorised(claimed);
       if (!initial.row) return { id: claimed.id, status: initial.revoked ? "failed" : "lost" };
       const row = initial.row;
-      if (row.rendererVersion !== PREVIEW_RENDERER_VERSION) throw new RenderWorkError("This renderer version is no longer installed. Queue a new preview with the current renderer.", true);
-      const settings = normalizePreviewSettings(row.settings);
+      const kind = row.settings && typeof row.settings === "object" && !Array.isArray(row.settings) ? row.settings.kind : null;
+      const isPrint = kind === "print-preview" || kind === "print-full";
+      if (row.rendererVersion !== (isPrint ? PRINT_RENDERER_VERSION : PREVIEW_RENDERER_VERSION)) throw new RenderWorkError("This renderer version is no longer installed. Queue a new render with the current renderer.", true);
+      const printSettings = isPrint ? normalizePrintRenderSettings(row.settings) : null;
+      const settings = printSettings ? null : normalizePreviewSettings(row.settings);
+      if (printSettings && (printSettings.source.width !== row.inputVersion.width || printSettings.source.height !== row.inputVersion.height)) throw new PrintRenderError("This saved print uses different source dimensions. Choose the correct master version and review its crop again.");
       const source = await storage.read(row.inputVersion.objectKey, ARTWORK_MAX_BYTES);
       if (source.length !== row.inputVersion.byteSize || createHash("sha256").update(source).digest("hex") !== row.inputVersion.sha256) throw new RenderWorkError("The original master failed its integrity check. Restore that exact master before retrying.", true);
-      const preview = await render(source, settings);
-      if (!Buffer.isBuffer(preview.bytes) || preview.bytes.length < 1 || preview.bytes.length > PREVIEW_MAX_BYTES || preview.contentType !== "image/png" || preview.sha256 !== createHash("sha256").update(preview.bytes).digest("hex")) throw new RenderWorkError("The renderer did not produce a verifiable PNG preview. Retry this item.", true);
+      const preview = printSettings ? await printRender(source, printSettings) : await render(source, settings!);
+      const maximumBytes = printSettings ? PRINT_MAX_BYTES : PREVIEW_MAX_BYTES;
+      const contentType = printSettings?.kind === "print-full" && printSettings.print.format === "jpeg" ? "image/jpeg" : "image/png";
+      if (!Buffer.isBuffer(preview.bytes) || preview.bytes.length < 1 || preview.bytes.length > maximumBytes || preview.contentType !== contentType || preview.sha256 !== createHash("sha256").update(preview.bytes).digest("hex")) throw new RenderWorkError("The renderer did not produce a verifiable image for these settings. Retry this item.", true);
       const beforeWrite = await authorised(claimed);
       if (!beforeWrite.row) return { id: claimed.id, status: beforeWrite.revoked ? "failed" : "lost" };
-      try { await storage.writeImmutable({ key: row.outputKey, bytes: preview.bytes, contentType: "image/png" }); }
+      try { await storage.writeImmutable({ key: row.outputKey, bytes: preview.bytes, contentType }); }
       catch (error) { if (!(error instanceof ArtworkStorageError) || error.kind !== "conflict") throw error; }
       // Readback also recovers an earlier worker's uploaded file after a crash.
       // The deterministic render and exact checksum prevent attaching a wrong
       // object even when an output already exists at its permanent key.
-      const retained = await storage.read(row.outputKey, PREVIEW_MAX_BYTES);
-      const verified = await validateArtworkImage(retained, "image/png");
-      if (verified.sha256 !== preview.sha256 || verified.byteSize !== preview.bytes.length || verified.width !== preview.width || verified.height !== preview.height || verified.width > settings.maxEdge || verified.height > settings.maxEdge) throw new RenderWorkError("The stored preview differs from this version's verified render. Contact support before retrying.", true);
+      const retained = await storage.read(row.outputKey, maximumBytes);
+      const verified = printSettings ? await validatePrintOutput(retained, contentType) : await validateArtworkImage(retained, contentType);
+      const printGeometry = printSettings ? computePrintGeometry(printSettings.source, printSettings.print) : null;
+      const wrongSize = printSettings && printGeometry
+        ? printSettings.kind === "print-full" ? verified.width !== printGeometry.outputPixels.width || verified.height !== printGeometry.outputPixels.height : verified.width > PRINT_PROOF_MAX_EDGE || verified.height > PRINT_PROOF_MAX_EDGE
+        : verified.width > settings!.maxEdge || verified.height > settings!.maxEdge;
+      if (verified.sha256 !== preview.sha256 || verified.byteSize !== preview.bytes.length || verified.width !== preview.width || verified.height !== preview.height || wrongSize) throw new RenderWorkError("The stored image differs from this version's verified render. Contact support before retrying.", true);
       return database.$transaction(async (tx) => {
         const final = await current(tx, claimed);
         if (!final.row) return { id: claimed.id, status: final.revoked ? "failed" : "lost" };
         const completedAt = now();
         const updated = await tx.artworkRender.updateMany({ where: { id: row.id, status: "running", leaseId: claimed.leaseId }, data: {
-          status: "completed", outputByteSize: verified.byteSize, outputWidth: verified.width, outputHeight: verified.height, outputSha256: verified.sha256, outputContentType: "image/png", completedAt,
+          status: "completed", outputByteSize: verified.byteSize, outputWidth: verified.width, outputHeight: verified.height, outputSha256: verified.sha256, outputContentType: contentType, completedAt,
           leaseId: null, leaseExpiresAt: null, lastError: null, updatedAt: completedAt,
         } });
         return { id: claimed.id, status: updated.count === 1 ? "completed" : "lost" };
