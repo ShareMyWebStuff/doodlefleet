@@ -617,6 +617,78 @@ Changed-file map:
 | Existing journey | Selected shop setup page, seller header, `lib/data/resources.ts`, `lib/workspaces/shop-setup.ts` |
 | Configuration/verification | `.env.example`, `next.config.ts`, `tests/etsy-provider.test.ts`, `tests/etsy-connections.integration.test.ts`, `tests/invitation-logging.test.ts`, `README.md` |
 
+## PP-013: Private artwork and rights register
+
+Open **Studio · Artwork** in the signed-in navigation. The personal entry `/studio/artwork` opens the seller's own library; shared libraries use `/workspaces/[workspaceId]/artwork`. The workspace picker keeps artwork operations in their explicit workspace. Owners and active Operators have separate `artwork:read`, `artwork:upload` and `artwork:rights` grants. Only the owner has `artwork:review`. Reviewer membership, intake/service permissions and platform Admin alone grant no artwork access. Every page, upload/completion/rights request and file retrieval rechecks the verified session and current workspace grant.
+
+Each artwork has a stable ID. A completed master has a permanent version ID, uploader, server date, original filename, verified type, byte size, encoded pixel dimensions, transparency metadata and SHA-256 checksum. PNG and JPEG originals are supported, including transparent PNGs and 7200 × 9000 masters. The private upload limit is **100 MiB per file and 100 million decoded pixels**, one image per file. These are PeppyPress master limits, independent of Etsy listing limits. Full decoding checks the stored image; validation never resizes, re-encodes or strips metadata from the original bytes. [Sharp's input validation documentation](https://sharp.pixelplumbing.com/api-constructor/) describes the decoder limits used here.
+
+Uploads use server-generated staging keys and a ten-minute signed PUT restricted to the declared type and byte length. The server reads the staging object once, validates those exact bytes and writes them to a separate version key with conditional create semantics. The browser's upload URL cannot overwrite that key. Completion is claimed for five minutes and rechecks the grant before committing. Duplicate completion resolves to the existing version or reports that validation is in progress; uncertain writes are recovered only if the immutable object's checksum matches. Failed or interrupted attempts remain visible and can be completed by their original uploader for 24 hours, or retried as a new upload. A failed replacement preserves the previous completed master. [R2 presigned URLs](https://developers.cloudflare.com/r2/api/s3/presigned-urls/) and [S3 API compatibility](https://developers.cloudflare.com/r2/api/s3/api/) were checked on 1 December 2026.
+
+Private previews and downloads pass through the authenticated PeppyPress file endpoint, with `private, no-store`, `nosniff` and `no-referrer` headers. No public or signed download URL is issued. The server verifies the retained size/checksum and rechecks membership after reading storage. A version 1 file URL continues to return version 1 after a replacement. App responses omit object keys and credentials; only the authorised upload response contains the short-lived staging URL. Artwork request logging is disabled, Server Function argument logging remains disabled, and raw provider errors never reach the browser. Configure infrastructure/access logging to omit presigned query strings, request/response bodies and private reference values; do not enable SDK credential/header logging.
+
+Rights are separate from file completion. Save creator/holder, ownership or licence basis, permitted uses, exclusivity, merchant creative involvement, AI and production disclosures, a supporting note/link and an optional real workspace brand brief. An incomplete record is allowed and lists missing fields. The owner can explicitly mark a complete rights revision reviewed. Each saved change appends an immutable revision with actor and timestamp; a material edit starts an unreviewed revision while preserving the earlier reviewed wording. Replacement files start their own rights record, avoiding an assumed grant for different artwork. Supporting brand references are notes/links, not additional evidence-file uploads, and external links are never fetched by the server.
+
+### Private R2 setup
+
+Use a dedicated private R2 bucket. Disable its public `r2.dev` URL and public custom domains. Create an **Object Read & Write** API token restricted to that bucket and store its S3 credentials only on the server. Keep production and test buckets/credentials separate. The app's normal upload path signs only `artwork-staging/` keys; immutable originals use `artwork-versions/`. Cloud account administrators can still manage bucket contents, so restrict administrative access. See [R2 API token permissions](https://developers.cloudflare.com/r2/api/tokens/).
+
+| Variable | Purpose |
+| --- | --- |
+| `R2_ACCOUNT_ID` | Cloudflare's 32-character account ID. |
+| `R2_BUCKET_NAME` | The dedicated private bucket name. |
+| `R2_ACCESS_KEY_ID` | Bucket-scoped token's S3 access key ID. |
+| `R2_SECRET_ACCESS_KEY` | Matching secret access key. |
+| `R2_JURISDICTION` | Empty for the default endpoint, or the bucket's `eu`, `us` or `fedramp` jurisdiction. |
+
+Without valid R2 settings, artwork reads and existing metadata remain available; a new upload fails visibly and remains incomplete. There is no production local-storage or authentication bypass. Server reads/writes and image validation have bounded timeouts; allow enough memory for a 100 MiB buffer and decoded 100-million-pixel image, and enough request time for completion. Monitor resource use before raising these limits.
+
+Set bucket CORS for the exact PeppyPress origins that may upload, including the port for local development. For example, replace the production domain below with the actual app domain:
+
+```json
+[
+  {
+    "AllowedOrigins": ["https://app.example.com", "http://localhost:3000"],
+    "AllowedMethods": ["PUT"],
+    "AllowedHeaders": ["Content-Type"],
+    "ExposeHeaders": ["ETag"],
+    "MaxAgeSeconds": 600
+  }
+]
+```
+
+Keep only the origins used by that bucket's environment. CORS permits browser requests; the presigned signature authorises them. The browser sets the signed Content-Length from its File body. Add a lifecycle expiry of **at least two days** for `artwork-staging/` to cover the 24-hour completion recovery window. Never apply that expiry to `artwork-versions/`. No background cleanup infrastructure is introduced: a final object written before a failed database commit can remain private and unreferenced for later reconciliation. See [R2 CORS configuration](https://developers.cloudflare.com/r2/buckets/cors/).
+
+Migration: `prisma/migrations/20261202080000_private_artwork_register/migration.sql` adds artwork, upload-attempt, immutable version and append-only rights tables with workspace-scoped relationships and database guards. Existing drafts, shops, briefs and Etsy connections are preserved. Stop dev, run `npm run db:up`, then `npm run db:migrate`, and restart. The migration is already named. Releases use `npm run db:migrate:deploy`.
+
+### Reproducible local verification and walkthrough
+
+No R2 credentials are needed for the automated fixture path:
+
+```bash
+npm run db:generate
+node --conditions=react-server --import tsx --test --test-concurrency=1 tests/artwork*.test.ts
+```
+
+The fixture creates disposable PostgreSQL data, applies real migrations and captures verification/invitation emails locally. Its storage implementation retains private buffers in memory; a test-only module loader connects actual API handlers to that service. Storage unit tests also exercise real offline AWS signing and mocked S3 transport. No fixture endpoint or test authentication mode is included in production.
+
+For a manual upload using configured private R2, sign in as the verified owner, open **Studio · Artwork**, enter **T-Rex nursery print** and select a transparent PNG. Upload, open its version and compare its dimensions/checksum with the source. Expand **Edit rights**, complete the rights/disclosure fields, attach a supporting brand reference or workspace brief, and save. Refresh to check persistence. The owner may separately mark that rights revision reviewed. Upload a revised master from the same artwork page, then use **Download version 1** and **Download version 2** to compare each with its original fixture (`Get-FileHash -Algorithm SHA256 PATH` in PowerShell). Interrupt an upload or try an invalid file to see its incomplete attempt while the previous master remains available. A revoked Operator's next upload, rights save or fresh file request must fail.
+
+Verification on 1 December 2026: `npm run lint`, `npm run typecheck`, `npm test` (**257 passed**, none failed or skipped) and `npm run build` passed. The focused artwork suite passed **25 checks**, including genuine PP-012 migration preservation/schema consistency, transparent 7200 × 9000 decoding, exact version checksums, reviewed rights retention, concurrent completion, an uncertain immutable-write response followed by changed staging bytes, interrupted/invalid/failed replacement recovery, forged context, workspace isolation, and revocation before completion or during file retrieval. All database verification used disposable clusters and captured test emails locally; the persistent development database was not migrated or reset.
+
+A separate production Next/Chrome walkthrough passed **16 checks** with mocked R2 transport: native file upload, rights/brand-reference persistence after refresh, replacement and both original checksums, native private preview rendering at 7200 × 9000, incomplete upload recovery, duplicate completion, cross-workspace denial, Operator revocation, keyboard mobile navigation and 360px/1280px layouts. There were no browser errors, horizontal overflow or overlapping PostgreSQL query warnings. Actual application logs excluded fixture R2 credentials, upload signatures and private evidence. Temporary browser, application, storage-fixture and database resources were cleaned up. **No live R2 credentials were used**; real bucket permissions, CORS and a production upload still require the configured bucket and the manual procedure above.
+
+Changed-file map:
+
+| Area | Files |
+| --- | --- |
+| Data and permissions | `prisma/schema.prisma`, `prisma/migrations/20261202080000_private_artwork_register/migration.sql`, `lib/workspaces/access.ts` |
+| Private storage and service | `lib/artwork/{config,image,storage,policy,service,runtime,http}.ts` |
+| Library and versions | `app/(seller)/studio/artwork/page.tsx`, `app/(seller)/workspaces/[workspaceId]/artwork/**`, `components/artwork/**` |
+| API | `app/api/workspaces/[workspaceId]/artworks/**` |
+| Navigation and configuration | Seller header/navigation/workspace picker, `next.config.ts`, `.env.example`, package files, `README.md` |
+| Verification | `tests/artwork*.test.ts`, `tests/helpers/artwork-runtime*` |
+
 ## Environment settings
 
 Use different databases **and different auth secrets** for local development, Railway development, and production. Keep each environment's secret stable across its own deployments/replicas. Do not copy `.env.local` or its example database credentials to Railway. Real environment files, generated Prisma Client, and database dumps are ignored by Git; `.env.example` contains placeholders/local examples only.

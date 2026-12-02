@@ -136,6 +136,7 @@ model Workspace {
   serviceEngagements     ServiceEngagement[]
   brandBriefs            BrandBrief[]
   shopChecklists         ShopChecklist[]
+  artworks               Artwork[]
 
   // Retaining the legacy owner on resources also proves workspace assignment.
   @@unique([id, ownerId])
@@ -751,6 +752,7 @@ model BrandBrief {
   versions BriefVersion[] @relation("BriefVersions")
   currentAccepted BriefVersion? @relation("CurrentAcceptedBrief", fields: [id, currentAcceptedVersion], references: [briefId, version], onDelete: NoAction, onUpdate: NoAction)
   events BriefEvent[]
+  artworkRights ArtworkRightsRevision[]
 
   @@unique([id, workspaceId], map: "brand_briefs_id_workspace_key")
   @@unique([id, currentAcceptedVersion], map: "brand_briefs_current_accepted_key")
@@ -1161,4 +1163,99 @@ model EtsyConnectionEvent {
 
   @@index([shopId, createdAt], map: "etsy_events_shop_created_idx")
   @@map("etsy_connection_events")
+}
+
+// File bytes live only in private object storage. A completed master is never
+// replaced in place; rights revisions and previous versions remain addressable.
+model Artwork {
+  id String @id @default(uuid())
+  workspaceId String @map("workspace_id")
+  title String @db.VarChar(200)
+  creatorId String @map("creator_id")
+  creatorName String @map("creator_name")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  uploads ArtworkUpload[]
+  versions ArtworkVersion[]
+
+  @@unique([id, workspaceId], map: "artworks_scope_key")
+  @@index([workspaceId, updatedAt], map: "artworks_workspace_updated_idx")
+  @@map("artworks")
+}
+
+model ArtworkUpload {
+  id String @id @default(uuid()) @db.Uuid
+  artworkId String @map("artwork_id")
+  workspaceId String @map("workspace_id")
+  requestKey String @map("request_key") @db.Uuid
+  versionId String @unique @map("version_id") @db.Uuid
+  stagingKey String @unique @map("staging_key") @db.VarChar(500)
+  finalKey String @unique @map("final_key") @db.VarChar(500)
+  filename String @db.VarChar(240)
+  contentType String @map("content_type") @db.VarChar(32)
+  byteSize Int @map("byte_size")
+  uploaderId String @map("uploader_id")
+  uploaderName String @map("uploader_name")
+  status String @default("pending") @db.VarChar(16)
+  failureReason String? @map("failure_reason") @db.VarChar(40)
+  operationId String? @map("operation_id") @db.Uuid
+  operationExpiresAt DateTime? @map("operation_expires_at") @db.Timestamptz(6)
+  expiresAt DateTime @map("expires_at") @db.Timestamptz(6)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  completedAt DateTime? @map("completed_at") @db.Timestamptz(6)
+  artwork Artwork @relation(fields: [artworkId, workspaceId], references: [id, workspaceId], onDelete: Cascade, onUpdate: NoAction)
+  completedVersion ArtworkVersion? @relation("CompletedArtworkUpload")
+
+  @@unique([workspaceId, requestKey], map: "artwork_uploads_request_key")
+  @@unique([id, artworkId, workspaceId], map: "artwork_uploads_scope_key")
+  @@index([artworkId, createdAt], map: "artwork_uploads_artwork_created_idx")
+  @@map("artwork_uploads")
+}
+
+model ArtworkVersion {
+  id String @id @db.Uuid
+  artworkId String @map("artwork_id")
+  workspaceId String @map("workspace_id")
+  uploadId String @unique @map("upload_id") @db.Uuid
+  number Int
+  objectKey String @unique @map("object_key") @db.VarChar(500)
+  filename String @db.VarChar(240)
+  contentType String @map("content_type") @db.VarChar(32)
+  byteSize Int @map("byte_size")
+  width Int
+  height Int
+  sha256 String @db.VarChar(64)
+  hasAlpha Boolean @map("has_alpha")
+  uploaderId String @map("uploader_id")
+  uploaderName String @map("uploader_name")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  artwork Artwork @relation(fields: [artworkId, workspaceId], references: [id, workspaceId], onDelete: Cascade, onUpdate: NoAction)
+  upload ArtworkUpload @relation("CompletedArtworkUpload", fields: [uploadId, artworkId, workspaceId], references: [id, artworkId, workspaceId], onDelete: NoAction, onUpdate: NoAction)
+  rightsRevisions ArtworkRightsRevision[]
+
+  @@unique([artworkId, number], map: "artwork_versions_number_key")
+  @@unique([uploadId, artworkId, workspaceId], map: "artwork_versions_upload_scope_key")
+  @@unique([id, artworkId, workspaceId], map: "artwork_versions_scope_key")
+  @@index([workspaceId, createdAt], map: "artwork_versions_workspace_created_idx")
+  @@map("artwork_versions")
+}
+
+model ArtworkRightsRevision {
+  id String @id @default(uuid())
+  versionId String @map("version_id") @db.Uuid
+  artworkId String @map("artwork_id")
+  workspaceId String @map("workspace_id")
+  revision Int
+  status String @db.VarChar(16)
+  content Json @db.JsonB
+  briefId String? @map("brief_id")
+  actorId String @map("actor_id")
+  actorName String @map("actor_name")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  version ArtworkVersion @relation(fields: [versionId, artworkId, workspaceId], references: [id, artworkId, workspaceId], onDelete: Cascade, onUpdate: NoAction)
+  brief BrandBrief? @relation(fields: [briefId, workspaceId], references: [id, workspaceId], onDelete: NoAction, onUpdate: NoAction)
+
+  @@unique([versionId, revision], map: "artwork_rights_revision_key")
+  @@map("artwork_rights_revisions")
 }
