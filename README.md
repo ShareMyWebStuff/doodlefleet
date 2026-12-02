@@ -1567,6 +1567,59 @@ Changed-file map:
 | Disposable UI demo | `scripts/demo-supplier-connections.mjs`, `scripts/helpers/printshrimp-demo-preload.mjs`, `package.json` |
 | Regression fixtures and documentation | `tests/supplier-connections*.test.ts`, `tests/helpers/supplier-connection-*`, `README.md` |
 
+## PP-024: Listing library and draft editor
+
+**Your listings** now opens the active workspace's searchable library at `/workspaces/[workspaceId]/listings`; `/listings` opens the personal workspace where available. Title search and shop, channel and completeness filters remain in the URL. The default view includes existing title-only dashboard drafts. The existing Home anchors and title-only create action continue to work. A saved result opens the same listing ID in its editor, with Details, Variants and prices, Media and a private saved buyer-facing preview.
+
+The editor stores additional state beside the existing `Listing`, rather than creating a second listing. Linking a product preserves the listing's ID, title, owner and title-approval history. Existing PP-020 product/listing associations can be resumed without a write during GET. Historical associations retain their original product; use a separate draft for another product. Product detail has a **Create listing draft from this product** entry. Incomplete drafts can be saved, and each section identifies its missing inputs. Completeness describes local preparation, not permission to publish.
+
+Copy and price edits belong to this listing. The product supplies a restorable title; the current product model has no source description or tags, so those fields are clearly listing-specific. Saving a changed title uses the existing PP-005 version/supersession path. A product rename does not silently rewrite listings. Variant selections pin exact approved PP-023 prices for the selected market and currency. A price override is the item price **before** the source's recorded discount; the preview shows both and the resulting buyer price. PP-023 floor/discount checks run on the server. An override outside the limits can be saved as incomplete, but cannot inherit a different proposal's exception: prepare and approve the exact proposal through Pricing and margins. Restoring a source changes only this draft. A newly effective source revision flags a retained old selection for review instead of silently repricing it.
+
+Approved galleries must match the exact listing, shop and channel. The chosen PP-018 version supplies the hero, gallery order and alt text. A changed destination or a changed shop channel makes an old gallery ineligible; it is omitted from the saved preview and its listing-bound image URLs stop working. Private image URLs identify the exact media version and checksum, and cannot return replacement bytes under an older reference. PP-018 currently supports Etsy; Shopify and WooCommerce drafts can be saved incomplete without pretending their galleries have approval. No marketplace connection is needed to save or preview. These operations make no marketplace API calls.
+
+Owners and current operators may edit drafts; Reviewers may inspect authorised draft copy, selected retail variants and the attached approved gallery. Reviewer responses omit source pricing, cost/fee/limit data, catalogue choices and private source-artwork links. Non-drafts are read-only for the owner and unavailable through this library to delegated draft-only members. Every page, API and private-image request rechecks workspace authority; image delivery rechecks after storage returns. Optimistic editor/title versions prevent stale forms from overwriting another writer, and unchanged retries retain their request identity.
+
+### Migration and local verification
+
+The additive migration is already named `20261202200000_listing_library_editor`. It adds one-to-one `listing_editor_states`, workspace-scoped references, database validation and an approved-media scope index. It does not duplicate or rewrite existing listings. It also prevents the older PP-020 link writer from contradicting an editor's chosen product. The migration regression starts with genuine PP-064 data and pre-existing dashboard/linked listings, applies the new migration and checks the resulting schema and retained records.
+
+With the intended local database configured, apply the checked-in migration without generating another migration name:
+
+```bash
+npm run db:migrate:deploy
+npm run db:generate
+npm run dev
+```
+
+The persistent development database was not migrated or reset during implementation. Automated verification uses disposable PostgreSQL, captured email and the local PP-013 private-storage fixture. Focused checks can be reproduced with:
+
+```bash
+node --conditions=react-server --import tsx --test --test-concurrency=1 tests/listing-assessment.test.ts tests/listing-editor-migration.test.ts tests/listing-editor.integration.test.ts tests/listing-editor-logging.test.ts
+```
+
+Shortest seller walkthrough:
+
+1. From `/dashboard`, save a title-only **T-Rex** draft, then open **Your listings**, search for it and open its editor. Note its listing ID.
+2. Link an existing artwork product and select **CosyHousePrints / Etsy**. Save, refresh and verify the same ID and original title. Add a description and tags. The editor identifies the remaining gaps.
+3. In **Variants and prices**, choose the offered variants and their applicable approved prices. Enter a listing item-price override within its approved limits. In **Details**, change the listing title; save. Product and price source records remain unchanged.
+4. Use **Prepare or approve media for this listing** to approve its PP-018 pack for this exact shop, then select that version in **Media** and save. Open **Saved buyer-facing preview** to see the saved title, description, hero-first gallery, variants and prices. Refresh or reopen the draft to verify persistence.
+5. Change to another shop and save. The draft remains available, **Media** explains the ineligible gallery, and the saved preview no longer displays the previous shop's images. A second profile in another workspace cannot find, open, save or retrieve its files.
+
+The PP-024 implementation and verification files are:
+
+| Area | Files |
+| --- | --- |
+| Schema and migration | `prisma/schema.prisma`, `prisma/migrations/20261202200000_listing_library_editor/migration.sql` |
+| Listing state, sources, assessment and private delivery | `lib/listings/{policy,service,sources,assessment,runtime,http,links}.ts` |
+| Library, editor and saved preview | `app/(seller)/listings/page.tsx`, `app/(seller)/workspaces/[workspaceId]/listings/**`, `components/listings/{forms,presentation}.tsx` |
+| Authenticated APIs | `app/api/workspaces/[workspaceId]/listing-library/**` |
+| Seller entry points and compatibility | seller header/navigation/picker/Home, product detail, `lib/products/service.ts`, `next.config.ts` |
+| Regression coverage | `tests/listing-assessment.test.ts`, `tests/listing-editor*.test.ts`, `tests/helpers/listing-editor-*` |
+
+Verification: `npm run lint`, `npm run typecheck`, `npm test` and the final-source `npm run build` all passed. The full suite passed **514 tests**, with zero failures, cancellations or skips. PP-024 adds **30 focused checks**, including genuine migration preservation, stale/concurrent saves, legacy-writer compatibility, exact media retrieval, price-rule boundaries, workspace isolation and revoked access. The final legacy-writer conflict assertion was also rerun successfully against the narrow HTTP 409 translation.
+
+The production Next/Chrome journey passed **22 checks**, including **11 viewport checks** at 360px and 1280px. Ten screenshots were captured and six were visually inspected. It exercised dashboard identity, product-based creation, URL filters through refresh/Clear/Back, saved copy and price overrides, hero-first private images, unsaved-form exclusion, source/sibling isolation, destination replacement, Reviewer restrictions, a revoked open form and keyboard navigation. There were no browser errors, overlapping-query warnings or private-credential/signed-URL logs. Etsy and PrintShrimp clients were blocked throughout. All disposable database, server, browser and fixture-storage services were cleaned up; no live marketplace verification was needed for this local-only workflow.
+
 ## Environment settings
 
 Use different databases **and different auth secrets** for local development, Railway development, and production. Keep each environment's secret stable across its own deployments/replicas. Do not copy `.env.local` or its example database credentials to Railway. Real environment files, generated Prisma Client, and database dumps are ignored by Git; `.env.example` contains placeholders/local examples only.

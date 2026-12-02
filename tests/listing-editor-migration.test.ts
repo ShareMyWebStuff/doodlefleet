@@ -1,0 +1,54 @@
+import assert from "node:assert/strict";
+import { execFile } from "node:child_process";
+import { resolve } from "node:path";
+import test from "node:test";
+import { promisify } from "node:util";
+import { resolvePersonalWorkspace } from "../lib/data/workspaces";
+import { createListingLibraryService } from "../lib/listings/service";
+import { createDraftRepository } from "../lib/workspaces/drafts";
+import { createTestDatabase } from "./helpers/database";
+import { legacyListingEditorBaseline } from "./helpers/listing-editor-fixtures";
+import { renderFixtureStorage } from "./helpers/render-storage";
+
+test("PP024 additive listing editor preserves genuine PP064 credentials, independent release holds and all earlier listing, money and private evidence", async (t) => {
+  const database = await createTestDatabase({ migrateThrough: "20261202190000_supplier_fulfilment_ownership" }); t.after(() => database.close());
+  const actor = await database.prisma.user.create({ data: { id: "legacy-listing-editor-owner", name: "Existing listing merchant", email: "legacy-listing-editor@example.test", emailVerified: true, role: "seller", banned: false } });
+  const workspace = await resolvePersonalWorkspace(database.prisma, actor), store = renderFixtureStorage();
+  const retained = await legacyListingEditorBaseline({ database: database.prisma, store, actor, workspaceId: workspace.id });
+  const drafts = createDraftRepository(database.prisma);
+  const legacyTitleOnly = await drafts.create(actor, workspace.id, { title: "Existing T-Rex title-only dashboard draft" });
+  const legacyLinked = await drafts.create(actor, workspace.id, { title: "Existing supplier-ready listing wording" });
+  await retained.products.linkListing(actor, workspace.id, retained.catalogue.product.id, { variantId: retained.variant.id, listingId: legacyLinked.id, shopId: retained.shop.id, channel: "etsy" });
+  assert.equal(await database.prisma.listing.count({ where: { workspaceId: workspace.id } }), 2);
+  const tables = (await database.pool.query("SELECT table_name FROM information_schema.tables WHERE table_schema='public' AND table_type='BASE TABLE' AND table_name <> '_prisma_migrations' ORDER BY table_name")).rows.map((row) => String(row.table_name));
+  const columns = new Map<string, string[]>();
+  for (const table of tables) columns.set(table, (await database.pool.query("SELECT column_name FROM information_schema.columns WHERE table_schema='public' AND table_name=$1 ORDER BY ordinal_position", [table])).rows.map((row) => row.column_name));
+  async function records() {
+    const result: Record<string, unknown[]> = {};
+    for (const table of tables) result[table] = (await database.pool.query(`SELECT to_jsonb(record) AS data FROM "${table}" record`)).rows.map((row) => Object.fromEntries(columns.get(table)!.map((column) => [column, row.data[column]]))).sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b)));
+    return result;
+  }
+  const before = await records();
+  await database.migrate(); assert.deepEqual(await records(), before, "The editor extends existing records without changing prior merchant ownership, money or evidence.");
+  await database.migrate(); assert.deepEqual(await records(), before, "Replaying committed migration SQL preserves every historical row.");
+  const library = createListingLibraryService({ database: database.prisma, storage: store.storage });
+  const reopenedTitleOnly = await library.get(actor, workspace.id, legacyTitleOnly.id);
+  assert.equal(reopenedTitleOnly.listing.title, legacyTitleOnly.title);
+  assert.equal(reopenedTitleOnly.listing.ownerId, actor.id);
+  assert.equal(reopenedTitleOnly.editor.productId, null);
+  const reopenedLinked = await library.get(actor, workspace.id, legacyLinked.id);
+  assert.equal(reopenedLinked.listing.title, legacyLinked.title);
+  assert.equal(reopenedLinked.editor.productId, retained.catalogue.product.id);
+  assert.equal(reopenedLinked.editor.shopId, retained.shop.id);
+  assert.equal(reopenedLinked.editor.channel, "etsy");
+  assert.deepEqual(reopenedLinked.editor.variants.map((selection) => selection.variantId), [retained.variant.id]);
+  assert.equal(await database.prisma.listingEditorState.count(), 0, "Reading legacy drafts infers their existing links without rewriting records or adding a sidecar.");
+  const encrypted = await database.prisma.supplierAccountConnection.findFirstOrThrow({ where: { workspaceId: workspace.id } });
+  assert.deepEqual(encrypted, retained.encrypted);
+  assert.deepEqual((await retained.supplierConnections.get(actor, workspace.id, retained.secondShop.id)).configuration, retained.held.configuration);
+  assert.deepEqual((await retained.supplierConnections.release(actor, workspace.id, retained.secondShop.id)).holds, retained.held.release.holds);
+  assert.deepEqual(await retained.pricing.getSaleSnapshot(actor, workspace.id, retained.sale.id), retained.sale);
+  assert.deepEqual((await retained.collections.getOrderLine(actor, workspace.id, retained.line.id)).snapshot, retained.line.snapshot);
+  assert.deepEqual((await retained.photos.download(actor, workspace.id, retained.option.option.id, retained.sample.sample.id, retained.photo.id)).bytes, retained.photoBytes);
+  await promisify(execFile)(process.execPath, [resolve("node_modules/prisma/build/index.js"), "migrate", "diff", "--config", "prisma7.config.ts", "--from-config-datasource", "--to-schema", "prisma/schema.prisma", "--exit-code"], { cwd: resolve("."), env: { ...process.env, DATABASE_URL: database.connectionString }, windowsHide: true });
+});

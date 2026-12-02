@@ -17,7 +17,7 @@ export function SellerHeader({ workspaceRoles = {}, platformRole, intakeAccess =
   useEffect(() => {
     function syncTarget() {
       const hash = window.location.hash;
-      setTarget(hash === "#your-listings" ? "your-listings" : hash === "#create-draft" ? "create-draft" : "main");
+      setTarget(hash === "#your-listings" ? "main" : hash === "#create-draft" ? "create-draft" : "main");
     }
 
     syncTarget();
@@ -29,6 +29,7 @@ export function SellerHeader({ workspaceRoles = {}, platformRole, intakeAccess =
     };
   }, [pathname]);
 
+  const listingsRoute = pathname.match(/^\/workspaces\/([a-zA-Z0-9_-]+)\/listings(?:\/|$)/);
   const workRoute = pathname.match(/^\/workspaces\/([a-zA-Z0-9_-]+)\/work(?:\/[a-zA-Z0-9_-]+)?$/);
   const approvalRoute = pathname.match(/^\/workspaces\/([a-zA-Z0-9_-]+)\/approvals(?:\/[a-zA-Z0-9_-]+)?$/);
   const brandRangeRoute = pathname.match(/^\/workspaces\/([a-zA-Z0-9_-]+)\/brand-range(?:\/[a-zA-Z0-9_-]+)?$/);
@@ -49,6 +50,7 @@ export function SellerHeader({ workspaceRoles = {}, platformRole, intakeAccess =
   const homeHref = workspaceRoute ? `/workspaces/${workspaceRoute[1]}` : "/dashboard";
   const role = workspaceRoute ? workspaceRoles[workspaceRoute[1]] : platformRole === "seller" ? "owner" : undefined;
   const activeWorkspaceId = workspaceRoute?.[1] ?? Object.entries(workspaceRoles).find(([, role]) => role === "owner")?.[0];
+  const listingsHref = workspaceRoute ? role ? `/workspaces/${workspaceRoute[1]}/listings` : undefined : platformRole === "seller" || Object.keys(workspaceRoles).length > 0 ? "/listings" : undefined;
   const brandRangeHref = workspaceRoute
     ? role ? `/workspaces/${workspaceRoute[1]}/brand-range` : undefined
     : platformRole === "seller" || Object.keys(workspaceRoles).length > 0 ? "/work/brand-range" : undefined;
@@ -70,9 +72,10 @@ export function SellerHeader({ workspaceRoles = {}, platformRole, intakeAccess =
   const servicePlanHref = servicePlanAccess?.hasPlans && (servicePlanAccess.isRepresentative || (activeWorkspaceId && servicePlanAccess.workspaceIds.includes(activeWorkspaceId)))
     ? `/work/service-plan${servicePlanAccess.isRepresentative ? "" : `?workspace=${encodeURIComponent(activeWorkspaceId!)}`}` : undefined;
   const navigation = {
-    activeTarget: connectionsRoute || pathname === "/connections" ? "connections" as const : pricingRoute || pathname === "/pricing" ? "pricing" as const : collectionsRoute || pathname === "/collections" ? "collections" as const : suppliersRoute || pathname === "/suppliers" ? "suppliers" as const : productsRoute || pathname === "/products" ? "products" as const : personalisationRoute || pathname === "/studio/personalisation-templates" ? "personalisation" as const : mediaPackRoute || pathname === "/studio/media-packs" ? "media-packs" as const : scenesRoute || pathname === "/studio/scene-images" ? "scenes" as const : mockupRoute || pathname === "/studio/mockup-templates" ? "mockups" as const : jobsRoute || pathname === "/work/jobs" ? "jobs" as const : artworkRoute || pathname === "/studio/artwork" ? "artwork" as const : shopsRoute || pathname === "/shops" ? "shops" as const : shopChecklistsRoute || pathname === "/work/shop-checklists" ? "shop-checklists" as const : brandRangeRoute || pathname === "/work/brand-range" ? "brand-range" as const : pathname === "/work/service-plan" || pathname.startsWith("/work/service-plan/") ? "service-plan" as const : pathname === "/service/enquiries" || pathname.startsWith("/service/enquiries/") ? "intake" as const : approvalRoute || pathname === "/approvals" ? "approvals" as const : workRoute || pathname === "/work" ? "work" as const : pathname === "/settings/people" ? "people" as const : pathname === homeHref ? target : null,
+    activeTarget: listingsRoute || pathname === "/listings" ? "your-listings" as const : connectionsRoute || pathname === "/connections" ? "connections" as const : pricingRoute || pathname === "/pricing" ? "pricing" as const : collectionsRoute || pathname === "/collections" ? "collections" as const : suppliersRoute || pathname === "/suppliers" ? "suppliers" as const : productsRoute || pathname === "/products" ? "products" as const : personalisationRoute || pathname === "/studio/personalisation-templates" ? "personalisation" as const : mediaPackRoute || pathname === "/studio/media-packs" ? "media-packs" as const : scenesRoute || pathname === "/studio/scene-images" ? "scenes" as const : mockupRoute || pathname === "/studio/mockup-templates" ? "mockups" as const : jobsRoute || pathname === "/work/jobs" ? "jobs" as const : artworkRoute || pathname === "/studio/artwork" ? "artwork" as const : shopsRoute || pathname === "/shops" ? "shops" as const : shopChecklistsRoute || pathname === "/work/shop-checklists" ? "shop-checklists" as const : brandRangeRoute || pathname === "/work/brand-range" ? "brand-range" as const : pathname === "/work/service-plan" || pathname.startsWith("/work/service-plan/") ? "service-plan" as const : pathname === "/service/enquiries" || pathname.startsWith("/service/enquiries/") ? "intake" as const : approvalRoute || pathname === "/approvals" ? "approvals" as const : workRoute || pathname === "/work" ? "work" as const : pathname === "/settings/people" ? "people" as const : pathname === homeHref ? target : null,
     onSelect: setTarget,
     homeHref,
+    listingsHref,
     workHref: workspaceRoute ? `/workspaces/${workspaceRoute[1]}/work` : "/work",
     approvalsHref: workspaceRoute ? `/workspaces/${workspaceRoute[1]}/approvals` : "/approvals",
     canCreateDraft: role === "owner" || role === "operator",

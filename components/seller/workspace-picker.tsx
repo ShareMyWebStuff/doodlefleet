@@ -4,7 +4,7 @@ import { workspaceHomeHref } from "@/lib/workspaces/home-links";
 type WorkspaceChoice = { id: string; name: string; ownerId: string; role: string };
 
 export function WorkspacePicker({ workspaces, activeId, userId, platformRole, destination = "drafts" }: {
-  workspaces: WorkspaceChoice[]; activeId: string; userId: string; platformRole?: string | null; destination?: "drafts" | "work" | "approvals" | "brand-range" | "shop-checklists" | "shops" | "artwork" | "jobs" | "mockup-templates" | "scene-images" | "media-packs" | "personalisation-templates" | "products" | "suppliers" | "collections" | "pricing" | "connections";
+  workspaces: WorkspaceChoice[]; activeId: string; userId: string; platformRole?: string | null; destination?: "drafts" | "work" | "approvals" | "brand-range" | "shop-checklists" | "shops" | "artwork" | "jobs" | "mockup-templates" | "scene-images" | "media-packs" | "personalisation-templates" | "products" | "suppliers" | "collections" | "pricing" | "connections" | "listings";
 }) {
   return (
     <nav aria-label="Your workspaces" className="my-6 rounded-xl border bg-card p-4 text-card-foreground">

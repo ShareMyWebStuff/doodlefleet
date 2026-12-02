@@ -1,65 +1,23 @@
 import { Suspense } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-
-import { WorkspaceDraftForm } from "@/components/seller/workspace-draft-form";
+import { ListingDraftEditor } from "@/components/listings/forms";
+import { ListingBuyerPreview, ListingEditorLinks } from "@/components/listings/presentation";
 import { ApprovalDraftPanel } from "@/components/seller/approval-draft-panel";
-import { getDatabase } from "@/lib/db";
-import { getWorkspaceAccess, WorkspaceAccessError } from "@/lib/workspaces/access";
-import { createDraftRepository } from "@/lib/workspaces/drafts";
+import { artworkCard, artworkLink } from "@/components/artwork/presentation";
+import { getListingLibraryService } from "@/lib/listings/runtime";
+import { listingEditorTab, safeListingReturnTo } from "@/lib/listings/links";
+import { WorkspaceAccessError } from "@/lib/workspaces/access";
 import { requireWorkspacePageSession } from "@/lib/workspaces/pages";
-import { safeWorkReturnTo } from "@/lib/workspaces/work-links";
 import { workspaceHomeHref } from "@/lib/workspaces/home-links";
 
-export const metadata = { title: "Draft listing | PeppyPress", robots: { index: false, follow: false } };
-
-type DraftPageProps = {
-  params: Promise<{ workspaceId: string; listingId: string }>;
-  searchParams: Promise<{ returnTo?: string | string[] }>;
-};
-
-async function DraftListing({ params, searchParams }: DraftPageProps) {
-  const { user } = await requireWorkspacePageSession();
-  const { workspaceId, listingId } = await params;
-  const database = getDatabase();
-  const data = await (async () => {
-    try {
-      const access = await getWorkspaceAccess(database, user, workspaceId);
-      const draft = await createDraftRepository(database).get(user, workspaceId, listingId);
-      return { access, draft };
-    } catch (error) {
-      if (error instanceof WorkspaceAccessError) notFound();
-      throw error;
-    }
-  })();
-  const { access, draft } = data;
-  const canEdit = access.role !== "reviewer";
-  const homeHref = workspaceHomeHref(workspaceId, access.ownerId, user.id);
-  const returnTo = safeWorkReturnTo((await searchParams).returnTo, workspaceId);
-  const returningToTask = returnTo.split("?")[0] !== `/workspaces/${workspaceId}/work`;
-
-  return (
-    <main id="main-content" tabIndex={-1} className="mx-auto w-full max-w-4xl flex-1 px-4 py-10 sm:px-6 lg:px-8">
-      <p className="text-sm font-medium text-primary [overflow-wrap:anywhere]">{access.name} · Draft listing</p>
-      <h1 className="mt-3 text-3xl font-semibold [overflow-wrap:anywhere]">{draft.title}</h1>
-      <div className="mt-5 flex flex-wrap gap-4">
-        <Link prefetch={false} href={homeHref} className="font-medium text-primary underline underline-offset-4">Return to Home</Link>
-        {canEdit && <Link prefetch={false} href={returnTo} className="font-medium text-primary underline underline-offset-4">{returningToTask ? "Return to task" : "Work → My work"}</Link>}
-        {canEdit && <Link prefetch={false} href={`/workspaces/${workspaceId}/media-packs?listingId=${encodeURIComponent(listingId)}`} className="font-medium text-primary underline underline-offset-4">Prepare listing media pack</Link>}
-        {canEdit && <Link prefetch={false} href={`/workspaces/${workspaceId}/personalisation-templates?listingId=${encodeURIComponent(listingId)}`} className="font-medium text-primary underline underline-offset-4">Configure personalisation and proof policy</Link>}
-        <Link prefetch={false} href={`/workspaces/${workspaceId}/approvals`} className="font-medium text-primary underline underline-offset-4">Work → Approvals</Link>
-        <Link prefetch={false} href={`${homeHref}#your-listings`} className="font-medium text-primary underline underline-offset-4">All workspace drafts</Link>
-      </div>
-      <section className="mt-6 rounded-xl border bg-card p-6" aria-labelledby="draft-heading">
-        <h2 id="draft-heading" className="text-xl font-semibold">{canEdit ? "Edit this draft" : "Draft details"}</h2>
-        {canEdit ? <WorkspaceDraftForm workspaceId={workspaceId} workspaceName={access.name} draft={draft} />
-          : <p className="mt-3 text-muted-foreground">Your Reviewer access allows you to view this draft.</p>}
-      </section>
-      <div id="draft-approvals" tabIndex={-1} className="mt-6 scroll-mt-6"><ApprovalDraftPanel workspaceId={workspaceId} listingId={listingId} /></div>
-    </main>
-  );
+export const metadata = { title: "Listing draft editor | PeppyPress", robots: { index: false, follow: false } };
+type Props = { params: Promise<{ workspaceId: string; listingId: string }>; searchParams: Promise<{ tab?: string | string[]; returnTo?: string | string[] }> };
+const tabs = [{ id: "details", label: "Details" }, { id: "variants", label: "Variants and prices" }, { id: "media", label: "Media" }] as const;
+async function DraftListing({ params, searchParams }: Props) {
+  const { user } = await requireWorkspacePageSession(); const { workspaceId, listingId } = await params; const query = await searchParams;
+  const data = await (async () => { try { return await getListingLibraryService().get(user, workspaceId, listingId); } catch (error) { if (error instanceof WorkspaceAccessError && [400, 403, 404].includes(error.status)) notFound(); throw error; } })();
+  const tab = listingEditorTab(query.tab), returnTo = safeListingReturnTo(query.returnTo, workspaceId), base = `/workspaces/${workspaceId}/listings/${listingId}`;
+  return <main id="main-content" tabIndex={-1} className="mx-auto w-full max-w-6xl flex-1 px-4 py-8 sm:px-6 lg:px-8"><div className="flex flex-wrap gap-5"><Link href={returnTo} prefetch={false} className={artworkLink}>{returnTo.includes("/work/") || returnTo.endsWith("/work") || returnTo.includes("/work?") ? "Return to work or task" : "Back to Your listings"}</Link><Link href={workspaceHomeHref(workspaceId, data.access.ownerId, user.id)} prefetch={false} className={artworkLink}>Return to Home</Link><Link href={`${base}/preview?${new URLSearchParams({ returnTo })}`} prefetch={false} className={artworkLink}>Saved buyer-facing preview</Link></div><p className="mt-4 text-sm font-medium text-primary">{data.listing.status === "draft" ? "Local draft editor" : "Saved listing details"}</p><h1 className="mt-3 text-3xl font-semibold [overflow-wrap:anywhere]">{data.listing.title}</h1><p className="mt-3 font-medium">Active workspace: {data.access.name}</p><p className="mt-2 break-all text-xs text-muted-foreground">Listing ID: {data.listing.id} - Title version {data.listing.titleVersion} - Editor state {data.editor.version}</p><p className="mt-3 rounded-lg border p-4 text-sm">{data.assessment.complete ? "Complete local draft: the saved content has its required inputs." : `Incomplete local draft: ${data.assessment.missing.length} ${data.assessment.missing.length === 1 ? "input needs" : "inputs need"} attention.`} Saving and previewing prepare this record in PeppyPress.</p><ListingEditorLinks workspaceId={workspaceId} listingId={listingId} canEdit={data.permissions.canEdit} />{data.permissions.canEdit ? <><nav aria-label="Draft editor sections" className="mt-6"><ul className="flex flex-wrap gap-2">{tabs.map((item) => { const count = data.assessment.missing.filter((missing) => missing.tab === item.id).length; return <li key={item.id}><Link href={`${base}?${new URLSearchParams({ tab: item.id, returnTo })}`} prefetch={false} aria-current={item.id === tab ? "page" : undefined} className="inline-flex min-h-11 items-center rounded-lg border px-4 py-2 text-sm font-semibold aria-[current]:border-primary aria-[current]:bg-accent focus-visible:outline-2 focus-visible:outline-offset-2">{item.label}{count ? ` (${count} missing)` : ""}</Link></li>; })}</ul></nav><section className={artworkCard + " mt-5"}><ListingDraftEditor key={`${workspaceId}:${listingId}:${data.editor.version}:${data.listing.titleVersion}`} workspaceId={workspaceId} data={data} tab={tab} /></section></> : <><p className="mt-5 text-sm">{data.access.role === "reviewer" ? "Your Reviewer access allows you to inspect this saved draft and its listing-bound preview." : "This listing is not a draft; its saved local content is read-only here."}</p><ListingBuyerPreview data={data} /></>}{data.listing.status === "draft" && <div id="draft-approvals" tabIndex={-1} className="mt-6 scroll-mt-6"><ApprovalDraftPanel workspaceId={workspaceId} listingId={listingId} /></div>}</main>;
 }
-
-export default function DraftListingPage(props: DraftPageProps) {
-  return <Suspense fallback={<p role="status" className="p-6">Loading draft…</p>}><DraftListing {...props} /></Suspense>;
-}
+export default function DraftListingPage(props: Props) { return <Suspense fallback={<p role="status" className="p-6">Loading the saved listing draft...</p>}><DraftListing {...props} /></Suspense>; }

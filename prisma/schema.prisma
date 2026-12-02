@@ -151,6 +151,7 @@ model Workspace {
   catalogueSkus          CatalogueSku[]
   pricingProfiles        PricingProfile[]
   supplierAccounts       SupplierAccountConnection[]
+  listingEditors         ListingEditorState[]
 
   // Retaining the legacy owner on resources also proves workspace assignment.
   @@unique([id, ownerId])
@@ -309,6 +310,7 @@ model Listing {
   mediaPacks MediaPack[]
   personalisationTemplate PersonalisationTemplate?
   productLinks ProductListingLink[]
+  editorState ListingEditorState?
 
   @@unique([id, ownerId])
   @@unique([id, workspaceId])
@@ -439,6 +441,7 @@ model Shop {
   supplierConnectionEvents SupplierConnectionEvent[]
   mediaPacks MediaPack[]
   productLinks ProductListingLink[]
+  listingEditors ListingEditorState[]
 
   @@unique([id, ownerId])
   @@unique([id, workspaceId])
@@ -1930,7 +1933,9 @@ model MediaPackVersion {
   pack MediaPack @relation(fields: [packId, workspaceId], references: [id, workspaceId], onDelete: NoAction, onUpdate: NoAction)
   revision MediaPackRevision @relation(fields: [revisionId, packId, workspaceId], references: [id, packId, workspaceId], onDelete: NoAction, onUpdate: NoAction)
   heroReview MediaHeroReview? @relation(fields: [heroReviewId, packId, workspaceId], references: [id, packId, workspaceId], onDelete: NoAction, onUpdate: NoAction)
+  listingEditors ListingEditorState[]
 
+  @@unique([id, workspaceId], map: "media_pack_versions_editor_scope_key")
   @@unique([packId, number], map: "media_pack_versions_number_key")
   @@unique([revisionId, packId, workspaceId], map: "media_pack_versions_revision_scope_key")
   @@map("media_pack_versions")
@@ -2058,6 +2063,7 @@ model Product {
   events ProductEvent[]
   collections CollectionProduct[]
   setComponents ProductSetComponent[]
+  listingEditors ListingEditorState[]
 
   @@unique([id, workspaceId], map: "products_scope_key")
   @@unique([workspaceId, requestKey], map: "products_request_key")
@@ -2668,4 +2674,38 @@ model SupplierConnectionEvent {
 
   @@index([workspaceId, createdAt], map: "supplier_connection_events_workspace_created_idx")
   @@map("supplier_connection_events")
+}
+
+// Rich draft content extends the canonical Listing; it never duplicates its title or ownership.
+model ListingEditorState {
+  listingId String @id @map("listing_id")
+  workspaceId String @map("workspace_id")
+  version Int @default(1)
+  productId String? @map("product_id") @db.Uuid
+  shopId String? @map("shop_id")
+  channel String? @db.VarChar(16)
+  market String @default("GB") @db.VarChar(2)
+  currency String @default("GBP") @db.VarChar(3)
+  description String @default("") @db.VarChar(10000)
+  tags Json @db.JsonB
+  variants Json @db.JsonB
+  mediaPackVersionId String? @map("media_pack_version_id") @db.Uuid
+  createRequestKey String? @map("create_request_key") @db.Uuid
+  createFingerprint String? @map("create_fingerprint") @db.VarChar(64)
+  lastRequestKey String? @map("last_request_key") @db.Uuid
+  lastFingerprint String? @map("last_fingerprint") @db.VarChar(64)
+  actorId String @map("actor_id")
+  actorName String @map("actor_name")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  listing Listing @relation(fields: [listingId, workspaceId], references: [id, workspaceId], onDelete: Cascade, onUpdate: NoAction)
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  product Product? @relation(fields: [productId, workspaceId], references: [id, workspaceId], onDelete: NoAction, onUpdate: NoAction)
+  shop Shop? @relation(fields: [shopId, workspaceId], references: [id, workspaceId], onDelete: NoAction, onUpdate: NoAction)
+  mediaPackVersion MediaPackVersion? @relation(fields: [mediaPackVersionId, workspaceId], references: [id, workspaceId], onDelete: NoAction, onUpdate: NoAction)
+
+  @@unique([listingId, workspaceId], map: "listing_editor_states_scope_key")
+  @@unique([workspaceId, createRequestKey], map: "listing_editor_states_create_request_key")
+  @@index([workspaceId, shopId, channel], map: "listing_editor_states_destination_idx")
+  @@map("listing_editor_states")
 }

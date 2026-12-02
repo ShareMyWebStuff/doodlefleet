@@ -76,7 +76,7 @@ export function WorkspaceHome({ home, workspaces, user, isPersonal, milestoneOpt
 
     <div className="mt-7 grid items-start gap-5 lg:grid-cols-2">
       <section id="your-listings" tabIndex={-1} className="min-w-0 scroll-mt-6 rounded-xl border bg-card p-5 text-card-foreground sm:p-6" aria-labelledby="drafts-heading">
-        <h2 id="drafts-heading" className="text-xl font-semibold">Your listings</h2><p className="mt-2 text-sm text-muted-foreground">Recent drafts in {access.name}.</p>
+        <Link href={`${workspacePath}/listings`} prefetch={false} className={textLink}>Open the searchable listing library</Link><h2 id="drafts-heading" className="text-xl font-semibold">Your listings</h2><p className="mt-2 text-sm text-muted-foreground">Recent drafts in {access.name}.</p>
         {home.recentDrafts.length ? <ul className="mt-4 divide-y">{home.recentDrafts.map((draft) => <li key={draft.id} className="py-3"><Link href={`${workspacePath}/listings/${draft.id}`} prefetch={false} className={textLink}>{draft.title}</Link><p className="mt-1 text-xs text-muted-foreground">Edited <time dateTime={draft.updatedAt.toISOString()}>{draft.updatedAt.toISOString().replace("T", " ").slice(0, 16)} UTC</time></p></li>)}</ul> : <p className="mt-4 text-muted-foreground">No drafts yet.</p>}
         {counts.drafts > home.recentDrafts.length && <p className="mt-4 text-sm text-muted-foreground">Showing the {home.recentDrafts.length} most recently edited of {counts.drafts} drafts.</p>}
       </section>

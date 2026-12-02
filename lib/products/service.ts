@@ -392,11 +392,18 @@ export function createProductService(configuration: {
           throw new ProductValidationError("listingId", "This listing and shop destination already belongs to another product.", 409);
         const person = await getVerifiedWorkspaceActor(transaction, actor);
         const at = now();
-        const link = await transaction.productListingLink.create({
-          data: {
-            workspaceId, productId: id, variantId, listingId, shopId, channel: "etsy", actorId: person.id, actorName: person.name, createdAt: at
-          }
-        });
+        let link;
+        try {
+          link = await transaction.productListingLink.create({
+            data: {
+              workspaceId, productId: id, variantId, listingId, shopId, channel: "etsy", actorId: person.id, actorName: person.name, createdAt: at
+            }
+          });
+        } catch (error) {
+          if (error instanceof Error && error.message.includes("This listing editor retains another product"))
+            throw new ProductValidationError("listingId", "This draft already chooses another product. Start a separate draft for a different product.", 409);
+          throw error;
+        }
         await event(transaction, workspaceId, id, variantId, person, "listing_linked", { linkId: link.id, listingId, shopId, channel: "etsy", sku: variant.sku }, at);
         return read(transaction, access, id);
       });
