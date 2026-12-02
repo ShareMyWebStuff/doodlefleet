@@ -77,6 +77,7 @@ test("Prisma transaction queries never overlap on one pg connection, including r
       });
       assert.equal(result.creator.id, actor.id);
       assert.equal(result.assignee?.id, actor.id);
+      assert.ok(result.listing);
       assert.equal(result.listing.id, draft.id);
       assert.ok(result.events.length >= 1);
     });

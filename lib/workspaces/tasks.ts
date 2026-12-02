@@ -15,7 +15,7 @@ const taskSelect = {
   dueDate: true, status: true, nextAction: true, version: true, createdAt: true, updatedAt: true,
   creator: { select: personSelect }, assignee: { select: personSelect },
   listing: { select: { id: true, title: true, status: true } },
-  approvalRequest: { select: { id: true, status: true, titleVersion: true } },
+  approvalRequest: { select: { id: true, status: true, titleVersion: true, subjectKind: true, supplierSample: { select: { id: true, optionId: true, option: { select: { name: true } } } } } },
   briefIssue: { select: { briefId: true, brief: { select: { title: true } } } },
   completions: {
     select: { id: true, evidence: true, actorId: true, actorName: true, createdAt: true },
@@ -35,7 +35,7 @@ export type TaskRecord = Omit<StoredTask, "dueDate" | "status" | "listing" | "ki
   needsReassignment: boolean;
   listing: StoredTask["listing"] | null;
   kind: "checklist" | "approval";
-  approvalRequest: { id: string; status: ApprovalStatus; titleVersion: number } | null;
+  approvalRequest: (NonNullable<StoredTask["approvalRequest"]> & { status: ApprovalStatus }) | null;
 };
 type TaskEventName = "created" | "updated" | "assigned" | "status_changed" | "completed" | "reopened";
 
@@ -128,7 +128,7 @@ function taskRecord(task: StoredTask, eligibleIds: ReadonlySet<string>): TaskRec
   const assigneeEligible = task.assigneeId !== null && eligibleIds.has(task.assigneeId);
   return {
     ...task, status: task.status as TaskStatus, dueDate: calendarDate(task.dueDate), assigneeEligible,
-    listing: task.listing.status === "draft" ? task.listing : null,
+    listing: task.listing?.status === "draft" ? task.listing : null,
     kind: task.kind as "checklist" | "approval",
     approvalRequest: task.approvalRequest ? { ...task.approvalRequest, status: task.approvalRequest.status as ApprovalStatus } : null,
     needsReassignment: task.status !== "completed" && task.assigneeId !== null && !assigneeEligible,

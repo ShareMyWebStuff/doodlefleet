@@ -8,19 +8,23 @@ import {
 import { ApprovalPolicyError, parseApprovalFilters, type ApprovalStatus } from "@/lib/workspaces/approval-policy";
 import { TaskPolicyError, validateTaskDate } from "@/lib/workspaces/task-policy";
 import { personalisationHash, personalisationRevision, type PersonalisationSnapshot } from "@/lib/personalisation/policy";
+import { supplierInteger, type SupplierApprovalSnapshot } from "@/lib/suppliers/policy";
 
 const reviewInclude = {
   listing: { select: { id: true, title: true, titleVersion: true, status: true } },
   personalisationRevision: { include: { template: { select: { currentRevision: true } } } },
+  supplierSample: { include: { option: { select: { withdrawnAt: true } } } },
+  supplierInspection: true,
   events: { orderBy: [{ sequence: "asc" }, { id: "asc" }], select: { id: true, event: true, actorId: true, actorName: true, details: true, createdAt: true } },
 } as const satisfies Prisma.ApprovalRequestInclude;
 type StoredApproval = Prisma.ApprovalRequestGetPayload<{ include: typeof reviewInclude }>;
 type Person = { id: string; name: string };
 type ApprovalEventName = "requested" | "approver_authorized" | "approved" | "changes_requested" | "superseded";
 export type ApprovalRecord = {
-  id: string; workspaceId: string; listingId: string; titleVersion: number;
-  subjectKind: "title" | "personalisation";
+  id: string; workspaceId: string; listingId: string | null; titleVersion: number;
+  subjectKind: "title" | "personalisation" | "supplier_spend" | "supplier_quality";
   personalisation: { templateId: string; revisionId: string; revision: number; currentRevision: number; snapshot: PersonalisationSnapshot } | null;
+  supplier: { optionId: string; sampleId: string; inspectionId: string | null; revision: number; currentRevision: number; snapshot: SupplierApprovalSnapshot } | null;
   submittedTitle: string; previousTitle: string | null; changeSummary: string; dueDate: string; status: ApprovalStatus;
   requester: Person; approver: Person;
   decision: { actorId: string; actorName: string; decision: "approved" | "changes_requested"; reason: string; createdAt: Date } | null;
@@ -59,7 +63,8 @@ function record(request: StoredApproval, access: WorkspaceAccess, actor: Workspa
   const liveVersion = currentSubject(request);
   return {
     id: request.id, workspaceId: request.workspaceId, listingId: request.listingId, titleVersion: request.titleVersion,
-    subjectKind: request.subjectKind as "title" | "personalisation", personalisation: request.personalisationRevision && request.subjectSnapshot ? { templateId: request.personalisationRevision.templateId, revisionId: request.personalisationRevision.id, revision: request.personalisationRevision.number, currentRevision: request.personalisationRevision.template.currentRevision, snapshot: JSON.parse(JSON.stringify(request.subjectSnapshot)) as PersonalisationSnapshot } : null,
+    subjectKind: request.subjectKind as ApprovalRecord["subjectKind"], personalisation: request.personalisationRevision && request.subjectSnapshot ? { templateId: request.personalisationRevision.templateId, revisionId: request.personalisationRevision.id, revision: request.personalisationRevision.number, currentRevision: request.personalisationRevision.template.currentRevision, snapshot: JSON.parse(JSON.stringify(request.subjectSnapshot)) as PersonalisationSnapshot } : null,
+    supplier: request.supplierSample && request.subjectSnapshot ? { optionId: request.supplierSample.optionId, sampleId: request.supplierSample.id, inspectionId: request.supplierInspectionId, revision: request.supplierInspection?.number ?? 1, currentRevision: request.subjectKind === "supplier_quality" ? request.supplierSample.currentInspection : 1, snapshot: JSON.parse(JSON.stringify(request.subjectSnapshot)) as SupplierApprovalSnapshot } : null,
     submittedTitle: request.submittedTitle, previousTitle: request.previousTitle, changeSummary: request.changeSummary,
     dueDate: request.dueDate.toISOString().slice(0, 10), status: request.status as ApprovalStatus,
     requester: { id: request.requesterId, name: request.requesterName }, approver: { id: request.approverId, name: request.approverName },
@@ -67,11 +72,11 @@ function record(request: StoredApproval, access: WorkspaceAccess, actor: Workspa
       ? { actorId: request.decisionActorId, actorName: request.decisionActorName, decision: request.status, reason: request.decisionReason ?? "", createdAt: request.decisionAt } : null,
     taskId: request.taskId, canDecide: request.status === "pending" && liveVersion && canAct(request, access, actor),
     canAuthorize: access.role === "owner" && request.status === "pending" && liveVersion,
-    currentTitleVersion: request.listing.titleVersion, currentTitle: request.listing.status === "draft" ? request.listing.title : null,
+    currentTitleVersion: request.listing?.titleVersion ?? request.titleVersion, currentTitle: request.listing?.status === "draft" ? request.listing.title : null,
     authorizedById: request.authorizedById, authorizedAt: request.authorizedAt, createdAt: request.createdAt, events: request.events,
   };
 }
-function currentSubject(request: StoredApproval) { return request.subjectKind === "personalisation" ? Boolean(request.personalisationRevision && request.personalisationRevision.number === request.personalisationRevision.template.currentRevision) : request.listing.status === "draft" && request.listing.titleVersion === request.titleVersion && request.listing.title === request.submittedTitle; }
+function currentSubject(request: StoredApproval) { if (request.subjectKind === "supplier_spend" || request.subjectKind === "supplier_quality") return Boolean(request.supplierSample && !request.supplierSample.option.withdrawnAt && (request.subjectKind === "supplier_spend" || request.supplierInspection?.number === request.supplierSample.currentInspection)); return request.subjectKind === "personalisation" ? Boolean(request.personalisationRevision && request.personalisationRevision.number === request.personalisationRevision.template.currentRevision) : Boolean(request.listing && request.listing.status === "draft" && request.listing.titleVersion === request.titleVersion && request.listing.title === request.submittedTitle); }
 async function findRequest(transaction: Prisma.TransactionClient, access: WorkspaceAccess, actor: WorkspaceActor, id: string): Promise<StoredApproval> {
   if (typeof id !== "string" || !id || id.length > 200) throw new WorkspaceAccessError(404, "Approval request not found.");
   const request = await transaction.approvalRequest.findFirst({
@@ -108,7 +113,7 @@ async function appendApprovalEvent(transaction: Prisma.TransactionClient, id: st
 async function notifyOwner(transaction: Prisma.TransactionClient, request: { id: string; titleVersion: number; submittedTitle: string; subjectKind?: string; personalisationRevision?: { number: number } | null }, ownerId: string, event: "requested" | "approved" | "changes_requested" | "superseded", at: Date) {
   const label = event === "requested" ? "submitted for review" : event === "approved" ? "approved" : event === "changes_requested" ? "returned with changes requested" : "superseded by a draft change";
   await transaction.approvalNotification.create({ data: {
-    approvalRequestId: request.id, recipientId: ownerId, event, message: `“${request.submittedTitle}” (${request.subjectKind === "personalisation" ? `personalisation version ${request.personalisationRevision?.number ?? ""}` : `title version ${request.titleVersion}`}) was ${label}. Open the approval request to review the details.`, createdAt: at,
+    approvalRequestId: request.id, recipientId: ownerId, event, message: `“${request.submittedTitle}” (${request.subjectKind === "personalisation" ? `personalisation version ${request.personalisationRevision?.number ?? ""}` : request.subjectKind === "supplier_spend" ? "sample spend" : request.subjectKind === "supplier_quality" ? `sample quality version ${request.titleVersion}` : `title version ${request.titleVersion}`}) was ${label}. Open the approval request to review the details.`, createdAt: at,
   } });
 }
 async function taskEvent(transaction: Prisma.TransactionClient, taskId: string, actor: Person, event: string, details: Prisma.InputJsonObject, createdAt: Date) {
@@ -136,7 +141,7 @@ async function correctionAssignee(transaction: Prisma.TransactionClient, workspa
 async function openCorrectionTask(transaction: Prisma.TransactionClient, request: StoredApproval, ownerId: string, actor: Person, reason: string, at: Date) {
   const assigneeId = await correctionAssignee(transaction, request.workspaceId, ownerId, request.requesterId);
   const task = await transaction.workspaceTask.findUniqueOrThrow({ where: { id: request.taskId }, select: { assigneeId: true, status: true } });
-  const nextAction = `Changes requested: ${reason}\n${request.subjectKind === "personalisation" ? `Edit the personalisation design and policy at /workspaces/${request.workspaceId}/personalisation-templates/${request.personalisationRevision?.templateId} and request approval for a new version.` : "Edit the draft and request approval for a new title version."}`.slice(0, 2000);
+  const nextAction = `Changes requested: ${reason}\n${request.supplierSample ? `Review the sample at /workspaces/${request.workspaceId}/suppliers/options/${request.supplierSample.optionId}/samples/${request.supplierSample.id}. ${request.subjectKind === "supplier_quality" ? "Record a revised inspection before requesting quality approval again." : "Create a new sample for changed spend terms; quality approval never authorises spending."}` : request.subjectKind === "personalisation" ? `Edit the personalisation design and policy at /workspaces/${request.workspaceId}/personalisation-templates/${request.personalisationRevision?.templateId} and request approval for a new version.` : "Edit the draft and request approval for a new title version."}`.slice(0, 2000);
   await transaction.workspaceTask.update({ where: { id: request.taskId }, data: { status: "blocked", assigneeId, nextAction, version: { increment: 1 }, updatedAt: at } });
   await taskEvent(transaction, request.taskId, actor, "status_changed", { from: task.status, to: "blocked", source: "approval", nextAction }, at);
   if (assigneeId !== task.assigneeId) await taskEvent(transaction, request.taskId, actor, "assigned", { from: task.assigneeId, to: assigneeId, source: "approval" }, at);
@@ -167,6 +172,30 @@ export async function supersedePersonalisationApprovalsInTransaction(transaction
   const person = await getVerifiedWorkspaceActor(transaction, actor);
   const pending = await transaction.approvalRequest.findMany({ where: { workspaceId, subjectKind: "personalisation", personalisationRevision: { templateId }, status: "pending" }, include: reviewInclude });
   for (const request of pending) { await transaction.approvalRequest.update({ where: { id: request.id }, data: { status: "superseded", updatedAt: at } }); await appendApprovalEvent(transaction, request.id, person, "superseded", { subjectKind: "personalisation", personalisationRevision: request.personalisationRevision!.number, nextRevision }, at); await closeApprovalTask(transaction, request.taskId, person, `Personalisation design and policy version ${request.personalisationRevision!.number} was superseded. A new version needs a new explicit review.`, at); await notifyOwner(transaction, request, (await transaction.workspace.findUniqueOrThrow({ where: { id: workspaceId }, select: { ownerId: true } })).ownerId, "superseded", at); }
+}
+
+export async function requestSupplierApprovalInTransaction(transaction: Prisma.TransactionClient, access: WorkspaceAccess, actor: WorkspaceActor, input: { sampleId: string; inspectionId?: string; snapshot: SupplierApprovalSnapshot; approverId?: unknown; dueDate: unknown; changeSummary: unknown }, at: Date): Promise<ApprovalRecord> {
+  const kind = input.snapshot.subjectKind;
+  const existing = await transaction.approvalRequest.findFirst({ where: { workspaceId: access.id, subjectKind: kind, supplierSampleId: input.sampleId, ...(kind === "supplier_quality" ? { supplierInspectionId: input.inspectionId } : {}) }, include: reviewInclude });
+  if (existing) return record(existing, access, actor);
+  const sample = await transaction.supplierSample.findFirst({ where: { id: input.sampleId, workspaceId: access.id }, include: { option: true } });
+  if (!sample || sample.option.withdrawnAt) throw new WorkspaceAccessError(409, "Request review for a current supplier option and its exact sample.");
+  const inspection = kind === "supplier_quality" ? await transaction.supplierInspection.findFirst({ where: { id: input.inspectionId, sampleId: sample.id, workspaceId: access.id, number: sample.currentInspection } }) : null;
+  if (kind === "supplier_quality" && !inspection) throw new WorkspaceAccessError(409, "Request quality review for the current recorded inspection.");
+  const person = await getVerifiedWorkspaceActor(transaction, actor); const approver = await namedApprover(transaction, access, input.approverId); const dueDate = approvalDate(input.dueDate); const changeSummary = text(input.changeSummary, "Change summary", 2000); const revision = inspection?.number ?? 1;
+  if (kind === "supplier_quality") { const prior = await transaction.approvalRequest.findMany({ where: { workspaceId: access.id, subjectKind: kind, supplierSampleId: sample.id, status: "changes_requested", task: { status: { not: "completed" } } } }); for (const request of prior) await closeApprovalTask(transaction, request.taskId, person, `Quality evidence revised and resubmitted as inspection ${revision}. Earlier findings remain in the decision history.`, at); }
+  const title = `${kind === "supplier_spend" ? "Sample spend" : `Sample quality inspection ${revision}`}: ${sample.option.name}`;
+  const task = await transaction.workspaceTask.create({ data: { workspaceId: access.id, listingId: null, creatorId: person.id, assigneeId: access.ownerId, kind: "approval", checklistSourceId: "PP005", title: title.slice(0, 200), expectedEvidence: kind === "supplier_spend" ? `Record an explicit decision for ${sample.currency} ${(sample.plannedCostMinor / 100).toFixed(2)} sample spend. This decision does not approve quality or place an external order.` : "Inspect the exact sample reference, quality findings and retained private photos; explicitly approve or request changes. This decision does not authorise spending.", evidenceRequired: true, dueDate, status: "open", nextAction: `${approver.name} must decide the exact ${kind === "supplier_spend" ? "sample spend" : "quality inspection"} in the linked approval request.`, createdAt: at, updatedAt: at }, select: { id: true } });
+  const request = await transaction.approvalRequest.create({ data: { workspaceId: access.id, listingId: null, titleVersion: revision, subjectKind: kind, subjectSnapshot: JSON.parse(JSON.stringify(input.snapshot)) as Prisma.InputJsonObject, supplierSampleId: sample.id, supplierInspectionId: inspection?.id ?? null, submittedTitle: title, requesterId: person.id, requesterName: person.name, approverId: approver.id, approverName: approver.name, authorizedById: approver.role === "reviewer" ? person.id : null, authorizedAt: approver.role === "reviewer" ? at : null, dueDate, changeSummary, taskId: task.id, createdAt: at, updatedAt: at }, include: reviewInclude });
+  await appendApprovalEvent(transaction, request.id, person, "requested", { subjectKind: kind, supplierRevision: revision, sampleId: sample.id, approverId: approver.id, reviewerAuthorizedBy: approver.role === "reviewer" ? person.id : null }, at);
+  await taskEvent(transaction, task.id, person, "created", { source: "approval", approvalRequestId: request.id, subjectKind: kind, sampleId: sample.id, assigneeId: access.ownerId }, at);
+  await notifyOwner(transaction, request, access.ownerId, "requested", at);
+  return record(await findRequest(transaction, access, actor, request.id), access, actor);
+}
+
+export async function supersedeSupplierApprovalsInTransaction(transaction: Prisma.TransactionClient, access: WorkspaceAccess, actor: WorkspaceActor, optionId: string, at: Date) {
+  const person = await getVerifiedWorkspaceActor(transaction, actor); const requests = await transaction.approvalRequest.findMany({ where: { workspaceId: access.id, subjectKind: { in: ["supplier_spend", "supplier_quality"] }, status: "pending", supplierSample: { optionId } }, include: reviewInclude });
+  for (const request of requests) { await transaction.approvalRequest.update({ where: { id: request.id }, data: { status: "superseded", updatedAt: at } }); await appendApprovalEvent(transaction, request.id, person, "superseded", { subjectKind: request.subjectKind, sampleId: request.supplierSampleId, optionId, reason: "supplier_option_withdrawn" }, at); await closeApprovalTask(transaction, request.taskId, person, "This supplier option was withdrawn; its pending spend/quality review is superseded. Original specifications and evidence remain in history.", at); await notifyOwner(transaction, request, access.ownerId, "superseded", at); }
 }
 
 /** Caller holds the workspace lock and has authorised the listing write. */
@@ -296,17 +325,18 @@ export function createApprovalRepository(database: PrismaClient, config: { now?:
     },
     decide(actor: WorkspaceActor, workspaceId: string, id: string, input: unknown): Promise<ApprovalRecord> {
       return withWorkspaceAccess(database, actor, workspaceId, "approvals:read", async (transaction, access) => {
-        const data = fields(input, ["titleVersion", "personalisationRevision", "decision", "reason"]);
+        const data = fields(input, ["titleVersion", "personalisationRevision", "supplierRevision", "decision", "reason"]);
         const expectedVersion = titleVersion(data.titleVersion);
         const request = await findRequest(transaction, access, actor, id);
         // Authority is rechecked even for retries of a terminal decision.
         if (!canAct(request, access, actor)) throw new WorkspaceAccessError(403, "Only the named, currently authorised merchant approver can decide this request.");
-        if (expectedVersion !== request.titleVersion || !currentSubject(request) || (request.subjectKind === "personalisation" && personalisationRevision(data.personalisationRevision) !== request.personalisationRevision?.number)) {
-          throw new WorkspaceAccessError(409, request.subjectKind === "personalisation" ? `This personalisation request is stale. Current revision: ${request.personalisationRevision?.template.currentRevision}. Open a review of the current design and policy.` : "This request no longer matches the current draft. Review a new request for the current title.");
+        if (expectedVersion !== request.titleVersion || !currentSubject(request) || (request.subjectKind === "personalisation" && personalisationRevision(data.personalisationRevision) !== request.personalisationRevision?.number) || (request.supplierSample && supplierInteger(data.supplierRevision, "supplierRevision", 2_147_483_647, 1) !== (request.supplierInspection?.number ?? 1))) {
+          throw new WorkspaceAccessError(409, request.supplierSample ? "This supplier review is stale or its option is withdrawn. Open the current sample and inspection before deciding." : request.subjectKind === "personalisation" ? `This personalisation request is stale. Current revision: ${request.personalisationRevision?.template.currentRevision}. Open a review of the current design and policy.` : "This request no longer matches the current draft. Review a new request for the current title.");
         }
         if (data.decision !== "approved" && data.decision !== "changes_requested") throw new WorkspaceAccessError(400, "Choose approval or request changes.");
         if (request.status === data.decision) return record(request, access, actor);
         if (request.status !== "pending") throw new WorkspaceAccessError(409, "This request already has an outcome and cannot be decided again.");
+        if (data.decision === "approved" && request.subjectKind === "supplier_quality" && !request.supplierInspection?.overallPass) throw new WorkspaceAccessError(400, "A failed quality inspection cannot be signed off. Request changes and record a revised inspection.");
         const reason = data.reason === undefined && data.decision === "approved" ? "" : data.reason;
         if (typeof reason !== "string" || reason.trim().length > 4000 || (data.decision === "changes_requested" && !reason.trim())) {
           throw new WorkspaceAccessError(400, "Explain requested changes using up to 4000 characters. An approval note is optional.");
@@ -326,7 +356,7 @@ export function createApprovalRepository(database: PrismaClient, config: { now?:
           await transaction.personalisationVersion.create({ data: { templateId: revision.templateId, workspaceId, number: (previous?.number ?? 0) + 1, revisionId: revision.id, previewId: preview.id, approvalRequestId: request.id, snapshot: request.subjectSnapshot as Prisma.InputJsonObject, snapshotHash: personalisationHash(request.subjectSnapshot), effectiveAt: at, actorId: person.id, actorName: person.name, createdAt: at } });
         }
         await appendApprovalEvent(transaction, id, person, data.decision, { titleVersion: expectedVersion, reason: reason.trim() }, at);
-        if (data.decision === "approved") await closeApprovalTask(transaction, request.taskId, person, `Approved ${request.subjectKind === "personalisation" ? `personalisation design and policy version ${request.personalisationRevision?.number}` : `title version ${expectedVersion}`}. ${reason.trim()}`, at);
+        if (data.decision === "approved") await closeApprovalTask(transaction, request.taskId, person, `Approved ${request.subjectKind === "supplier_spend" ? "only the exact sample spend; this is not a quality signoff" : request.subjectKind === "supplier_quality" ? `only sample quality inspection ${request.supplierInspection?.number}; this does not authorise spending` : request.subjectKind === "personalisation" ? `personalisation design and policy version ${request.personalisationRevision?.number}` : `title version ${expectedVersion}`}. ${reason.trim()}`, at);
         else await openCorrectionTask(transaction, request, access.ownerId, person, reason.trim(), at);
         await notifyOwner(transaction, request, access.ownerId, data.decision, at);
         return record(await findRequest(transaction, access, actor, id), access, actor);

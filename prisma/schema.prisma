@@ -145,6 +145,7 @@ model Workspace {
   mediaPacks             MediaPack[]
   personalisationTemplates PersonalisationTemplate[]
   products               Product[]
+  suppliers              Supplier[]
 
   // Retaining the legacy owner on resources also proves workspace assignment.
   @@unique([id, ownerId])
@@ -206,7 +207,7 @@ model WorkspaceAccessAudit {
 model WorkspaceTask {
   id                String    @id @default(uuid())
   workspaceId       String    @map("workspace_id")
-  listingId         String    @map("listing_id")
+  listingId         String?   @map("listing_id")
   creatorId         String    @map("creator_id")
   assigneeId        String?   @map("assignee_id")
   checklistSourceId String    @map("checklist_source_id") @db.VarChar(5)
@@ -221,7 +222,7 @@ model WorkspaceTask {
   createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt         DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
   workspace         Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade, onUpdate: NoAction)
-  listing           Listing   @relation(fields: [listingId, workspaceId], references: [id, workspaceId], onDelete: NoAction, onUpdate: NoAction)
+  listing           Listing?  @relation(fields: [listingId, workspaceId], references: [id, workspaceId], onDelete: NoAction, onUpdate: NoAction)
   creator           User      @relation("WorkspaceTaskCreator", fields: [creatorId], references: [id], onDelete: NoAction, onUpdate: NoAction)
   assignee          User?     @relation("WorkspaceTaskAssignee", fields: [assigneeId], references: [id], onDelete: NoAction, onUpdate: NoAction)
   completions       WorkspaceTaskCompletion[]
@@ -331,12 +332,14 @@ model ListingTitleVersion {
 model ApprovalRequest {
   id                 String   @id @default(uuid())
   workspaceId        String   @map("workspace_id")
-  listingId          String   @map("listing_id")
+  listingId          String?  @map("listing_id")
   titleVersion       Int      @map("title_version")
   subjectKind        String   @default("title") @map("subject_kind") @db.VarChar(24)
   subjectSnapshot    Json?    @map("subject_snapshot") @db.JsonB
   personalisationRevisionId String? @unique @map("personalisation_revision_id") @db.Uuid
   personalisationPreviewId String? @map("personalisation_preview_id") @db.Uuid
+  supplierSampleId String? @map("supplier_sample_id") @db.Uuid
+  supplierInspectionId String? @unique @map("supplier_inspection_id") @db.Uuid
   submittedTitle     String   @map("submitted_title")
   previousTitle      String?  @map("previous_title")
   requesterId        String   @map("requester_id")
@@ -356,17 +359,20 @@ model ApprovalRequest {
   createdAt          DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt          DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
   workspace          Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade, onUpdate: NoAction)
-  listing            Listing @relation(fields: [listingId, workspaceId], references: [id, workspaceId], onDelete: NoAction, onUpdate: NoAction)
-  snapshot           ListingTitleVersion @relation(fields: [listingId, titleVersion], references: [listingId, titleVersion], onDelete: NoAction, onUpdate: NoAction)
+  listing            Listing? @relation(fields: [listingId, workspaceId], references: [id, workspaceId], onDelete: NoAction, onUpdate: NoAction)
+  snapshot           ListingTitleVersion? @relation(fields: [listingId, titleVersion], references: [listingId, titleVersion], onDelete: NoAction, onUpdate: NoAction)
   task               WorkspaceTask @relation(fields: [taskId, workspaceId], references: [id, workspaceId], onDelete: NoAction, onUpdate: NoAction)
   events             ApprovalEvent[]
   notifications      ApprovalNotification[]
   personalisationRevision PersonalisationRevision? @relation(fields: [personalisationRevisionId, workspaceId], references: [id, workspaceId], onDelete: NoAction, onUpdate: NoAction)
   personalisationPreview PersonalisationPreview? @relation(fields: [personalisationPreviewId, personalisationRevisionId, workspaceId], references: [id, revisionId, workspaceId], onDelete: NoAction, onUpdate: NoAction)
   effectivePersonalisation PersonalisationVersion?
+  supplierSample SupplierSample? @relation(fields: [supplierSampleId, workspaceId], references: [id, workspaceId], onDelete: NoAction, onUpdate: NoAction)
+  supplierInspection SupplierInspection? @relation(fields: [supplierInspectionId, supplierSampleId, workspaceId], references: [id, sampleId, workspaceId], onDelete: NoAction, onUpdate: NoAction)
 
   @@unique([id, workspaceId], map: "approval_requests_id_scope_key")
   @@unique([personalisationRevisionId, workspaceId], map: "approval_requests_personalisation_scope_key")
+  @@unique([supplierInspectionId, supplierSampleId, workspaceId], map: "approval_requests_supplier_inspection_scope_key")
   @@unique([taskId, workspaceId], map: "approval_requests_task_workspace_key")
   @@index([workspaceId, approverId, status], map: "approval_requests_workspace_approver_status_idx")
   @@map("approval_requests")
@@ -1475,6 +1481,8 @@ model PrintApproval {
   render ArtworkRender @relation(fields: [renderId, workspaceId], references: [id, workspaceId], onDelete: NoAction, onUpdate: NoAction)
   sceneAssignments SceneAssignment[]
   personalisationRevisions PersonalisationRevision[]
+  supplierSamples SupplierSample[]
+  supplierMappings SupplierVariantMapping[]
 
   @@unique([id, workspaceId], map: "print_approvals_id_scope_key")
   @@unique([revisionId, workspaceId], map: "print_approvals_scope_key")
@@ -2061,6 +2069,8 @@ model ProductVariant {
   product Product @relation(fields: [productId, workspaceId], references: [id, workspaceId], onDelete: NoAction, onUpdate: NoAction)
   links ProductListingLink[]
   events ProductEvent[]
+  supplierSamples SupplierSample[]
+  supplierMappings SupplierVariantMapping[]
 
   @@unique([id, productId, workspaceId], map: "product_variants_scope_key")
   @@unique([workspaceId, sku], map: "product_variants_sku_key")
@@ -2106,4 +2116,204 @@ model ProductEvent {
 
   @@index([productId, createdAt], map: "product_events_product_created_idx")
   @@map("product_events")
+}
+
+// Supplier statements are recorded evidence, not live provider capabilities.
+// Each option keeps its exact terms; changed specifications need a new option.
+model Supplier {
+  id String @id @default(uuid()) @db.Uuid
+  workspaceId String @map("workspace_id")
+  name String @db.VarChar(200)
+  nameKey String @map("name_key") @db.VarChar(200)
+  website String? @db.VarChar(2000)
+  creatorId String @map("creator_id")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  options SupplierOption[]
+
+  @@unique([id, workspaceId], map: "suppliers_scope_key")
+  @@unique([workspaceId, nameKey], map: "suppliers_name_key")
+  @@map("suppliers")
+}
+
+model SupplierOption {
+  id String @id @default(uuid()) @db.Uuid
+  supplierId String @map("supplier_id") @db.Uuid
+  workspaceId String @map("workspace_id")
+  name String @db.VarChar(200)
+  reference String @db.VarChar(200)
+  variant Json @db.JsonB
+  requirements Json @db.JsonB
+  costs Json @db.JsonB
+  markets String[]
+  terms String @db.VarChar(6000)
+  provenance Json @db.JsonB
+  requestKey String @map("request_key") @db.Uuid
+  requestFingerprint String @map("request_fingerprint") @db.VarChar(64)
+  creatorId String @map("creator_id")
+  creatorName String @map("creator_name")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  withdrawnAt DateTime? @map("withdrawn_at") @db.Timestamptz(6)
+  withdrawalReason String? @map("withdrawal_reason") @db.VarChar(2000)
+  withdrawnById String? @map("withdrawn_by_id")
+  withdrawnByName String? @map("withdrawn_by_name")
+  supplier Supplier @relation(fields: [supplierId, workspaceId], references: [id, workspaceId], onDelete: NoAction, onUpdate: NoAction)
+  samples SupplierSample[]
+  photos SupplierSamplePhoto[]
+  inspections SupplierInspection[]
+  mappings SupplierVariantMapping[]
+  events SupplierEvent[]
+
+  @@unique([id, workspaceId], map: "supplier_options_scope_key")
+  @@unique([workspaceId, requestKey], map: "supplier_options_request_key")
+  @@index([workspaceId, createdAt], map: "supplier_options_workspace_created_idx")
+  @@map("supplier_options")
+}
+
+model SupplierSample {
+  id String @id @default(uuid()) @db.Uuid
+  optionId String @map("option_id") @db.Uuid
+  workspaceId String @map("workspace_id")
+  variantId String @map("variant_id") @db.Uuid
+  productId String @map("product_id") @db.Uuid
+  printApprovalId String @map("print_approval_id") @db.Uuid
+  market String @db.VarChar(2)
+  plannedCostMinor Int @map("planned_cost_minor")
+  currency String @db.VarChar(3)
+  notes String? @db.VarChar(4000)
+  currentInspection Int @default(0) @map("current_inspection")
+  requestKey String @map("request_key") @db.Uuid
+  requestFingerprint String @map("request_fingerprint") @db.VarChar(64)
+  creatorId String @map("creator_id")
+  creatorName String @map("creator_name")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  option SupplierOption @relation(fields: [optionId, workspaceId], references: [id, workspaceId], onDelete: NoAction, onUpdate: NoAction)
+  variant ProductVariant @relation(fields: [variantId, productId, workspaceId], references: [id, productId, workspaceId], onDelete: NoAction, onUpdate: NoAction)
+  printApproval PrintApproval @relation(fields: [printApprovalId, workspaceId], references: [id, workspaceId], onDelete: NoAction, onUpdate: NoAction)
+  photos SupplierSamplePhoto[]
+  inspections SupplierInspection[]
+  requests ApprovalRequest[]
+  events SupplierEvent[]
+
+  @@unique([id, workspaceId], map: "supplier_samples_id_scope_key")
+  @@unique([id, optionId, workspaceId], map: "supplier_samples_scope_key")
+  @@unique([workspaceId, requestKey], map: "supplier_samples_request_key")
+  @@index([optionId, market, createdAt], map: "supplier_samples_option_market_idx")
+  @@map("supplier_samples")
+}
+
+model SupplierSamplePhoto {
+  id String @id @default(uuid()) @db.Uuid
+  optionId String @map("option_id") @db.Uuid
+  sampleId String @map("sample_id") @db.Uuid
+  workspaceId String @map("workspace_id")
+  requestKey String @map("request_key") @db.Uuid
+  uploaderId String @map("uploader_id")
+  uploaderName String @map("uploader_name")
+  filename String @db.VarChar(240)
+  contentType String @map("content_type") @db.VarChar(32)
+  byteSize Int @map("byte_size")
+  inputSha256 String @map("input_sha256") @db.VarChar(64)
+  objectKey String @unique @map("object_key") @db.VarChar(500)
+  status String @default("pending") @db.VarChar(16)
+  width Int?
+  height Int?
+  sha256 String? @db.VarChar(64)
+  hasAlpha Boolean? @map("has_alpha")
+  orientation Int?
+  operationId String? @map("operation_id") @db.Uuid
+  operationExpiresAt DateTime? @map("operation_expires_at") @db.Timestamptz(6)
+  failureReason String? @map("failure_reason") @db.VarChar(40)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  completedAt DateTime? @map("completed_at") @db.Timestamptz(6)
+  option SupplierOption @relation(fields: [optionId, workspaceId], references: [id, workspaceId], onDelete: NoAction, onUpdate: NoAction)
+  sample SupplierSample @relation(fields: [sampleId, optionId, workspaceId], references: [id, optionId, workspaceId], onDelete: NoAction, onUpdate: NoAction)
+  inspections SupplierInspectionPhoto[]
+
+  @@unique([id, sampleId, optionId, workspaceId], map: "supplier_sample_photos_scope_key")
+  @@unique([workspaceId, requestKey], map: "supplier_sample_photos_request_key")
+  @@index([sampleId, createdAt], map: "supplier_sample_photos_sample_created_idx")
+  @@map("supplier_sample_photos")
+}
+
+model SupplierInspection {
+  id String @id @default(uuid()) @db.Uuid
+  sampleId String @map("sample_id") @db.Uuid
+  optionId String @map("option_id") @db.Uuid
+  workspaceId String @map("workspace_id")
+  number Int
+  sampleReference String @map("sample_reference") @db.VarChar(240)
+  findings Json @db.JsonB
+  overallPass Boolean @map("overall_pass")
+  fingerprint String @db.VarChar(64)
+  requestKey String @default(uuid()) @map("request_key") @db.Uuid
+  actorId String @map("actor_id")
+  actorName String @map("actor_name")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  sample SupplierSample @relation(fields: [sampleId, optionId, workspaceId], references: [id, optionId, workspaceId], onDelete: NoAction, onUpdate: NoAction)
+  option SupplierOption @relation(fields: [optionId, workspaceId], references: [id, workspaceId], onDelete: NoAction, onUpdate: NoAction)
+  photos SupplierInspectionPhoto[]
+  request ApprovalRequest?
+
+  @@unique([id, sampleId, workspaceId], map: "supplier_inspections_scope_key")
+  @@unique([sampleId, number], map: "supplier_inspections_number_key")
+  @@unique([workspaceId, requestKey], map: "supplier_inspections_request_key")
+  @@map("supplier_inspections")
+}
+
+model SupplierInspectionPhoto {
+  inspectionId String @map("inspection_id") @db.Uuid
+  sampleId String @map("sample_id") @db.Uuid
+  optionId String @map("option_id") @db.Uuid
+  workspaceId String @map("workspace_id")
+  photoId String @map("photo_id") @db.Uuid
+  position Int
+  inspection SupplierInspection @relation(fields: [inspectionId, sampleId, workspaceId], references: [id, sampleId, workspaceId], onDelete: NoAction, onUpdate: NoAction)
+  photo SupplierSamplePhoto @relation(fields: [photoId, sampleId, optionId, workspaceId], references: [id, sampleId, optionId, workspaceId], onDelete: NoAction, onUpdate: NoAction)
+
+  @@id([inspectionId, photoId])
+  @@unique([inspectionId, position], map: "supplier_inspection_photos_order_key")
+  @@map("supplier_inspection_photos")
+}
+
+model SupplierVariantMapping {
+  id String @id @default(uuid()) @db.Uuid
+  variantId String @map("variant_id") @db.Uuid
+  productId String @map("product_id") @db.Uuid
+  workspaceId String @map("workspace_id")
+  market String @db.VarChar(2)
+  number Int
+  optionId String @map("option_id") @db.Uuid
+  printApprovalId String @map("print_approval_id") @db.Uuid
+  actorId String @map("actor_id")
+  actorName String @map("actor_name")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  variant ProductVariant @relation(fields: [variantId, productId, workspaceId], references: [id, productId, workspaceId], onDelete: NoAction, onUpdate: NoAction)
+  option SupplierOption @relation(fields: [optionId, workspaceId], references: [id, workspaceId], onDelete: NoAction, onUpdate: NoAction)
+  printApproval PrintApproval @relation(fields: [printApprovalId, workspaceId], references: [id, workspaceId], onDelete: NoAction, onUpdate: NoAction)
+  events SupplierEvent[]
+
+  @@unique([id, workspaceId], map: "supplier_variant_mappings_scope_key")
+  @@unique([variantId, market, number], map: "supplier_variant_mappings_revision_key")
+  @@index([workspaceId, variantId, market], map: "supplier_variant_mappings_lookup_idx")
+  @@map("supplier_variant_mappings")
+}
+
+model SupplierEvent {
+  id String @id @default(uuid()) @db.Uuid
+  workspaceId String @map("workspace_id")
+  optionId String @map("option_id") @db.Uuid
+  sampleId String? @map("sample_id") @db.Uuid
+  mappingId String? @map("mapping_id") @db.Uuid
+  event String @db.VarChar(40)
+  details Json @db.JsonB
+  actorId String @map("actor_id")
+  actorName String @map("actor_name")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  option SupplierOption @relation(fields: [optionId, workspaceId], references: [id, workspaceId], onDelete: NoAction, onUpdate: NoAction)
+  sample SupplierSample? @relation(fields: [sampleId, optionId, workspaceId], references: [id, optionId, workspaceId], onDelete: NoAction, onUpdate: NoAction)
+  mapping SupplierVariantMapping? @relation(fields: [mappingId, workspaceId], references: [id, workspaceId], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([optionId, createdAt], map: "supplier_events_option_created_idx")
+  @@map("supplier_events")
 }

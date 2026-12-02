@@ -1218,6 +1218,92 @@ Changed-file map:
 | Artwork entry, navigation and logging | artwork detail page, `components/seller/{seller-header,seller-navigation,workspace-picker}.tsx`, `next.config.ts` |
 | Regression fixtures and documentation | `tests/products*.test.ts`, `tests/helpers/product-*`, `README.md` |
 
+## PP-021: Supplier capability, samples and mapping
+
+**Suppliers and samples** in the seller menu opens `/suppliers` for the personal entry point or `/workspaces/{workspaceId}/suppliers` in an explicit workspace. Owners and active Operators can record capabilities, samples, inspections and market-specific mappings. Reviewers use their explicitly assigned PP-005 request; membership, intake permission and platform Admin status do not grant supplier-library or sample-photo access.
+
+### Record an exact capability and sample
+
+Add a PrintShrimp option with its supplier reference, exact size/frame/finish, required dimensions in millimetres, minimum PPI, accepted PNG/JPEG formats and maximum file bytes. Record item, delivery and quoted sample costs, supported country codes, delivery/exception terms and the operator-entered or checked supplier source. Verified entries retain the source, date and authenticated person who checked it. Saved specifications are immutable: changed specifications require a replacement option. Withdrawal retains the original option and evidence.
+
+Supported currencies in this slice are GBP, EUR, USD, CAD and AUD. Costs use integer minor units; blank is unrecorded and zero means zero. Sample spend has its own explicit amount and currency. Recorded quotations are not charges. Unknown costs do not turn a technical capability check into a pricing approval; pricing is a separate workflow.
+
+Create a sample record for a physical SKU, an exact approved PP-015 print and a destination market. UK normalises to GB. Request **sample-spend approval** through the existing PP-005 Approvals page. Its immutable snapshot records the option, tested variant, approved file/checksum, market and amount. The merchant owner may explicitly authorise a named Reviewer for that request. Approving this spend leaves production blocked until quality is separately inspected and signed off.
+
+Upload private inspection photos, enter the received sample reference, and assess print quality, paper, frame, packaging and delivery. An unframed sample permits Not applicable for frame; other required checks need an explicit outcome. An inspection keeps its exact photo references and findings. Request **quality sign-off** for a passing inspection after spend approval. A failed inspection can be submitted for requested changes but cannot be signed off. A correction creates a new inspection revision and preserves previous findings/decisions. Quality sign-off covers the exact supplier option and destination; another compatible SKU can use that capability after its own approved file is checked.
+
+Both stages use real PP-005 requests, current authority/version checks, append-only decision history, notifications and linked PP-004 work. Approval tasks may reference a supplier sample without inventing a listing. Ordinary checklist tasks still require their existing related draft. Completing a work item cannot approve spend or sign off quality. Reviewer photo reads are limited to the exact images in their current or decided quality request; a spend assignment never grants later inspection photos.
+
+### Market-specific mapping and one production check
+
+From a physical product variant choose **Supplier mapping and production check**, or open `/workspaces/{workspaceId}/products/{productId}/variants/{variantId}?market=GB`. The market stays in the URL. Choose the exact supplier option and approved print file, inspect the relevant sample evidence, check the candidate and save the market mapping. Incompatible or unsupported choices fail without replacing the existing mapping. Mapping history retains each explicit choice. Digital variants need no print-supplier mapping.
+
+The server-only `getSupplierService().productionEligibility(actor, workspaceId, productId, variantId, {market})` is the common check used by the variant page/API and intended for a future production workflow. It rechecks current workspace permission on every call and returns `productionReady`, `digital`, the current mapping and specific `{code,message,href}` blockers:
+
+- `missing_mapping` - no mapping exists for this exact variant and market.
+- `incompatible_specs` - size, frame, finish, source artwork, approved dimensions, format, actual output/source PPI or byte limit does not match.
+- `unsupported_market` - the selected option does not support the requested country.
+- `missing_signoff` - no passing, explicitly approved quality sample covers this exact option and market.
+- `withdrawn_option`, `retired_variant` or `unapproved_print` - the retained choice is no longer eligible.
+
+An optional `candidate:{optionId,printApprovalId}` checks a proposed choice without changing any mapping. Approval pins the existing PP-015 output and checksum; it does not enlarge or re-encode it. Source quality before upscaling and actual output pixels are checked independently of density metadata. A newer master or another market's mapping cannot substitute for the chosen file/destination. Withdrawal immediately blocks affected current mappings while unrelated options and their evidence remain intact. Future execution must call the check again rather than trust a previously displayed ready result.
+
+Authenticated routes:
+
+- `GET/POST /api/workspaces/{workspaceId}/suppliers/options` and `GET/PATCH .../options/{optionId}` (PATCH withdraws with a reason).
+- `POST .../options/{optionId}/samples`, `GET .../samples/{sampleId}`.
+- `POST .../samples/{sampleId}/spend-approval`, `/inspections` and `/quality-approval`.
+- `POST .../samples/{sampleId}/photos` with multipart `file` and stable upload `requestKey`; `GET .../photos/{photoId}` rechecks private access.
+- `GET/POST /api/workspaces/{workspaceId}/products/{productId}/variants/{variantId}/supplier-mapping`.
+- `GET .../production-eligibility?market=GB`, optionally adding both `optionId` and `printApprovalId` for a candidate.
+
+Mutations require the configured same origin. Requests resolve the actor from the verified session and lock the current workspace alongside revocation. Stable request keys recover option, sample, inspection and photo retries. Repeated saves of the same current market mapping keep its revision; decisions use the existing once-only terminal outcome. Supplier, SKU and private photo routes are excluded from Next request logging.
+
+### Private photos, migration and local walkthrough
+
+Inspection photos reuse PP-013's private `ArtworkStorage` adapter with an immutable `supplier-sample-photos/` prefix. Give the existing R2 server token access to that private prefix. PNG/JPEG originals are fully decoded, limited to **10 MiB / 50 million pixels**, and retained with checksum, dimensions, orientation, uploader and server time. A three-minute claim permits recovery after an interrupted storage write; a completed photo cannot be overwritten. The server verifies stored bytes before completion and rechecks photo authority after reads. Uploads use a bounded authenticated server multipart request, so no new browser R2 CORS rule or signed upload URL is needed. No new environment variables or worker process are required.
+
+The additive, already-named migration is `prisma/migrations/20261202160000_supplier_capability_samples/migration.sql`. It adds suppliers/options, samples, private photos, inspection revisions, market mapping revisions and audit events, extends real PP-005 subjects and allows supplier approval tasks/requests to omit a listing. Existing title/personalisation and ordinary checklist record rules remain enforced. Stop the dev server, then:
+
+```powershell
+npm run db:up
+npm run db:migrate
+npm run dev
+```
+
+Releases apply committed SQL using `npm run db:migrate:deploy`. The migration name is already provided. Local verification uses disposable PostgreSQL, fixture storage/photos and captured emails, with no supplier credentials or paid order. The persistent development database is not migrated or reset by verification.
+
+To reproduce the focused fixture journey without live R2 or supplier credentials:
+
+```powershell
+node --conditions=react-server --import tsx --test --test-concurrency=1 tests/suppliers*.test.ts
+```
+
+1. Begin with a physical Kingfisher A3 / Light oak variant and its real PP-015 approved A3 print. In **Suppliers and samples**, add a clearly labelled fixture option: reference `FIXTURE-A3-OAK`, A3 / Light oak, 297 x 420mm, 300 PPI, PNG, 50 MiB, GBP costs, GB and recorded fixture delivery/exception terms.
+2. Open the SKU's supplier mapping page, choose GB, select that option and the approved A3 file, then save. The check identifies missing quality sign-off.
+3. On the option create a sample for that SKU/file/GB and request a sample-spend amount. In an owner profile, open **Work > Approvals**, approve the spend and refresh the SKU: production is still blocked.
+4. As the Operator upload a private photo, enter the received sample reference, record explicit passing findings and select its photos. Request quality sign-off. As owner, approve it or explicitly authorise the intended Reviewer for that request. Refresh the GB variant page: it is ready.
+5. Check US with the same candidate, then try an A4 option for the A3 SKU. Read the specific blockers; return to GB to confirm its mapping remains ready.
+6. Withdraw the A3 option with a reason. Refresh the GB variant: it is blocked immediately. Reopen the original inspection and decision to retrieve their evidence; an unrelated signed-off option remains ready.
+
+Verification: `npm run lint`, `npm run typecheck`, `npm test` and `npm run build` passed. The full suite passed **412 tests**, with zero failures or skips. Production compilation/type checking and lint were repeated successfully after the final inline-evidence change.
+
+Focused verification passed **16 supplier checks**, covering actual A3/A4 renders, exact sample-spend versus quality decisions, private photo recovery, concurrent mapping, market isolation, withdrawal and revoked authority. Genuine PP-019/PP-020 historical preservation fixtures and their unchanged runtime journeys passed **35 checks** at their original migration boundaries, including replay and clean Prisma schema comparison. Historical snapshots compare every original column rather than treating newly added nullable columns as changed legacy data.
+
+A final production Next/Chrome walkthrough passed **21 checks** with verified Operator, Owner, named Reviewer and other-merchant profiles, local private storage and disposable PostgreSQL. It drove A3 light-oak capability/sample creation, GBP21.50 spend consent, private original-photo checksum/retry, failed packaging review, requested correction, replacement inspection and explicit named quality sign-off. The saved GB mapping passed; US/A4 candidates were denied without replacing it; A3 withdrawal immediately blocked GB while a separately signed-off A4 SKU stayed ready. Exact submitted-photo access, revoked open forms, personal fallback, cross-workspace denial, nullable work links, today's checked date, unsaved findings during photo refresh, keyboard controls and 360px/desktop layout were verified. The mapping editor visibly showed the exact receipt, findings, signer/time and private inspection thumbnail beside the choice. No unexpected browser/server errors, overlapping-query warnings or private credentials/URLs appeared in logs. All browser fixture processes, profiles, bytes and database resources were cleaned up; no live supplier order or credential was used.
+
+Changed-file map:
+
+| Area | Files |
+| --- | --- |
+| Schema, migration and grants | `prisma/schema.prisma`, `prisma/migrations/20261202160000_supplier_capability_samples/migration.sql`, `lib/workspaces/access.ts` |
+| Supplier records, inspection photos and eligibility | `lib/suppliers/{service,policy,runtime,photos,http,pages,display}.ts`, `lib/artwork/storage.ts` |
+| Shared approval and work integration | `lib/workspaces/{approvals,tasks,home}.ts`, workspace approval/work pages/actions, `components/seller/approval-forms.tsx` |
+| Supplier/variant routes and forms | `app/(seller)/suppliers/**`, `app/(seller)/workspaces/[workspaceId]/suppliers/**`, product detail/variant pages, `components/suppliers/**` |
+| Private APIs | `app/api/workspaces/[workspaceId]/suppliers/**`, variant `supplier-mapping` and `production-eligibility` routes |
+| Navigation and privacy | seller header/navigation/workspace picker, `next.config.ts` |
+| Regression coverage | `tests/suppliers*.test.ts`, `tests/helpers/supplier-*`, `tests/helpers/product-fixtures.ts`, `tests/{products,personalisation,prisma-transactions}.integration.test.ts`, `README.md` |
+
 ## Environment settings
 
 Use different databases **and different auth secrets** for local development, Railway development, and production. Keep each environment's secret stable across its own deployments/replicas. Do not copy `.env.local` or its example database credentials to Railway. Real environment files, generated Prisma Client, and database dumps are ignored by Git; `.env.example` contains placeholders/local examples only.

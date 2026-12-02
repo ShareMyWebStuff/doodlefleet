@@ -14,14 +14,19 @@ function formError(error: unknown): ApprovalFormState {
   return { error: "The approval request could not be saved. Please try again." };
 }
 
-function refreshApproval(workspaceId: string, requestId: string, listingId: string, taskId: string, templateId?: string) {
+function refreshApproval(workspaceId: string, requestId: string, listingId: string | null, taskId: string, templateId?: string, supplier?: { optionId: string; sampleId: string }) {
   revalidatePath(`/workspaces/${workspaceId}/approvals`);
   revalidatePath(`/workspaces/${workspaceId}/approvals/${requestId}`);
-  revalidatePath(`/workspaces/${workspaceId}/listings/${listingId}`);
+  if (listingId) revalidatePath(`/workspaces/${workspaceId}/listings/${listingId}`);
   revalidatePath(`/workspaces/${workspaceId}/work`);
   revalidatePath(`/workspaces/${workspaceId}/work/${taskId}`);
   revalidatePath(`/workspaces/${workspaceId}`);
   revalidatePath("/dashboard");
+  if (supplier) {
+    revalidatePath(`/workspaces/${workspaceId}/suppliers`);
+    revalidatePath(`/workspaces/${workspaceId}/suppliers/options/${supplier.optionId}`);
+    revalidatePath(`/workspaces/${workspaceId}/suppliers/options/${supplier.optionId}/samples/${supplier.sampleId}`);
+  }
   if (templateId) {
     revalidatePath(`/workspaces/${workspaceId}/personalisation-templates`);
     revalidatePath(`/workspaces/${workspaceId}/personalisation-templates/${templateId}`);
@@ -51,27 +56,30 @@ export async function requestListingApproval(_previous: ApprovalFormState, data:
 export async function decideListingApproval(_previous: ApprovalFormState, data: FormData): Promise<ApprovalFormState> {
   const workspaceId = String(data.get("workspaceId") ?? "");
   const id = String(data.get("requestId") ?? "");
-  let listingId: string;
+  let listingId: string | null;
   let taskId: string;
   let templateId: string | undefined;
+  let supplier: { optionId: string; sampleId: string } | undefined;
   try {
     const { user } = await requireSession();
     const request = await createApprovalRepository(getDatabase()).decide(user, workspaceId, id, {
       titleVersion: Number(data.get("titleVersion")), decision: data.get("decision"), reason: data.get("reason") ?? "",
       ...(data.has("personalisationRevision") ? { personalisationRevision: Number(data.get("personalisationRevision")) } : {}),
+      ...(data.has("supplierRevision") ? { supplierRevision: Number(data.get("supplierRevision")) } : {}),
     });
     listingId = request.listingId;
     taskId = request.taskId;
     templateId = request.personalisation?.templateId;
+    supplier = request.supplier ?? undefined;
   } catch (error) { return formError(error); }
-  refreshApproval(workspaceId, id, listingId, taskId, templateId);
+  refreshApproval(workspaceId, id, listingId, taskId, templateId, supplier);
   return { success: "Your decision has been recorded for this version." };
 }
 
 export async function authoriseRequestApprover(_previous: ApprovalFormState, data: FormData): Promise<ApprovalFormState> {
   const workspaceId = String(data.get("workspaceId") ?? "");
   const id = String(data.get("requestId") ?? "");
-  let listingId: string;
+  let listingId: string | null;
   let taskId: string;
   try {
     const { user } = await requireSession();

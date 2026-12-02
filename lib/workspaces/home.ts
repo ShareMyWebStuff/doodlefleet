@@ -53,6 +53,14 @@ function approvalPredicate(access: WorkspaceAccess, actor: WorkspaceActor): Pris
         WHERE design.id = request.personalisation_revision_id AND design.workspace_id = request.workspace_id
           AND template.listing_id = request.listing_id AND template.current_revision = design.number
       ))
+      OR (request.subject_kind IN ('supplier_spend','supplier_quality') AND EXISTS (
+        SELECT 1 FROM supplier_samples sample
+        JOIN supplier_options option ON option.id = sample.option_id AND option.workspace_id = sample.workspace_id
+        LEFT JOIN supplier_inspections inspection ON inspection.id = request.supplier_inspection_id
+          AND inspection.sample_id = sample.id AND inspection.workspace_id = sample.workspace_id
+        WHERE sample.id = request.supplier_sample_id AND sample.workspace_id = request.workspace_id
+          AND option.withdrawn_at IS NULL AND (request.subject_kind = 'supplier_spend' OR inspection.number = sample.current_inspection)
+      ))
     )
     AND (${access.role === "owner"} OR (
       ${access.role === "reviewer"} AND request.authorized_by_id = ${access.ownerId}
@@ -102,12 +110,12 @@ export function createHomeRepository(database: PrismaClient, config: { now?: () 
         const recentDrafts = await transaction.listing.findMany({ where: { workspaceId, status: "draft" }, select: { id: true, title: true, updatedAt: true }, orderBy: [{ updatedAt: "desc" }, { id: "asc" }], take: previewLimit.drafts });
         const approvalCounts = await transaction.$queryRaw<{ count: bigint }[]>(Prisma.sql`
           SELECT count(*) AS count FROM approval_requests AS request
-          JOIN listings AS listing ON listing.id = request.listing_id AND listing.workspace_id = request.workspace_id
+          LEFT JOIN listings AS listing ON listing.id = request.listing_id AND listing.workspace_id = request.workspace_id
           WHERE ${predicate}
         `);
         const approvalRows = await transaction.$queryRaw<ApprovalPreview[]>(Prisma.sql`
           SELECT request.id, request.submitted_title, request.due_date FROM approval_requests AS request
-          JOIN listings AS listing ON listing.id = request.listing_id AND listing.workspace_id = request.workspace_id
+          LEFT JOIN listings AS listing ON listing.id = request.listing_id AND listing.workspace_id = request.workspace_id
           WHERE ${predicate} ORDER BY request.due_date ASC, request.id ASC LIMIT ${previewLimit.attention}
         `);
         const approvalHistory = await transaction.approvalRequest.count({ where: { workspaceId, ...(access.role === "reviewer" ? { approverId: actor.id } : {}) } });
