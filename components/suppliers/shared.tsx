@@ -1,7 +1,7 @@
 "use client";
 
-import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { useRouter } from "next/navigation";
+import type { ReactNode } from "react";
+import { useWorkspaceSave } from "@/components/seller/use-workspace-save";
 
 export const supplierField = "mt-2 min-h-11 w-full min-w-0 rounded-lg border bg-background px-3 py-2 text-base focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:opacity-60";
 export const supplierButton = "min-h-11 rounded-lg border px-4 py-2 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:opacity-50";
@@ -16,21 +16,4 @@ export function minorUnits(value: FormDataEntryValue | null): number | null {
   return result;
 }
 
-export function useSupplierSave() {
-  const router = useRouter(); const pending = useRef(false); const generation = useRef(0);
-  const request = useRef<{ input: string; key: string } | null>(null);
-  const [busy, setBusy] = useState(false); const [error, setError] = useState(""); const [message, setMessage] = useState("");
-  useLayoutEffect(() => { const active = generation.current + 1; generation.current = active; return () => { generation.current = active + 1; pending.current = false; setBusy(false); }; }, []);
-  function requestKey(input: unknown) { const serialized = JSON.stringify(input) ?? ""; if (!request.current || request.current.input !== serialized) request.current = { input: serialized, key: crypto.randomUUID() }; return request.current.key; }
-  async function save<T>(url: string, method: string, body: unknown, success: string, done?: (result: T) => void) {
-    if (pending.current) return; const attempt = generation.current; pending.current = true; setBusy(true); setError(""); setMessage("");
-    try {
-      const response = await fetch(url, { method, ...(body instanceof FormData ? { body } : { headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }), cache: "no-store" });
-      const result = await response.json(); if (attempt !== generation.current) return;
-      if (!response.ok) { setError(result.error ?? "The supplier record could not be saved."); return; }
-      setMessage(success); done?.(result as T); router.refresh();
-    } catch { if (attempt === generation.current) setError("The supplier record could not be saved. Check your connection and retry."); }
-    finally { if (attempt === generation.current) { pending.current = false; setBusy(false); } }
-  }
-  return { busy, error, message, save, requestKey, setError };
-}
+export function useSupplierSave() { return useWorkspaceSave("The supplier record could not be saved."); }

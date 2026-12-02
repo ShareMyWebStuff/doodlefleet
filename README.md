@@ -1304,6 +1304,101 @@ Changed-file map:
 | Navigation and privacy | seller header/navigation/workspace picker, `next.config.ts` |
 | Regression coverage | `tests/suppliers*.test.ts`, `tests/helpers/supplier-*`, `tests/helpers/product-fixtures.ts`, `tests/{products,personalisation,prisma-transactions}.integration.test.ts`, `README.md` |
 
+## PP-022: Collections, sets and bundle contents
+
+**Collections and sets** in the seller menu opens `/collections` for a personal workspace or `/workspaces/{workspaceId}/collections` in an explicit workspace. Owners and active Operators can manage grouping, preview exact variants, save set versions and check eligibility. Reviewers and platform Admin status alone do not grant access. Purchase records and order-line contents are Owner-only; Operator collection/set access does not expose order history.
+
+### Independent collections and sellable sets
+
+Create a named collection and select existing workspace Products. Singles remain ordinary independently sellable products. Collection memberships have their own optimistic revision and request identity. Adding/removing a member or renaming a collection never rewrites a saved set. An existing collection can start a new set editor, with each offered variant selected explicitly by SKU.
+
+A sellable set has its own immutable catalogue SKU and an append-only composition history. Select exact variant SKUs and positive whole-number quantities, preview the contents, and confirm the image/specifications before saving. The preview shows each print image, title, exact size/frame/finish, SKU and quantity. A prominent mixed-variant notice makes an A3 framed print stand out in an otherwise A4 unframed trio without banning intentional mixed sets. Images are explicitly labelled as master artwork; frame/finish are defined by the accompanying variant fields.
+
+Set creation saves the parent, version1 and all components in one transaction; no empty version0 is persisted. A saved edit creates the next version after checking `expectedVersion`; rejected edits leave the earlier name/components usable. Preview-resolved artwork version IDs and the preview hash are sent back on Save, so an intervening master replacement cannot swap the image the seller inspected. Every retained component stores its own title, SKU, specifications, quantity and immutable private artwork-version reference. Up to50 distinct component variants and quantities1-999 are supported. Choose a variant once and use its quantity instead of adding duplicate rows.
+
+Singles and sets share a database-enforced workspace SKU namespace. The additive `CatalogueSku` reservation is backfilled for all existing active and retired variants; database triggers reserve new single/set SKUs atomically. A collision between a single and a set, including concurrent attempts, has one winner. Retirement keeps the SKU reserved. Another workspace can use the same text independently. Existing **Products** SKU search identifies an exact set SKU and links to its set detail; normal single-SKU lookup remains unchanged.
+
+### Purchase snapshots and fresh eligibility
+
+There was no order-line ingestion model before PP022. The new server operation is:
+
+```ts
+getCollectionService().recordPurchase(actor, workspaceId, setId, {
+  version, market, quantity, purchaseAt, requestKey, orderId, externalLineRef,
+})
+```
+
+The caller must be the verified workspace Owner and name an existing scoped Order. `purchaseAt` requires a real calendar timestamp with a UTC offset. The applicable set version is the latest version effective at that purchase time; a mismatched supplied version is rejected. `resolveAtPurchase(...)` is the Owner-only read lookup, returning an explicit null version if none existed then. Delayed fixture ingestion resolves the original composition rather than today's latest version.
+
+The operation rechecks current component eligibility before recording a new line, then atomically retains the set SKU/version, ordered set quantity, component SKUs, quantities per set and total component quantities in an immutable snapshot. Stable request keys and order/external-line identity recover the original record on retries, including after later set edits. Reading an existing line never substitutes current collection members, current set contents or a newer artwork master, and remains possible after retirement. Payment and marketplace ingestion are outside this operation.
+
+For a local end-to-end walkthrough, an Owner can use **Record test purchase** on set detail. It selects an existing local Shop and records an explicitly `local_test` Order plus its line atomically at server time. It makes no payment/provider call and does not inflate Home's real order count. Operators cannot invoke this operation or read its order data.
+
+`getCollectionService().eligibility(actor, workspaceId, setId, {version, market})` is the common server check for the exact retained composition. It identifies missing/retired components by snapshot SKU and links to the live variant when available. Each physical component calls PP021's existing transaction-level production check, including its current mapping, destination, requirements, approved print and sample sign-off/withdrawal state. Its mapped approved print must also reference the exact artwork version pinned in the saved set. Digital components skip physical supplier requirements. One failing component blocks the set, with per-SKU reasons and actionable links. All checks run under the same workspace transaction/authority lock, without nested transactions or cached ready flags.
+
+Activating a set requires the current version, an explicit market and the same fresh eligibility gate. Purchases run that gate again. Retired sets cannot be activated or sold anew. No marketplace publishing or external production call is made by these records; a future release must call the check when it executes. Historical order-line reads remain independent of current readiness.
+
+### Private images, endpoints and migration
+
+Component thumbnails reuse the exact PP013 private version-file route, including its before/after-read authority checks, length/checksum verification and no-store response. `next/image` stays unoptimized so no public image-optimizer cache bypasses private access. No new file bytes, storage prefix, environment variables or worker command are required. Existing PP013 private-storage configuration is needed for live artwork; automated fixture storage requires no R2 credentials.
+
+Routes follow the established workspace convention:
+
+- `/workspaces/{workspaceId}/collections` and `/{collectionId}` - grouping and membership.
+- `/workspaces/{workspaceId}/collections/sets/new`, `/sets/{setId}` and `/sets/{setId}/versions/{version}` - preview/editor, current contents and immutable history.
+- `/workspaces/{workspaceId}/collections/purchases/{lineId}` - Owner-only recorded purchase contents.
+
+The authenticated API root is `/api/workspaces/{workspaceId}/collections`:
+
+- `GET/POST /` and `GET/PATCH /{collectionId}` list/create or retrieve/revise memberships.
+- `GET/POST /sets`, `POST /sets/preview`, `GET/PATCH /sets/{setId}` and `GET /sets/{setId}/versions/{version}` manage exact compositions.
+- `GET /sets/{setId}/eligibility?version=1&market=GB` returns live per-component blockers.
+- `PATCH /sets/{setId}/status` changes local status; Active also requires `version` and `market`.
+- `POST /sets/{setId}/purchases` records the Owner's local test purchase; `POST /sets/{setId}/order-lines` calls the future existing-order capture operation.
+- `GET /order-lines/{lineId}` retrieves the immutable Owner-only snapshot; `GET /sets/{setId}/resolve-at-purchase?purchaseAt={ISO-with-offset}` resolves historical composition.
+
+Mutations require the configured same origin and a freshly verified session. New explicit `collections:read`, `collections:edit` and Owner-only `sets:purchase` permissions apply on every page/action/API; revocation blocks already-open forms and fresh image requests. Shared form transport preserves unchanged request identities, generates new identities for edited payloads and ignores late responses after navigation. Private collection/SKU/line queries are excluded from Next logs.
+
+The additive migration is already named: `prisma/migrations/20261202170000_collections_sets/migration.sql`. It adds collections/memberships, set versions/components, shared SKU reservations, order lines and audit events; existing singles, supplier records, approved files and private evidence remain intact. It extends the Order status check with `local_test` and adds scoped order-line keys. Stop the dev server, then:
+
+```powershell
+npm run db:up
+npm run db:migrate
+npm run dev
+```
+
+Release deployments apply committed SQL with `npm run db:migrate:deploy`; no migration-name prompt is needed. Verification uses disposable data and never migrates/resets the persistent development database. To reproduce just the fixture journey without live storage or supplier credentials:
+
+```powershell
+node --conditions=react-server --import tsx --test --test-concurrency=1 tests/collections*.test.ts
+```
+
+### Shortest trio walkthrough
+
+1. Start with four singles (Fern, Olive, Eucalyptus and Wildflower), each with the exact A4 unframed SKU, approved print and valid GB supplier mapping. Create **Botanical Prints**, selecting all four Products.
+2. Open the collection and **Create a set from these products**. Name it Botanical Trio, set SKU `BOT-TRIO`, select Fern/Olive/Eucalyptus with quantity1 each, preview the images/specifications and save. Try an A3 framed SKU in preview to see the mixed-variant notice.
+3. In an Owner profile, record one GB test purchase against a local shop. Its line shows version1 and the original three component SKUs.
+4. Remove Eucalyptus from collection membership and refresh the set: version1 still contains it. **Revise this set**, replace it with Wildflower and change a quantity to2. Preview and save version2.
+5. Record another test purchase. It contains version2; reopen the first purchase to confirm its original three SKUs/quantities are unchanged.
+6. Retire a component and run the set's GB sale/release check. The blocker identifies its SKU and links to the variant; a new purchase is rejected and earlier purchase contents remain readable.
+
+Verification: `npm run lint`, `npm run typecheck`, `npm test` and `npm run build` passed. The full suite passed **429 tests**, with zero failures or skips. All verification used disposable local data; the persistent development database remains unchanged.
+
+Focused verification passed **17 checks** with four real PP020 Botanical singles and actual PP015/PP021-ready print files/sign-offs, not manufactured ready flags. Coverage includes independent grouping, old selected collection variants beyond200, exact private previews, A3 framed differences, invalid quantities, empty-set rollback, single/set SKU races, V1/V2 quantities, effective-time boundaries/late order capture, owner-only order data, retirement and revoked in-flight images. A real pending Order stayed counted1 while a local_test purchase raised raw Orders to2 and Home stayed1. Genuine PP021 preservation/replay/schema comparison and earlier PP020/PP021 migration fixtures passed at their original boundaries using old-column catalogue seeding before the new SKU registry exists.
+
+The final production Next/Chrome journey passed **18 checks**, using verified Owner, Operator and other-merchant profiles, local private storage and disposable PostgreSQL. It drove four singles/two trios, the A3 framed preview notice, invalid quantity/foreign-art/foreign-component denials, preview followed by master replacement with Save still pinning v1 bytes, collection changes preserving saved contents, V1 purchase and a V2 Wildflower replacement with quantity2. The old two-set V1 purchase retained totals[2,2,2] while the later one-set V2 line recorded[1,1,2]. Owner-only order controls, valid open-form revocation/personal fallback, private files, component/set retirement, keyboard navigation and 360px/desktop layout passed. Five screenshots were visually inspected. No unexpected browser/server errors, overlapping-query warnings or private URL/credential logs appeared. All fixture data, profiles, bytes and processes were cleaned; no live provider credentials or paid order were needed.
+
+Changed-file map:
+
+| Area | Files |
+| --- | --- |
+| Schema, migration and authority | `prisma/schema.prisma`, `prisma/migrations/20261202170000_collections_sets/migration.sql`, `lib/workspaces/access.ts` |
+| Composition, snapshots and catalogue SKUs | `lib/collections/{service,policy,runtime,http,pages}.ts`, `lib/products/service.ts`, PP021 transaction eligibility export in `lib/suppliers/service.ts` |
+| Seller UI/routes | `app/(seller)/collections/**`, `app/(seller)/workspaces/[workspaceId]/collections/**`, `components/collections/**`, Products SKU-match page |
+| APIs | `app/api/workspaces/[workspaceId]/collections/**` |
+| Navigation, shared forms and local-test totals | seller header/navigation/picker, `components/seller/use-workspace-save.ts`, `components/suppliers/shared.tsx`, `lib/workspaces/home.ts`, `next.config.ts` |
+| Regression fixtures/docs | `tests/collections*.test.ts`, `tests/helpers/collection-*`, historical product/supplier fixture helpers, `README.md` |
+
 ## Environment settings
 
 Use different databases **and different auth secrets** for local development, Railway development, and production. Keep each environment's secret stable across its own deployments/replicas. Do not copy `.env.local` or its example database credentials to Railway. Real environment files, generated Prisma Client, and database dumps are ignored by Git; `.env.example` contains placeholders/local examples only.

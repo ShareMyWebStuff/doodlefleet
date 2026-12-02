@@ -10,6 +10,7 @@ import { createPersonalisationService } from "../../lib/personalisation/service"
 import { PERSONALISATION_FONTS } from "../../lib/personalisation/text";
 import { personalisationHash } from "../../lib/personalisation/policy";
 import { approvedPersonalisationMediaBaseline } from "./personalisation-fixtures";
+import { legacyCatalogueProduct } from "./product-fixtures";
 import type { SceneFixtureContext } from "./scene-fixtures";
 
 /** Full PP020 baseline, including immutable earlier approvals and retired SKU. */
@@ -26,7 +27,7 @@ export async function approvedSupplierBaseline(context: SceneFixtureContext) {
   await database.$executeRaw`INSERT INTO approval_events (id,approval_request_id,actor_id,actor_name,event,details,created_at) VALUES (${randomUUID()},${requestId},${actor.id},${"Existing supplier merchant"},'requested',${JSON.stringify({ personalisationRevision: design.current.number, approverId: actor.id })}::jsonb,${at}),(${randomUUID()},${requestId},${actor.id},${"Existing supplier merchant"},'approved','{"reason":"Retain this approved design and policy"}'::jsonb,${at})`;
   await database.$executeRaw`INSERT INTO workspace_task_completions (id,task_id,task_version,actor_id,actor_name,evidence,created_at) VALUES (${randomUUID()},${taskId},2,${actor.id},${"Existing supplier merchant"},'Approved existing personalisation design and policy',${at})`;
   design = await personalisation.get(actor, workspaceId, design.template.id); assert.equal(design.versions.length, 1); const retained = { ...existing, personalisation, design, proof: await personalisation.previewFile(actor, workspaceId, design.template.id, { revision: design.current.number }) };
-  let catalogue = await products.createProduct(actor, workspaceId, { name: "Existing approved nursery print", type: "physical", artworkId: retained.print.artworkId }); catalogue = await products.addVariant(actor, workspaceId, catalogue.product.id, { sku: "LEGACY-PRINT-A4", size: "A4", frame: "Unframed", finish: "Matt", status: "active" }); const a4 = catalogue.variants[0]; catalogue = await products.addVariant(actor, workspaceId, catalogue.product.id, { sku: "LEGACY-PRINT-A3-OAK", size: "A3", frame: "Light oak", finish: "Natural", status: "active" });
+  let catalogue = await legacyCatalogueProduct(context, { name: "Existing approved nursery print", artworkId: retained.print.artworkId, variants: [{ sku: "LEGACY-PRINT-A4", size: "A4", frame: "Unframed", finish: "Matt", status: "active" }, { sku: "LEGACY-PRINT-A3-OAK", size: "A3", frame: "Light oak", finish: "Natural", status: "active" }] }); const a4 = catalogue.variants.find((variant) => variant.sku === "LEGACY-PRINT-A4")!;
   catalogue = await products.linkListing(actor, workspaceId, catalogue.product.id, { variantId: a4.id, listingId: retained.listing.id, shopId: retained.shop.id, channel: "etsy" }); catalogue = await products.retireVariant(actor, workspaceId, catalogue.product.id, a4.id); assert.equal(catalogue.variants.find((variant) => variant.id === a4.id)?.status, "archived");
   return { ...retained, products, catalogue };
 }

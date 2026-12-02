@@ -123,7 +123,7 @@ export function createHomeRepository(database: PrismaClient, config: { now?: () 
         const assignedTasks = work ? await transaction.workspaceTask.count({ where: taskWhere }) : 0;
         const taskRows = work ? await transaction.workspaceTask.findMany({ where: taskWhere, select: { id: true, title: true, status: true, dueDate: true, kind: true, approvalRequest: { select: { id: true, status: true } } }, orderBy: [{ dueDate: { sort: "asc", nulls: "last" } }, { id: "asc" }], take: previewLimit.attention }) : [];
         const shopCount = owner ? await transaction.shop.count({ where: { workspaceId } }) : undefined;
-        const orderCount = owner ? await transaction.order.count({ where: { workspaceId } }) : undefined;
+        const orderCount = owner ? await transaction.order.count({ where: { workspaceId, status: { not: "local_test" } } }) : undefined;
         const connectionCount = owner ? await transaction.marketplaceConnection.count({ where: { workspaceId } }) : undefined;
         const shops = owner ? await transaction.shop.findMany({ where: { workspaceId }, select: { id: true, name: true }, orderBy: [{ createdAt: "desc" }, { id: "asc" }], take: previewLimit.shops }) : [];
         const selected = work ? await transaction.workspaceLaunchMilestone.findUnique({ where: { workspaceId }, select: milestoneSelect }) : null;

@@ -146,6 +146,9 @@ model Workspace {
   personalisationTemplates PersonalisationTemplate[]
   products               Product[]
   suppliers              Supplier[]
+  collections            Collection[]
+  productSets            ProductSet[]
+  catalogueSkus          CatalogueSku[]
 
   // Retaining the legacy owner on resources also proves workspace assignment.
   @@unique([id, ownerId])
@@ -450,7 +453,9 @@ model Order {
   workspace Workspace @relation(fields: [workspaceId, ownerId], references: [id, ownerId], onDelete: Cascade, onUpdate: NoAction)
   shop      Shop     @relation(fields: [shopId, workspaceId], references: [id, workspaceId], onDelete: NoAction, onUpdate: NoAction)
   listing   Listing? @relation(fields: [listingId, workspaceId], references: [id, workspaceId], onDelete: NoAction, onUpdate: NoAction)
+  lines OrderLine[]
 
+  @@unique([id, workspaceId], map: "orders_scope_key")
   @@index([ownerId], map: "orders_owner_idx")
   @@index([workspaceId], map: "orders_workspace_idx")
   @@map("orders")
@@ -1265,6 +1270,7 @@ model ArtworkVersion {
   renders ArtworkRender[]
   printRevisions PrintRevision[]
   mockupTests MockupTestArtwork[]
+  setComponents ProductSetComponent[]
 
   @@unique([artworkId, number], map: "artwork_versions_number_key")
   @@unique([uploadId, artworkId, workspaceId], map: "artwork_versions_upload_scope_key")
@@ -2042,6 +2048,8 @@ model Product {
   variants ProductVariant[]
   links ProductListingLink[]
   events ProductEvent[]
+  collections CollectionProduct[]
+  setComponents ProductSetComponent[]
 
   @@unique([id, workspaceId], map: "products_scope_key")
   @@unique([workspaceId, requestKey], map: "products_request_key")
@@ -2071,6 +2079,7 @@ model ProductVariant {
   events ProductEvent[]
   supplierSamples SupplierSample[]
   supplierMappings SupplierVariantMapping[]
+  setComponents ProductSetComponent[]
 
   @@unique([id, productId, workspaceId], map: "product_variants_scope_key")
   @@unique([workspaceId, sku], map: "product_variants_sku_key")
@@ -2316,4 +2325,168 @@ model SupplierEvent {
 
   @@index([optionId, createdAt], map: "supplier_events_option_created_idx")
   @@map("supplier_events")
+}
+
+// A shared reservation spans single variants and sellable sets forever.
+model CatalogueSku {
+  workspaceId String @map("workspace_id")
+  sku String @db.VarChar(64)
+  kind String @db.VarChar(16)
+  ownerId String @map("owner_id") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@id([workspaceId, sku])
+  @@unique([kind, ownerId], map: "catalogue_skus_owner_key")
+  @@map("catalogue_skus")
+}
+
+model Collection {
+  id String @id @default(uuid()) @db.Uuid
+  workspaceId String @map("workspace_id")
+  name String @db.VarChar(200)
+  revision Int @default(1)
+  requestKey String @map("request_key") @db.Uuid
+  requestFingerprint String @map("request_fingerprint") @db.VarChar(64)
+  creatorId String @map("creator_id")
+  creatorName String @map("creator_name")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @default(now()) @map("updated_at") @db.Timestamptz(6)
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  products CollectionProduct[]
+  changes CollectionChange[]
+
+  @@unique([id, workspaceId], map: "collections_scope_key")
+  @@unique([workspaceId, requestKey], map: "collections_request_key")
+  @@index([workspaceId, updatedAt], map: "collections_workspace_updated_idx")
+  @@map("collections")
+}
+
+model CollectionProduct {
+  collectionId String @map("collection_id") @db.Uuid
+  productId String @map("product_id") @db.Uuid
+  workspaceId String @map("workspace_id")
+  position Int
+  collection Collection @relation(fields: [collectionId, workspaceId], references: [id, workspaceId], onDelete: NoAction, onUpdate: NoAction)
+  product Product @relation(fields: [productId, workspaceId], references: [id, workspaceId], onDelete: NoAction, onUpdate: NoAction)
+
+  @@id([collectionId, productId])
+  @@unique([collectionId, position], map: "collection_products_position_key")
+  @@map("collection_products")
+}
+
+model CollectionChange {
+  id String @id @default(uuid()) @db.Uuid
+  collectionId String @map("collection_id") @db.Uuid
+  workspaceId String @map("workspace_id")
+  revision Int
+  name String @db.VarChar(200)
+  productIds Json @map("product_ids") @db.JsonB
+  requestKey String @map("request_key") @db.Uuid
+  requestFingerprint String @map("request_fingerprint") @db.VarChar(64)
+  actorId String @map("actor_id")
+  actorName String @map("actor_name")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  collection Collection @relation(fields: [collectionId, workspaceId], references: [id, workspaceId], onDelete: NoAction, onUpdate: NoAction)
+
+  @@unique([collectionId, revision], map: "collection_changes_revision_key")
+  @@unique([workspaceId, requestKey], map: "collection_changes_request_key")
+  @@map("collection_changes")
+}
+
+model ProductSet {
+  id String @id @default(uuid()) @db.Uuid
+  workspaceId String @map("workspace_id")
+  sku String @db.VarChar(64)
+  name String @db.VarChar(200)
+  status String @default("draft") @db.VarChar(16)
+  currentVersion Int @default(1) @map("current_version")
+  requestKey String @map("request_key") @db.Uuid
+  requestFingerprint String @map("request_fingerprint") @db.VarChar(64)
+  creatorId String @map("creator_id")
+  creatorName String @map("creator_name")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @default(now()) @map("updated_at") @db.Timestamptz(6)
+  retiredAt DateTime? @map("retired_at") @db.Timestamptz(6)
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  versions ProductSetVersion[]
+
+  @@unique([id, workspaceId], map: "product_sets_scope_key")
+  @@unique([workspaceId, sku], map: "product_sets_sku_key")
+  @@unique([workspaceId, requestKey], map: "product_sets_request_key")
+  @@index([workspaceId, updatedAt], map: "product_sets_workspace_updated_idx")
+  @@map("product_sets")
+}
+
+model ProductSetVersion {
+  id String @id @default(uuid()) @db.Uuid
+  setId String @map("set_id") @db.Uuid
+  workspaceId String @map("workspace_id")
+  number Int
+  name String @db.VarChar(200)
+  sku String @db.VarChar(64)
+  manifest Json @db.JsonB
+  manifestHash String @map("manifest_hash") @db.VarChar(64)
+  requestKey String @map("request_key") @db.Uuid
+  requestFingerprint String @map("request_fingerprint") @db.VarChar(64)
+  actorId String @map("actor_id")
+  actorName String @map("actor_name")
+  effectiveAt DateTime @map("effective_at") @db.Timestamptz(6)
+  set ProductSet @relation(fields: [setId, workspaceId], references: [id, workspaceId], onDelete: NoAction, onUpdate: NoAction)
+  components ProductSetComponent[]
+  orderLines OrderLine[]
+
+  @@unique([setId, number], map: "product_set_versions_number_key")
+  @@unique([id, setId, workspaceId], map: "product_set_versions_scope_key")
+  @@unique([workspaceId, requestKey], map: "product_set_versions_request_key")
+  @@index([setId, effectiveAt, number], map: "product_set_versions_effective_idx")
+  @@map("product_set_versions")
+}
+
+model ProductSetComponent {
+  id String @id @default(uuid()) @db.Uuid
+  setVersionId String @map("set_version_id") @db.Uuid
+  setId String @map("set_id") @db.Uuid
+  workspaceId String @map("workspace_id")
+  position Int
+  productId String @map("product_id") @db.Uuid
+  variantId String @map("variant_id") @db.Uuid
+  artworkId String @map("artwork_id")
+  artworkVersionId String @map("artwork_version_id") @db.Uuid
+  quantity Int
+  snapshot Json @db.JsonB
+  version ProductSetVersion @relation(fields: [setVersionId, setId, workspaceId], references: [id, setId, workspaceId], onDelete: NoAction, onUpdate: NoAction)
+  product Product @relation(fields: [productId, workspaceId], references: [id, workspaceId], onDelete: NoAction, onUpdate: NoAction)
+  variant ProductVariant @relation(fields: [variantId, productId, workspaceId], references: [id, productId, workspaceId], onDelete: NoAction, onUpdate: NoAction)
+  artworkVersion ArtworkVersion @relation(fields: [artworkVersionId, artworkId, workspaceId], references: [id, artworkId, workspaceId], onDelete: NoAction, onUpdate: NoAction)
+
+  @@unique([setVersionId, position], map: "product_set_components_position_key")
+  @@unique([setVersionId, variantId], map: "product_set_components_variant_key")
+  @@map("product_set_components")
+}
+
+model OrderLine {
+  id String @id @default(uuid()) @db.Uuid
+  orderId String @map("order_id")
+  workspaceId String @map("workspace_id")
+  externalLineRef String @map("external_line_ref") @db.VarChar(200)
+  requestKey String @map("request_key") @db.Uuid
+  requestFingerprint String @map("request_fingerprint") @db.VarChar(64)
+  setId String @map("set_id") @db.Uuid
+  setVersionId String @map("set_version_id") @db.Uuid
+  quantity Int
+  market String @db.VarChar(2)
+  purchaseAt DateTime @map("purchase_at") @db.Timestamptz(6)
+  snapshot Json @db.JsonB
+  snapshotHash String @map("snapshot_hash") @db.VarChar(64)
+  actorId String @map("actor_id")
+  actorName String @map("actor_name")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  order Order @relation(fields: [orderId, workspaceId], references: [id, workspaceId], onDelete: NoAction, onUpdate: NoAction)
+  setVersion ProductSetVersion @relation(fields: [setVersionId, setId, workspaceId], references: [id, setId, workspaceId], onDelete: NoAction, onUpdate: NoAction)
+
+  @@unique([orderId, externalLineRef], map: "order_lines_external_key")
+  @@unique([workspaceId, requestKey], map: "order_lines_request_key")
+  @@index([workspaceId, setId, purchaseAt], map: "order_lines_set_purchase_idx")
+  @@map("order_lines")
 }

@@ -92,6 +92,7 @@ export type ProductList = {
   pageSize: 20;
   query: string;
   matchedSku: string | null;
+  setMatch: { id: string; name: string; sku: string; status: ProductVariantStatus; currentVersion: number } | null;
   match: {
     productId: string;
     variantId: string;
@@ -238,10 +239,11 @@ export function createProductService(configuration: {
         const matched = exactSku ? await transaction.productVariant.findUnique({
           where: { workspaceId_sku: { workspaceId, sku: exactSku } }, select: { id: true, productId: true, sku: true, status: true }
         }) : null;
+        const matchedSet = exactSku ? await transaction.productSet.findUnique({ where: { workspaceId_sku: { workspaceId, sku: exactSku } }, select: { id: true, name: true, sku: true, status: true, currentVersion: true } }) : null;
         const where: Prisma.ProductWhereInput = {
           workspaceId,
           ...(matched ? { id: matched.productId }
-            : input.sku !== undefined ? { id: { in: [] } }
+            : matchedSet || input.sku !== undefined ? { id: { in: [] } }
               : query ? { name: { contains: query, mode: "insensitive" } } : {})
         };
         const total = await transaction.product.count({ where });
@@ -252,7 +254,7 @@ export function createProductService(configuration: {
           by: ["productId", "status"], where: { workspaceId, productId: { in: rows.map((row) => row.id) } }, _count: { _all: true }
         }) : [];
         return {
-          access, total, page, pageSize: 20, query, matchedSku: matched?.sku ?? null, match: matched ? {
+          access, total, page, pageSize: 20, query, matchedSku: matched?.sku ?? matchedSet?.sku ?? null, setMatch: matchedSet ? { ...matchedSet, status: matchedSet.status as ProductVariantStatus } : null, match: matched ? {
             productId: matched.productId, variantId: matched.id, sku: matched.sku, status: matched.status as ProductVariantStatus
           } : null, records: rows.map((row) => ({
             ...productRecord(row), variantCount: row._count.variants, activeVariantCount: grouped.find((group) => group.productId === row.id && group.status === "active")?._count._all ?? 0, retiredVariantCount: grouped.find((group) => group.productId === row.id && group.status === "archived")?._count._all ?? 0
@@ -329,15 +331,15 @@ export function createProductService(configuration: {
             return read(transaction, access, id);
           }
           let sku = suppliedSku;
-          if (sku && await transaction.productVariant.findUnique({ where: { workspaceId_sku: { workspaceId, sku } }, select: { id: true } }))
-            throw new ProductValidationError("sku", "This SKU is already reserved in the workspace, including retired variants. Choose another SKU.", 409);
+          if (sku && await transaction.catalogueSku.findUnique({ where: { workspaceId_sku: { workspaceId, sku } }, select: { sku: true } }))
+            throw new ProductValidationError("sku", "This SKU is already reserved in the workspace, including retired singles and sets. Choose another SKU.", 409);
           if (await transaction.productVariant.findUnique({
             where: { productId_combinationKey: { productId: id, combinationKey: options.combinationKey } }, select: { id: true }
           }))
             throw new ProductValidationError("combination", "This size, frame and finish combination already exists in this product, including retired variants.", 409);
           while (!sku) {
             const candidate = `PP-${randomUUID().replaceAll("-", "").slice(0, 20).toUpperCase()}`;
-            if (!await transaction.productVariant.findUnique({ where: { workspaceId_sku: { workspaceId, sku: candidate } }, select: { id: true } }))
+            if (!await transaction.catalogueSku.findUnique({ where: { workspaceId_sku: { workspaceId, sku: candidate } }, select: { sku: true } }))
               sku = candidate;
           }
           const person = await getVerifiedWorkspaceActor(transaction, actor);

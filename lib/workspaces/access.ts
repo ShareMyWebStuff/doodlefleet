@@ -13,7 +13,7 @@ export type WorkspaceActor = {
 
 export type WorkspaceMemberRole = "operator" | "reviewer";
 export type WorkspaceRole = "owner" | WorkspaceMemberRole;
-export type WorkspacePermission = "read" | "edit" | "manage" | "tasks:read" | "tasks:manage" | "approvals:read" | "approvals:request" | "approvals:authorize" | "briefs:read" | "briefs:edit" | "briefs:work" | "briefs:submit" | "briefs:authorize" | "shop-checklists:read" | "shop-checklists:manage" | "artwork:read" | "artwork:upload" | "artwork:rights" | "artwork:review" | "mockups:read" | "mockups:edit" | "scenes:read" | "scenes:render" | "scenes:approve" | "media:read" | "media:edit" | "media:approve" | "personalisation:read" | "personalisation:edit" | "products:read" | "products:edit" | "suppliers:read" | "suppliers:edit";
+export type WorkspacePermission = "read" | "edit" | "manage" | "tasks:read" | "tasks:manage" | "approvals:read" | "approvals:request" | "approvals:authorize" | "briefs:read" | "briefs:edit" | "briefs:work" | "briefs:submit" | "briefs:authorize" | "shop-checklists:read" | "shop-checklists:manage" | "artwork:read" | "artwork:upload" | "artwork:rights" | "artwork:review" | "mockups:read" | "mockups:edit" | "scenes:read" | "scenes:render" | "scenes:approve" | "media:read" | "media:edit" | "media:approve" | "personalisation:read" | "personalisation:edit" | "products:read" | "products:edit" | "suppliers:read" | "suppliers:edit" | "collections:read" | "collections:edit" | "sets:purchase";
 export type WorkspaceAccess = { id: string; name: string; ownerId: string; role: WorkspaceRole };
 type AccessDatabase = Pick<Prisma.TransactionClient, "user" | "workspace" | "workspaceMembership">;
 
@@ -129,6 +129,9 @@ export function assertWorkspacePermission(access: WorkspaceAccess, permission: W
     "products:edit": ["owner", "operator"],
     "suppliers:read": ["owner", "operator"],
     "suppliers:edit": ["owner", "operator"],
+    "collections:read": ["owner", "operator"],
+    "collections:edit": ["owner", "operator"],
+    "sets:purchase": ["owner"],
   };
   if (!permitted[permission]?.includes(access.role)) {
     throw new WorkspaceAccessError(403, "You do not have permission to perform this action.");

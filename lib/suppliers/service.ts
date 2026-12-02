@@ -243,7 +243,7 @@ function checkedPrint(row: StoredPrint) {
     settings, geometry, widthMm: printInches(settings.size.width, settings.size.unit) * 25.4, heightMm: printInches(settings.size.height, settings.size.unit) * 25.4, format: settings.format
   };
 }
-async function eligibility(transaction: Prisma.TransactionClient, access: WorkspaceAccess, productId: string, variantId: string, input: {
+export async function productionEligibilityInTransaction(transaction: Prisma.TransactionClient, access: WorkspaceAccess, productId: string, variantId: string, input: {
   market: string;
   candidate?: {
     optionId: string;
@@ -317,7 +317,7 @@ async function eligibility(transaction: Prisma.TransactionClient, access: Worksp
   };
 }
 async function mappingDetail(transaction: Prisma.TransactionClient, access: WorkspaceAccess, productId: string, variantId: string, market: string) {
-  const checked = await eligibility(transaction, access, productId, variantId, { market });
+  const checked = await productionEligibilityInTransaction(transaction, access, productId, variantId, { market });
   const history = await transaction.supplierVariantMapping.findMany({
     where: { variantId, workspaceId: access.id, market: checked.market }, include: mappingInclude, orderBy: { number: "desc" }
   });
@@ -520,7 +520,7 @@ export function createSupplierService(configuration: {
         const selectedVariant = await transaction.productVariant.findFirst({ where: { id: variantId, workspaceId }, select: { productId: true } });
         if (!selectedVariant)
           throw new SupplierValidationError("variantId", "Choose a physical variant in this workspace.");
-        const checked = await eligibility(transaction, access, selectedVariant.productId, variantId, { market, candidate: { optionId, printApprovalId } });
+        const checked = await productionEligibilityInTransaction(transaction, access, selectedVariant.productId, variantId, { market, candidate: { optionId, printApprovalId } });
         if (checked.digital)
           throw new SupplierValidationError("variantId", "Digital products do not require a physical supplier sample.");
         const failure = checked.blockers.find((item) => item.code !== "missing_mapping" && item.code !== "missing_signoff");
@@ -607,7 +607,7 @@ export function createSupplierService(configuration: {
     async productionEligibility(actor: WorkspaceActor, workspaceId: string, productId: string, variantId: string, value: unknown): Promise<ProductionEligibility> {
       const input = supplierFields(value, ["market", "candidate"]);
       const candidate = input.candidate === undefined ? undefined : supplierFields(input.candidate, ["optionId", "printApprovalId"]);
-      return withWorkspaceAccess(database, actor, workspaceId, "suppliers:read", (transaction, access) => eligibility(transaction, access, productId, variantId, {
+      return withWorkspaceAccess(database, actor, workspaceId, "suppliers:read", (transaction, access) => productionEligibilityInTransaction(transaction, access, productId, variantId, {
         market: normalizeMarket(input.market), ...(candidate ? {
           candidate: {
             optionId: supplierUuid(candidate.optionId, "optionId"), printApprovalId: supplierUuid(candidate.printApprovalId, "printApprovalId")
@@ -625,7 +625,7 @@ export function createSupplierService(configuration: {
       const optionId = supplierUuid(input.optionId, "optionId");
       const printApprovalId = supplierUuid(input.printApprovalId, "printApprovalId");
       return withWorkspaceAccess(database, actor, workspaceId, "suppliers:edit", async (transaction, access) => {
-        const checked = await eligibility(transaction, access, productId, variantId, { market, candidate: { optionId, printApprovalId } });
+        const checked = await productionEligibilityInTransaction(transaction, access, productId, variantId, { market, candidate: { optionId, printApprovalId } });
         if (checked.digital)
           throw new SupplierValidationError("variantId", "Digital variants do not require physical supplier mappings.");
         const failure = checked.blockers.find((item) => item.code !== "missing_mapping" && item.code !== "missing_signoff");
