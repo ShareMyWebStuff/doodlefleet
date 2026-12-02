@@ -3013,12 +3013,157 @@ model EtsyExternalListing {
   listing Listing @relation(fields:[listingId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
   product Product? @relation(fields:[productId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
   variations EtsyExternalVariation[]
+  syncBaselines EtsySyncBaseline[]
+  syncStocks EtsySyncLocalStock[]
+  syncReviews EtsySyncReview[]
+  syncJobs EtsySyncJob[]
 
   @@unique([id,workspaceId],map:"etsy_external_listings_scope_key")
   @@unique([workspaceId,externalShopId,externalListingId],map:"etsy_external_listings_identity_key")
   @@unique([workspaceId,listingId],map:"etsy_external_listings_local_key")
   @@index([workspaceId,listingId],map:"etsy_external_listings_workspace_listing_idx")
   @@map("etsy_external_listings")
+}
+
+model EtsySyncBaseline {
+  id String @id @default(uuid()) @db.Uuid
+  workspaceId String @map("workspace_id")
+  linkId String @map("link_id") @db.Uuid
+  fieldKey String @map("field_key") @db.VarChar(160)
+  field String @db.VarChar(20)
+  externalVariationId String? @map("external_variation_id") @db.VarChar(80)
+  variantId String? @map("variant_id") @db.Uuid
+  owner String @db.VarChar(20)
+  value Json @db.JsonB
+  version Int @default(1)
+  sourceKind String @map("source_kind") @db.VarChar(30)
+  sourceId String @map("source_id")
+  actorId String @map("actor_id")
+  actorName String @map("actor_name")
+  confirmedAt DateTime @map("confirmed_at") @db.Timestamptz(6)
+  link EtsyExternalListing @relation(fields:[linkId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+  @@unique([linkId,fieldKey],map:"etsy_sync_baselines_field_key")
+  @@map("etsy_sync_baselines")
+}
+
+model EtsySyncLocalStock {
+  id String @id @default(uuid()) @db.Uuid
+  workspaceId String @map("workspace_id")
+  linkId String @map("link_id") @db.Uuid
+  externalVariationId String @map("external_variation_id") @db.VarChar(80)
+  variantId String @map("variant_id") @db.Uuid
+  quantity Int
+  version Int @default(1)
+  requestKey String @map("request_key") @db.Uuid
+  actorId String @map("actor_id")
+  actorName String @map("actor_name")
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  link EtsyExternalListing @relation(fields:[linkId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+  @@unique([linkId,externalVariationId],map:"etsy_sync_local_stocks_variation_key")
+  @@map("etsy_sync_local_stocks")
+}
+
+model EtsySyncReview {
+  id String @id @default(uuid()) @db.Uuid
+  workspaceId String @map("workspace_id")
+  linkId String @map("link_id") @db.Uuid
+  listingId String @map("listing_id")
+  shopId String @map("shop_id")
+  connectionId String @map("connection_id")
+  connectionGeneration Int @map("connection_generation")
+  externalShopId String @map("external_shop_id") @db.VarChar(80)
+  externalShopName String @map("external_shop_name") @db.VarChar(200)
+  externalListingId String @map("external_listing_id") @db.VarChar(80)
+  remoteState String @map("remote_state") @db.VarChar(30)
+  fields Json @db.JsonB
+  fingerprint String @db.VarChar(64)
+  requestKey String @map("request_key") @db.Uuid
+  actorId String @map("actor_id")
+  actorName String @map("actor_name")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  link EtsyExternalListing @relation(fields:[linkId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+  jobs EtsySyncJob[]
+  @@unique([id,workspaceId],map:"etsy_sync_reviews_scope_key")
+  @@unique([workspaceId,requestKey],map:"etsy_sync_reviews_request_key")
+  @@index([workspaceId,listingId,createdAt],map:"etsy_sync_reviews_listing_created_idx")
+  @@map("etsy_sync_reviews")
+}
+
+model EtsySyncJob {
+  id String @id @default(uuid()) @db.Uuid
+  workspaceId String @map("workspace_id")
+  linkId String @map("link_id") @db.Uuid
+  listingId String @map("listing_id")
+  shopId String @map("shop_id")
+  reviewId String @map("review_id") @db.Uuid
+  fingerprint String @db.VarChar(64)
+  decisionHash String @map("decision_hash") @db.VarChar(64)
+  approvalId String? @map("approval_id") @db.Uuid
+  approvalFingerprint String? @map("approval_fingerprint") @db.VarChar(64)
+  connectionId String @map("connection_id")
+  connectionGeneration Int @map("connection_generation")
+  externalShopId String @map("external_shop_id") @db.VarChar(80)
+  externalShopName String @map("external_shop_name") @db.VarChar(200)
+  externalListingId String @map("external_listing_id") @db.VarChar(80)
+  status String @default("queued") @db.VarChar(24)
+  requestKey String @map("request_key") @db.Uuid
+  lastRetryKey String? @map("last_retry_key") @db.Uuid
+  requesterId String @map("requester_id")
+  requesterName String @map("requester_name")
+  attemptCount Int @default(0) @map("attempt_count")
+  retryAttempt Int @default(0) @map("retry_attempt")
+  leaseId String? @map("lease_id") @db.Uuid
+  leaseExpiresAt DateTime? @map("lease_expires_at") @db.Timestamptz(6)
+  nextAttemptAt DateTime @default(now()) @map("next_attempt_at") @db.Timestamptz(6)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  link EtsyExternalListing @relation(fields:[linkId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+  review EtsySyncReview @relation(fields:[reviewId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+  items EtsySyncJobItem[]
+  events EtsySyncEvent[]
+  @@unique([id,workspaceId],map:"etsy_sync_jobs_scope_key")
+  @@unique([reviewId,decisionHash],map:"etsy_sync_jobs_decision_key")
+  @@unique([workspaceId,requestKey],map:"etsy_sync_jobs_request_key")
+  @@index([status,nextAttemptAt,createdAt],map:"etsy_sync_jobs_claim_idx")
+  @@map("etsy_sync_jobs")
+}
+
+model EtsySyncJobItem {
+  id String @id @default(uuid()) @db.Uuid
+  workspaceId String @map("workspace_id")
+  jobId String @map("job_id") @db.Uuid
+  fieldKey String @map("field_key") @db.VarChar(160)
+  field String @db.VarChar(20)
+  sku String? @db.VarChar(200)
+  snapshot Json @db.JsonB
+  decision Json @db.JsonB
+  value Json @db.JsonB
+  target String @db.VarChar(20)
+  status String @default("queued") @db.VarChar(24)
+  attemptCount Int @default(0) @map("attempt_count")
+  writeAttemptedAt DateTime? @map("write_attempted_at") @db.Timestamptz(6)
+  confirmedAt DateTime? @map("confirmed_at") @db.Timestamptz(6)
+  baselineAdvanced Boolean @default(false) @map("baseline_advanced")
+  lastError String? @map("last_error") @db.VarChar(2000)
+  errorKind String? @map("error_kind") @db.VarChar(40)
+  job EtsySyncJob @relation(fields:[jobId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+  @@unique([jobId,fieldKey],map:"etsy_sync_job_items_field_key")
+  @@map("etsy_sync_job_items")
+}
+
+model EtsySyncEvent {
+  id String @id @default(uuid()) @db.Uuid
+  workspaceId String @map("workspace_id")
+  jobId String @map("job_id") @db.Uuid
+  fieldKey String? @map("field_key") @db.VarChar(160)
+  event String @db.VarChar(40)
+  actorId String @map("actor_id")
+  actorName String @map("actor_name")
+  details Json @db.JsonB
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  job EtsySyncJob @relation(fields:[jobId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+  @@index([jobId,createdAt],map:"etsy_sync_events_job_created_idx")
+  @@map("etsy_sync_events")
 }
 
 model EtsyExternalVariation {

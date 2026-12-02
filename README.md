@@ -1889,6 +1889,86 @@ Production Next/Chrome verification passed **23 browser checks**, with ten scree
 
 Live Etsy publishing was not exercised: it requires actual app approval, merchant write consent, current provider profile/taxonomy data and explicit acceptance of possible fees. Automated fixtures verify the sequence and recovery, not a live shop's listing eligibility or account charge. No live listing was published or fee incurred during verification.
 
+## PP-029 — Reconcile changes and publishing conflicts
+
+Open **Etsy publishing queue → Sync conflicts**, or follow the link from a published job or an imported listing's mapping page. Choose the linked shop/listing and **Check Etsy for changes**. The screen identifies the workspace, local shop, Etsy shop/listing ID, exact variant SKU and field, and shows **Last synced**, **PeppyPress** and **Etsy** together. Opening saved comparisons makes no field changes. Checks read Etsy and retain immutable comparison evidence.
+
+Supported fields are title, description, tags, and each mapped variation's effective selling price and stock. Money uses integer minor units in the existing supported currencies; known zero stock differs from unavailable data. Tags compare as an unordered semantic list. Copy and prices default to PeppyPress ownership, stock to Etsy ownership. That ownership is retained with each field baseline and never causes an automatic overwrite.
+
+### Three-way comparison and explicit decisions
+
+The comparison distinguishes unchanged values, changes only in PeppyPress, changes only on Etsy, identical changes on both sides, conflicting changes, missing baselines and unavailable variants. Identical edits are not conflicts. The last confirmed field value, version, source and actor/time remain recorded separately from a fresh observation.
+
+For PP-028 publications, initial baselines come from immutable successful publication evidence: the exact approved write plan, final active observation's historical variation IDs and successful verification time. A matching current title or SKU is not proof of a common version. Imported legacy links and new/unproven variation IDs require explicit initial review before a baseline can advance. Checking Etsy does not approve supplier mappings or release orders.
+
+Select individual fields, then **Preview selected decisions**. The server validates the selections and shows their exact result and whether it changes PeppyPress, Etsy or both. Unselected fields stay untouched:
+
+- **Keep PeppyPress** sends the reviewed local field to Etsy, subject to current authority and any required material approval.
+- **Accept Etsy** saves the reviewed remote value in the canonical local listing or its per-variant stock projection. It performs no Etsy write. Accepting a price preserves the product and approved pricing revisions; the listing-specific gross override accounts for its existing discount so the displayed net price matches Etsy.
+- **Use an explicit merged value** can save a local proposal first. A new copy/price proposal needs PP-026 sign-off before it can be sent to Etsy. A local-only proposal retains the old sync baseline until both sides are confirmed equal. The job links back to sign-off and comparison for the second step.
+
+Only the verified workspace owner may inspect, prepare or resolve sync changes. Operator, Reviewer, intake or platform Admin authority alone is insufficient. Remote copy and price changes require current exact PP-026 sign-off. A selected stock quantity is authorised only by the owner's explicit, recorded per-variant confirmation; it does not approve a complete listing or a supplier submission. A stale local value, remote value, baseline or variant identity requires a new comparison and decision. Repeated confirmation of the same reviewed choices recovers one durable job.
+
+**Prepare local changes in the draft editor** keeps the canonical listing ID and Etsy link, and opens a local working revision through the existing editor. The remote listing remains live. Local proposals and accepting Etsy material values invalidate earlier material sign-off when appropriate. Their source product, approved prices and other listings retain their own values. A saved comparison is historical evidence; after local edits or confirmed decisions, check Etsy again for a current comparison or open the local listing to inspect its saved value.
+
+### Safe existing-listing writes and partial recovery
+
+The narrow adapter exposes reads and selected existing-listing copy/price/stock patches. It cannot create, activate or delete a listing, upload media or submit an order. It reuses PP-012/PP-028 encrypted credentials, current consent, shop identity and owned operation leases. Read-only listing consent can compare and accept remote data; remote mutations additionally require actual `listings_w` consent and the deployment's recorded app approval.
+
+Etsy's official [inventory documentation](https://developers.etsy.com/documentation/tutorials/listings/) requires the complete inventory for an inventory update. The adapter reads it fresh, verifies the exact product/offering/SKU, changes only the selected value, removes documented response-only fields and preserves all other current writable values, properties and variation-axis arrays. It verifies the complete readback. Unsupported or ambiguous shapes, shared fields that would affect another variant, changed identities and unselected-value mismatches are held for review instead of silently dropped or rewritten. See also the [processing-profile migration](https://developers.etsy.com/documentation/tutorials/migration/) and [third-variation documentation](https://developers.etsy.com/documentation/tutorials/third-variation/).
+
+Each durable job retains independent field decisions, actor/time, attempts, results and events. A baseline advances only after the exact local and remote field result is confirmed. A missing/disabled Etsy offering is **Unavailable**; a potentially accepted write whose result cannot be verified is **Remote outcome needs checking**. Retry reads uncertain results before considering another write, retains already-confirmed results and history, and does not resend those fields. Changed review evidence needs a new decision. The existing PostgreSQL worker claims jobs with leases and recovers abandoned work through the existing secure connection guard.
+
+The checked Etsy API documents no conditional compare-and-swap for an entire inventory document. Fresh reads and complete readback protect the reviewed workflow and detect drift, but cannot make a simultaneous edit on Etsy's own website transactional with PeppyPress. Detected preservation conflicts remain held; no blind compensating write is issued.
+
+### Migration and the £24 / £25 / £26 local walkthrough
+
+The additive migration is already named `20261203010000_etsy_listing_sync`. It adds field baselines, local stock values, immutable reviews, jobs, job items and append-only events. Existing listing, price, approval, import and publication records are preserved. The configured development database was not migrated or reset during implementation.
+
+```bash
+npm run db:migrate:deploy
+npm run db:generate
+npm run dev
+```
+
+The existing separate worker handles renders, publication and sync decisions:
+
+```bash
+npm run render:worker
+# One polling cycle for each work type:
+npm run render:worker -- --once
+```
+
+For verification without real shop credentials, use only the isolated fixture command:
+
+```bash
+npm run demo:etsy-sync -- --smoke
+```
+
+It creates disposable PostgreSQL records and a genuine locally approved/published three-SKU fixture, while blocking live network requests. It demonstrates a £24 common price, a £25 local proposal and a £26 Etsy value; accepting Etsy updates the real listing preview to £26 without an Etsy write, including a nonzero existing source discount. It then applies an approved description while preserving Etsy stock, verifies identical edits and stale-review rejection, and runs three stock decisions with one confirmed update, one accepted-but-timed-out update and one unavailable variation. Retrying confirms the uncertain result by reading it, preserves the first result and retains the third hold and decision history. Temporary data is removed. The command is a service-level walkthrough, not a fixture web server.
+
+In the UI, the equivalent path is **Sync conflicts → Check Etsy for changes → choose fields → Preview selected decisions → confirm → sync job**. Use **Edit the PeppyPress value** or the existing editor to prepare proposals. Obtain sign-off before sending changed copy or prices. After a decision, open the local record or check Etsy again; use **Retry unresolved records** for recoverable outcomes, and make a new decision when review evidence changed.
+
+Changed-file map:
+
+| Area | Files |
+| --- | --- |
+| Durable data and migration | `prisma/schema.prisma`, `prisma/migrations/20261203010000_etsy_listing_sync/migration.sql` |
+| Baselines, comparisons, approvals and recovery | `lib/etsy-sync/{policy,data,service,worker,runtime,http}.ts` |
+| Existing-listing provider and connection reuse | `lib/etsy/sync-provider.ts`, `lib/etsy/publish-provider.ts`, `lib/etsy/connections.ts` |
+| Seller comparison and result pages | `app/(seller)/workspaces/[workspaceId]/sync-conflicts/**`, `app/(seller)/workspaces/[workspaceId]/sync-jobs/**`, `components/etsy-sync/**` |
+| Authenticated APIs | `app/api/workspaces/[workspaceId]/sync-conflicts/**`, `app/api/workspaces/[workspaceId]/sync-jobs/**` |
+| Navigation and worker integration | publishing queue, mapping page, publishing summary, seller header/workspace picker, `scripts/render-worker.mjs`, `next.config.ts` |
+| Fixture and regressions | `scripts/demo-etsy-sync.mjs`, `package.json`, `tests/etsy-sync*.test.ts`, `tests/helpers/etsy-sync-*` |
+
+Verification: final-source `npm run lint`, `npm run typecheck` and `npm run build` passed. The build fetched the repository's existing Google fonts with network access; the first restricted-network attempt failed only at that download and no font or layout replacement was made. The broader related Node run passed **151 tests**. Final PP-029 policy/integration passed **13/13**, and unchanged private logging plus genuine PP-028 migration preservation/replay/schema comparison add two passing checks. Eight provider checks passed, including exact full-inventory preservation, three-axis metadata, narrow copy patches, read-only consent, changed identity holds and lost-response readback. The full repository suite was not rerun.
+
+The focused journeys prove the £24/£25/£26 conflict, real canonical £26 net-price adoption despite an existing discount, untouched approved pricing history, required material approval and merged-value gating, legacy copy review without inventing approved prices, stale decisions, concurrent opposite decisions, unavailable/unknown partial outcomes, retained receipts and workspace isolation. `npm run demo:etsy-sync -- --smoke` passed all five walkthrough stages and removed its disposable data.
+
+Production Next/Chrome verification passed **21 checks**, with nine screenshots, keyboard operation, 360px/1280px layouts and no browser errors. The verified menu path is **Jobs and alerts → Etsy publishing queue → Sync conflicts**. Actual encrypted sessions, the real HTTP adapter and a separate production `render:worker` process performed 85 fixture GETs, one selected description PATCH and two selected stock PUTs; no POST or DELETE was sent to the provider. Accepting Etsy made no remote write; retry made no additional PUT and retained the first field's original confirmation time. Operator, Reviewer, unrelated seller and ungranted Admin direct access were denied. Disposable database, web/worker processes, Chrome profile, HTTPS keys and provider/storage bridges were cleaned up.
+
+Live Etsy updates were not exercised. Actual merchant credentials, app approval and account-specific provider behaviour remain a separate live check; the fixture workflow cannot change a real shop or incur a fee.
+
 ## Environment settings
 
 Use different databases **and different auth secrets** for local development, Railway development, and production. Keep each environment's secret stable across its own deployments/replicas. Do not copy `.env.local` or its example database credentials to Railway. Real environment files, generated Prisma Client, and database dumps are ignored by Git; `.env.example` contains placeholders/local examples only.

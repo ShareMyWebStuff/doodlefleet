@@ -18,8 +18,8 @@ export async function main() {
   const stop = () => { stopping = true; idle.abort(); };
   process.once("SIGINT", stop); process.once("SIGTERM", stop);
   try {
-    const [{ createDatabaseClient }, { createR2ArtworkStorage }, { readArtworkConfiguration, assertArtworkConfigured }, { configurePreviewRenderer }, { createRenderWorker }, { getEtsyPublishingWorker }] = await Promise.all([
-      import("../lib/prisma-client.ts"), import("../lib/artwork/storage.ts"), import("../lib/artwork/config.ts"), import("../lib/render-jobs/renderer.ts"), import("../lib/render-jobs/worker.ts"), import("../lib/etsy-publishing/runtime.ts"),
+    const [{ createDatabaseClient }, { createR2ArtworkStorage }, { readArtworkConfiguration, assertArtworkConfigured }, { configurePreviewRenderer }, { createRenderWorker }, { getEtsyPublishingWorker }, { getEtsySyncWorker }] = await Promise.all([
+      import("../lib/prisma-client.ts"), import("../lib/artwork/storage.ts"), import("../lib/artwork/config.ts"), import("../lib/render-jobs/renderer.ts"), import("../lib/render-jobs/worker.ts"), import("../lib/etsy-publishing/runtime.ts"), import("../lib/etsy-sync/runtime.ts"),
     ]);
     const storageConfiguration = readArtworkConfiguration(); assertArtworkConfigured(storageConfiguration);
     database = createDatabaseClient(process.env.DATABASE_URL);
@@ -27,14 +27,17 @@ export async function main() {
     const storage = createR2ArtworkStorage(storageConfiguration);
     const worker = createRenderWorker({ database, storage, concurrency });
     const publishing = getEtsyPublishingWorker({ database, storage });
+    const syncing = getEtsySyncWorker({ database });
     console.log(`Image render worker started with concurrency ${concurrency}.`);
     while (!stopping) {
       const result = await worker.runOnce();
       if (result.claimed) console.log(`Render items processed: ${result.completed} completed, ${result.failed} failed, ${result.queued} awaiting retry, ${result.lost} superseded claims.`);
       const publication = await publishing.runOnce();
       if (publication.claimed) console.log("Etsy publishing cycle processed persisted work. Open the private publishing queue for its saved outcome.");
+      const sync = await syncing.runOnce();
+      if (sync.claimed) console.log("Etsy sync cycle processed reviewed fields. Open Sync conflicts for the saved decisions and outcomes.");
       if (args.includes("--once")) break;
-      if (!result.claimed && !publication.claimed && !stopping) await delay(2000, undefined, { signal: idle.signal }).catch(() => {});
+      if (!result.claimed && !publication.claimed && !sync.claimed && !stopping) await delay(2000, undefined, { signal: idle.signal }).catch(() => {});
     }
     console.log("Image render worker stopped; unfinished claims can recover after their lease expires.");
   } catch {

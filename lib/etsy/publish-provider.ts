@@ -119,14 +119,12 @@ function validateDraft(input: EtsyDraftListingInput, operation: string) {
 }
 function draftForm(input: EtsyDraftListingInput) { const result = new URLSearchParams({ title: input.title, description: input.description, tags: input.tags.join(","), quantity: String(input.quantity), price: (input.priceMinor / 100).toFixed(2), taxonomy_id: input.taxonomyId, who_made: input.whoMade, when_made: input.whenMade, is_supply: String(input.isSupply), type: "physical", shipping_profile_id: input.shippingProfileId, readiness_state_id: input.readinessStateId, should_auto_renew: "false" }); if (input.returnPolicyId) result.set("return_policy_id", input.returnPolicyId); return result; }
 
-export function createEtsyPublishProvider(configuration: EtsyConfiguration, options: { fetch?: typeof globalThis.fetch; timeoutMs?: number; maximumListings?: number } = {}) {
-  const fetcher = options.fetch ?? globalThis.fetch, timeoutMs = options.timeoutMs ?? 20_000, maximumListings = options.maximumListings ?? 20_000;
-  if (!Number.isSafeInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 60_000 || !Number.isSafeInteger(maximumListings) || maximumListings < 1 || maximumListings > 100_000) throw new Error("Use bounded Etsy publishing request settings.");
-  return { session(accessToken: string, context: EtsyPublishContext, hooks: { beforeRequest?: () => Promise<void> } = {}): EtsyPublishSession {
-    const shopId = positiveId(context.externalShopId, "session", "shopId");
-    if (typeof accessToken !== "string" || accessToken.length < 3 || accessToken.length > 16_384 || /[\u0000-\u0020\u007f]/u.test(accessToken)) throw new EtsyPublishError("permission", "session");
-    async function request<T>(operation: string, method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE", path: string, input: BodyInit | undefined, parse: (value: unknown) => T, contentType?: string): Promise<T> {
-      assertEtsyConfigured(configuration); if (!ETSY_PUBLISH_SCOPES.every((scope) => configuration.deployment.approvedScopes.includes(scope))) throw new EtsyPublishError("permission", operation);
+/** Shared bounded, server-only transport; authentication stays in PP012. */
+export function createEtsyListingRequester(configuration: EtsyConfiguration, options: { fetch?: typeof globalThis.fetch; timeoutMs?: number; accessToken: string; externalShopId: string; beforeRequest?: () => Promise<void>; grantedScopes?: readonly string[] }) {
+  const fetcher = options.fetch ?? globalThis.fetch, timeoutMs = options.timeoutMs ?? 20_000, accessToken = options.accessToken, shopId = identifier(options.externalShopId), hooks = { beforeRequest: options.beforeRequest }, grantedScopes = options.grantedScopes;
+  if (!Number.isSafeInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 60_000 || typeof accessToken !== "string" || accessToken.length < 3 || accessToken.length > 16_384 || /[\u0000-\u0020\u007f]/u.test(accessToken)) throw new EtsyPublishError("permission", "session");
+  return async function request<T>(operation: string, method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE", path: string, input: BodyInit | undefined, parse: (value: unknown) => T, contentType?: string, requiredScopes: readonly string[] = ETSY_PUBLISH_SCOPES, missing?: () => T): Promise<T> {
+      assertEtsyConfigured(configuration); if (!requiredScopes.every((scope) => configuration.deployment.approvedScopes.includes(scope)) || grantedScopes && !requiredScopes.every((scope) => grantedScopes.includes(scope))) throw new EtsyPublishError("permission", operation);
       await hooks.beforeRequest?.(); const writing = method !== "GET", controller = new AbortController(); let timer: ReturnType<typeof setTimeout> | undefined;
       try {
         return await Promise.race([(async () => {
@@ -136,6 +134,7 @@ export function createEtsyPublishProvider(configuration: EtsyConfiguration, opti
           if (response.status === 401 || response.status === 403) { await discard(response); throw new EtsyPublishError("permission", operation); }
           if (response.status === 429) { const retry = retryAfter(response); await discard(response); throw new EtsyPublishError("retryable", operation, retry); }
           if (response.status === 408 || response.status >= 500) { const retry = retryAfter(response); await discard(response); throw new EtsyPublishError(writing ? "outcome_unknown" : "retryable", operation, retry); }
+          if (response.status === 404 && missing) { await discard(response); return missing(); }
           if (!response.ok) { await discard(response); throw new EtsyPublishError("validation", operation); }
           let value: unknown;
           try { value = response.status === 204 ? null : await readJson(response); return parse(value); }
@@ -147,6 +146,16 @@ export function createEtsyPublishProvider(configuration: EtsyConfiguration, opti
         })(), new Promise<never>((_, reject) => { timer = setTimeout(() => { controller.abort(); reject(new EtsyPublishError(writing ? "outcome_unknown" : "retryable", operation)); }, timeoutMs); })]);
       } finally { if (timer) clearTimeout(timer); }
     }
+}
+export { parseListing as parseEtsyListingEvidence, parseInventory as parseEtsyInventoryEvidence };
+
+export function createEtsyPublishProvider(configuration: EtsyConfiguration, options: { fetch?: typeof globalThis.fetch; timeoutMs?: number; maximumListings?: number } = {}) {
+  const fetcher = options.fetch ?? globalThis.fetch, timeoutMs = options.timeoutMs ?? 20_000, maximumListings = options.maximumListings ?? 20_000;
+  if (!Number.isSafeInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 60_000 || !Number.isSafeInteger(maximumListings) || maximumListings < 1 || maximumListings > 100_000) throw new Error("Use bounded Etsy publishing request settings.");
+  return { session(accessToken: string, context: EtsyPublishContext, hooks: { beforeRequest?: () => Promise<void> } = {}): EtsyPublishSession {
+    const shopId = positiveId(context.externalShopId, "session", "shopId");
+    if (typeof accessToken !== "string" || accessToken.length < 3 || accessToken.length > 16_384 || /[\u0000-\u0020\u007f]/u.test(accessToken)) throw new EtsyPublishError("permission", "session");
+    const request = createEtsyListingRequester(configuration, { fetch: fetcher, timeoutMs, accessToken, externalShopId: shopId, beforeRequest: hooks.beforeRequest });
     const listingPath = (listingId: string) => `/v3/application/shops/${shopId}/listings/${positiveId(listingId, "listing", "listingId")}`;
     async function ownedDraft(listingId: string) { const listing = await session.getListing(listingId); if (listing.state !== "draft") throw new EtsyPublishError("validation", "draft_only", null, "state"); if (listing.type !== "physical") throw new EtsyPublishError("validation", "draft_only", null, "type"); return listing; }
     async function sameCurrency(expected: string) { try { currency(expected); } catch { throw new EtsyPublishError("validation", "currency", null, "currency"); } if ((await session.getShop()).currency !== expected) throw new EtsyPublishError("validation", "currency", null, "currency"); }
