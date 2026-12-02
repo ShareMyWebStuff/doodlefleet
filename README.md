@@ -1153,6 +1153,71 @@ Changed-file map:
 | Entry points, fonts and logging | listing page, `components/prints/editor.tsx`, seller navigation/header/picker, `next.config.ts`, `public/fonts/personalisation/**`, `types/**` |
 | Verification | `tests/personalisation*.test.ts`, `tests/helpers/personalisation-*`, `README.md` |
 
+## PP-020: Product and variant catalogue
+
+**Products** in the seller menu opens `/products` for the personal entry point and `/workspaces/{workspaceId}/products` for an explicit workspace. Owners and active Operators have explicit `products:read` and `products:edit` grants; Reviewers and platform Admin status alone have neither. Every page and API rechecks the verified account and current workspace authority. Catalogue writes use the same workspace lock as membership revocation.
+
+### Artwork to an exact offered variant
+
+Open a completed master in **Studio > Artwork** and choose **Create product**. Save the product name and Physical or Digital type. The product retains the stable source-artwork link; replacing its master does not rewrite that link. Product type and source artwork stay fixed. The name can change without changing any SKU.
+
+Add each offered combination individually. For example, A4 / Unframed and A3 / Light oak create two rows, not every possible size/frame pairing. Physical variants require a size; an empty frame means Unframed. Finish is optional. Digital variants may have a size or format label but cannot have a physical frame or finish. Server validation returns a specific `field` with each catalogue validation error, and a failed save keeps the form values and other saved variants.
+
+SKUs are trimmed and stored in uppercase, with 1-64 letters, numbers, periods, underscores or hyphens and a letter/number first. Leave SKU blank to generate a `PP-...` identifier. Database uniqueness reserves each SKU across the entire workspace, including retired variants; another workspace can use the same SKU independently. Normalised size/frame/finish combinations are also unique within a product. Stable form request keys recover unchanged retries without creating another product or variant; changing the submitted fields creates a fresh request. Late responses after navigating away do not redirect the seller or reset a later save.
+
+Lifecycle values reuse Draft, Active and Archived; the UI labels Archived **Retired**. Active is a local catalogue state. Retirement is terminal for this slice and retains the SKU, combination, audit events and listing links. There is no delete or SKU-edit action. Products search supports names and exact, case-insensitive SKUs, including retired SKUs. An exact match links directly to the matching variant.
+
+### Existing listing destinations
+
+Product detail shows source artwork and any explicitly linked listing destinations, with an empty state when none exist. To link a listing, choose its variant, existing listing and local shop. The channel is Etsy, matching the current destination convention. Several variants can share one listing/shop destination for the same product; another product cannot claim that destination. All references are validated against the active workspace and protected by scoped database foreign keys. No artificial listing or media pack is created.
+
+A read-only, product-scoped destination page keeps links usable when either a variant is retired or a listing is active/archived. It offers the existing draft editor when the linked listing is still a draft. Linking does not change Etsy credentials, connection metadata or publication. Supplier mappings, pricing and marketplace publishing remain separate.
+
+The authenticated APIs are:
+
+- `GET/POST /api/workspaces/{workspaceId}/products` > list/search or create; search uses `q`, exact `sku` and optional `page`.
+- `GET/PATCH /api/workspaces/{workspaceId}/products/{productId}` > retrieve or rename.
+- `POST /api/workspaces/{workspaceId}/products/{productId}/variants` > add one declared combination, optionally supplying a SKU and retry `requestKey`.
+- `PATCH /api/workspaces/{workspaceId}/products/{productId}/variants/{variantId}` > change lifecycle, using `archived` for retirement.
+- `POST /api/workspaces/{workspaceId}/products/{productId}/listings` > link `{variantId,listingId,shopId,channel:"etsy"}`.
+
+All mutations require the configured same origin. Responses are private and uncached. Product paths and SKU search queries are excluded from Next request logging.
+
+### Migration and shortest walkthrough
+
+The additive migration is already named: `prisma/migrations/20261202150000_product_variant_catalogue/migration.sql`. It adds products, exact variants, scoped listing links and catalogue audit events, with database SKU/combination uniqueness and immutable identity guards. Existing listings, shops, artwork, approved prints and previous approval records are retained.
+
+Stop the dev server, then apply committed migrations to the configured local database:
+
+```powershell
+npm run db:up
+npm run db:migrate
+npm run dev
+```
+
+Release deployments use `npm run db:migrate:deploy`. No new environment variables, external provider credentials or worker commands are needed for catalogue operations. PP-013's private storage settings remain necessary for the existing artwork upload flow. Verification uses disposable local PostgreSQL and fixture storage and does not migrate or reset the persistent development database.
+
+1. Open a Kingfisher master in Artwork, select **Create product**, name it Kingfisher and choose Physical.
+2. Add A4 / Unframed with SKU `KING-A4-UNFRAMED`, then A3 / Light oak with `KING-A3-OAK`. Refresh: only those two combinations appear.
+3. Open **Products**, search `king-a3-oak`, follow **Open variant KING-A3-OAK**, then follow the source-artwork link.
+4. On product detail, link an existing draft listing and shop to the A3 variant. Retire that variant using Lifecycle > Retired. Search its SKU again and open the preserved listing destination.
+5. Create a Digital product from the artwork. Add a digital format with no frame/finish. Try reusing a SKU in this workspace to see the specific error; use the same SKU in a second workspace to verify independent catalogues.
+
+Verification: `npm run lint`, `npm run typecheck`, `npm test` and `npm run build` passed. The full suite passed **396 tests**, with zero failures or skips, including **12 focused catalogue checks**. Production compilation and type checking were repeated successfully after the final client fixes. Genuine PP-019 approvals, PP-018 media and their private artwork/print sources survived additive migration, replay and Prisma schema comparison.
+
+The final production Next/Chrome walkthrough passed **19 checks** using verified owner, Operator and other-merchant profiles, disposable PostgreSQL and local private-storage fixtures. It covered explicit physical/digital variants, refresh, rename, exact SKU search and keyboard focus on the matching variant, retirement with retained listing links, workspace isolation, revoked open forms, personal-workspace fallback and keyboard/mobile navigation at 360px plus desktop at 1280px. Real committed saves with lost responses verified unchanged retries, edited payloads and late-response fencing after Back/navigation. No browser/runtime errors, overlapping PostgreSQL query warnings or private credential/URL logs were found. Disposable databases, profiles, storage bytes and web processes were cleaned up. No live provider credentials were needed; the persistent development database remains unchanged.
+
+Changed-file map:
+
+| Area | Files |
+| --- | --- |
+| Schema, authority and migration | `prisma/schema.prisma`, `prisma/migrations/20261202150000_product_variant_catalogue/migration.sql`, `lib/workspaces/access.ts` |
+| Catalogue services, validation and API errors | `lib/products/{service,policy,runtime,http}.ts` |
+| Seller routes, forms and listing destinations | `app/(seller)/products/**`, `app/(seller)/workspaces/[workspaceId]/products/**`, `components/products/{forms,variant-focus}.tsx` |
+| Protected APIs | `app/api/workspaces/[workspaceId]/products/**` |
+| Artwork entry, navigation and logging | artwork detail page, `components/seller/{seller-header,seller-navigation,workspace-picker}.tsx`, `next.config.ts` |
+| Regression fixtures and documentation | `tests/products*.test.ts`, `tests/helpers/product-*`, `README.md` |
+
 ## Environment settings
 
 Use different databases **and different auth secrets** for local development, Railway development, and production. Keep each environment's secret stable across its own deployments/replicas. Do not copy `.env.local` or its example database credentials to Railway. Real environment files, generated Prisma Client, and database dumps are ignored by Git; `.env.example` contains placeholders/local examples only.

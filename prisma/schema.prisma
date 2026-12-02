@@ -144,6 +144,7 @@ model Workspace {
   sceneBatches           SceneBatch[]
   mediaPacks             MediaPack[]
   personalisationTemplates PersonalisationTemplate[]
+  products               Product[]
 
   // Retaining the legacy owner on resources also proves workspace assignment.
   @@unique([id, ownerId])
@@ -301,6 +302,7 @@ model Listing {
   briefRangeItems BriefRangeItem[]
   mediaPacks MediaPack[]
   personalisationTemplate PersonalisationTemplate?
+  productLinks ProductListingLink[]
 
   @@unique([id, ownerId])
   @@unique([id, workspaceId])
@@ -419,6 +421,7 @@ model Shop {
   etsyAttempts EtsyOAuthAttempt[]
   etsyEvents EtsyConnectionEvent[]
   mediaPacks MediaPack[]
+  productLinks ProductListingLink[]
 
   @@unique([id, ownerId])
   @@unique([id, workspaceId])
@@ -1197,6 +1200,7 @@ model Artwork {
   uploads ArtworkUpload[]
   versions ArtworkVersion[]
   printPreparations PrintPreparation[]
+  products Product[]
 
   @@unique([id, workspaceId], map: "artworks_scope_key")
   @@index([workspaceId, updatedAt], map: "artworks_workspace_updated_idx")
@@ -2009,4 +2013,97 @@ model PersonalisationVersion {
   @@unique([templateId, effectiveAt], map: "personalisation_versions_effective_key")
   @@index([workspaceId, effectiveAt], map: "personalisation_versions_workspace_effective_idx")
   @@map("personalisation_versions")
+}
+
+// Source artwork and sellable variant identities survive catalogue renames,
+// retirement and local listing associations. No provider state is inferred.
+model Product {
+  id String @id @default(uuid()) @db.Uuid
+  workspaceId String @map("workspace_id")
+  sourceArtworkId String @map("source_artwork_id")
+  name String @db.VarChar(200)
+  type String @db.VarChar(16)
+  requestKey String @map("request_key") @db.Uuid
+  requestFingerprint String @map("request_fingerprint") @db.VarChar(64)
+  creatorId String @map("creator_id")
+  creatorName String @map("creator_name")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @default(now()) @map("updated_at") @db.Timestamptz(6)
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  sourceArtwork Artwork @relation(fields: [sourceArtworkId, workspaceId], references: [id, workspaceId], onDelete: NoAction, onUpdate: NoAction)
+  variants ProductVariant[]
+  links ProductListingLink[]
+  events ProductEvent[]
+
+  @@unique([id, workspaceId], map: "products_scope_key")
+  @@unique([workspaceId, requestKey], map: "products_request_key")
+  @@index([workspaceId, updatedAt], map: "products_workspace_updated_idx")
+  @@map("products")
+}
+
+model ProductVariant {
+  id String @id @default(uuid()) @db.Uuid
+  productId String @map("product_id") @db.Uuid
+  workspaceId String @map("workspace_id")
+  sku String @db.VarChar(64)
+  size String? @db.VarChar(120)
+  frame String? @db.VarChar(120)
+  finish String? @db.VarChar(120)
+  combinationKey String @map("combination_key") @db.VarChar(400)
+  status String @default("draft") @db.VarChar(16)
+  requestKey String @map("request_key") @db.Uuid
+  requestFingerprint String @map("request_fingerprint") @db.VarChar(64)
+  creatorId String @map("creator_id")
+  creatorName String @map("creator_name")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @default(now()) @map("updated_at") @db.Timestamptz(6)
+  retiredAt DateTime? @map("retired_at") @db.Timestamptz(6)
+  product Product @relation(fields: [productId, workspaceId], references: [id, workspaceId], onDelete: NoAction, onUpdate: NoAction)
+  links ProductListingLink[]
+  events ProductEvent[]
+
+  @@unique([id, productId, workspaceId], map: "product_variants_scope_key")
+  @@unique([workspaceId, sku], map: "product_variants_sku_key")
+  @@unique([productId, combinationKey], map: "product_variants_combination_key")
+  @@unique([workspaceId, requestKey], map: "product_variants_request_key")
+  @@index([productId, status, createdAt], map: "product_variants_product_status_idx")
+  @@map("product_variants")
+}
+
+model ProductListingLink {
+  id String @id @default(uuid()) @db.Uuid
+  workspaceId String @map("workspace_id")
+  productId String @map("product_id") @db.Uuid
+  variantId String @map("variant_id") @db.Uuid
+  listingId String @map("listing_id")
+  shopId String @map("shop_id")
+  channel String @default("etsy") @db.VarChar(16)
+  actorId String @map("actor_id")
+  actorName String @map("actor_name")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  product Product @relation(fields: [productId, workspaceId], references: [id, workspaceId], onDelete: NoAction, onUpdate: NoAction)
+  variant ProductVariant @relation(fields: [variantId, productId, workspaceId], references: [id, productId, workspaceId], onDelete: NoAction, onUpdate: NoAction)
+  listing Listing @relation(fields: [listingId, workspaceId], references: [id, workspaceId], onDelete: NoAction, onUpdate: NoAction)
+  shop Shop @relation(fields: [shopId, workspaceId], references: [id, workspaceId], onDelete: NoAction, onUpdate: NoAction)
+
+  @@unique([variantId, listingId, shopId, channel], map: "product_listing_links_variant_destination_key")
+  @@index([workspaceId, listingId, shopId, channel], map: "product_listing_links_destination_idx")
+  @@map("product_listing_links")
+}
+
+model ProductEvent {
+  id String @id @default(uuid()) @db.Uuid
+  workspaceId String @map("workspace_id")
+  productId String @map("product_id") @db.Uuid
+  variantId String? @map("variant_id") @db.Uuid
+  event String @db.VarChar(32)
+  details Json @db.JsonB
+  actorId String @map("actor_id")
+  actorName String @map("actor_name")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  product Product @relation(fields: [productId, workspaceId], references: [id, workspaceId], onDelete: NoAction, onUpdate: NoAction)
+  variant ProductVariant? @relation(fields: [variantId, productId, workspaceId], references: [id, productId, workspaceId], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([productId, createdAt], map: "product_events_product_created_idx")
+  @@map("product_events")
 }
