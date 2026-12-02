@@ -908,6 +908,80 @@ Changed-file map:
 | Navigation and logging | `components/seller/{seller-header,seller-navigation,workspace-picker}.tsx`, `next.config.ts` |
 | Verification | `tests/mockup*.test.ts`, `tests/helpers/mockup-*`, `README.md` |
 
+## PP-017: Render and approve scene images
+
+Open **Studio → Scene images** in a personal or shared workspace. The personal entry is `/studio/scene-images`; shared context uses `/workspaces/[workspaceId]/scene-images`. Choose an approved PP-015 print, add one or more saved PP-016 room template versions and use Move earlier/later to set display positions. Every frame opening has its own approved-print assignment. Missing assignments and incompatible paper ratios are identified before queuing and validated again on the server. Up to twenty scenes can be submitted together. A 0.5% ratio tolerance accommodates ISO dimensions and output-pixel rounding without recropping the paper.
+
+Owners and active Operators have explicit `scenes:read` and `scenes:render` permissions. Only the workspace owner has `scenes:approve`, following the existing print approval authority. Operators can render, inspect and revise rejected scenes. Reviewer membership or platform Admin status alone grants no scene access. Every page, API, retry, review and private download rechecks current authority; worker claims and completion recheck the queued/retry actor's grant too.
+
+### Exact sources, durable progress and review
+
+Queueing pins the immutable room template version and each opening's exact print approval, master version, print revision, approved full-file render and checksum. Later template edits do not change queued scenes. The existing PP-014 PostgreSQL queue and separate `render:worker` process handle execution, bounded retries, leases and crash recovery. Each selected scene keeps its display position even when jobs finish out of order. Identical sources/settings/renderer reuse one logical output, and request keys prevent double-clicks or uncertain responses from creating duplicate batches or revisions. An exact request can recover its existing records after the original template is archived; fresh selections exclude archived templates.
+
+The worker reads the **approved full print file**, including its existing crop and border. It reuses the PP-016 perspective transform and clipping: room photograph, whole prepared paper inside each four-corner opening, then transparent overlay. The template's sample/artwork crop is not applied a second time to approved paper. Separate frame assignments remain separate. Sources are fetched and checksum-verified outside database transactions; the worker rechecks authority before the immutable output write and final completion. Conditional writes/readback recover an output uploaded before a worker crash without replacing a successful file.
+
+The batch page polls active work and shows a private thumbnail, status, errors, job link and full-image review link for each scene. The review screen shows the pinned room, each print's physical size and border, and the exact output. Use **Inspect at full pixel size**, the scrollable image or **Open full rendered image** to inspect frame edges, borders and apparent size. The image must load and the seller must explicitly confirm inspection before the UI records it. Approval/rejection binds the authenticated actor, server time, exact revision, settings and output checksum. Rejection requires a reason. Existing inspection notes remain visible when another authorised person records the decision.
+
+Only a failed current output can be retried. A rejected scene can be revised by selecting changed approved print files or a different saved template version, creating a fresh version for review at the same display position. Its rejection and original file remain in history; sibling approvals remain intact. Repeated or competing decisions produce one terminal outcome. PP-018 can consume the retained approved output, source references, display order and decision without reconstructing them from browser state.
+
+### Storage and migration
+
+Reuse the PP-013 private R2 environment settings, bucket token and CORS configuration. Scene outputs use the new server-only immutable `scene-images/` prefix; keep it private and outside staging expiry. Browser uploads remain restricted to `artwork-staging/`. Downloads proxy authenticated, checksum-verified bytes with private/no-store headers and recheck access after storage reads. Scene URLs/query values are excluded from Next request logging; keep the existing infrastructure rules for private bodies and signed upload queries.
+
+Scene PNGs have a **2400-pixel maximum longest edge / 32 MiB** output limit and preserve the room photograph's aspect ratio without enlargement. Combined unique source files are limited to **256 MiB**. Approved paper retains PP-015's **200-million-pixel** input limit; room/overlay sources retain PP-016 limits. Start worker concurrency at 1, especially when the same worker also renders large print files, and retain the PP-015 memory guidance. No new credentials or worker service are needed.
+
+The additive, already-named migration is `prisma/migrations/20261202120000_scene_batches/migration.sql`. It adds ordered scene batches/images, immutable revisions and approved-paper assignments, full-image inspections and terminal decisions. Scoped foreign keys and database guards retain the exact sources, jobs and checksums. It extends the existing render-state constraint for bounded scene PNGs while preserving preview/print rules. Stop the dev server and drain old workers before migrating:
+
+```powershell
+npm run db:up
+npm run db:migrate
+```
+
+Release deployments use `npm run db:migrate:deploy`. The migration is already named. Verification used disposable databases; the persistent development database was not migrated or reset.
+
+### Verify one render locally
+
+Use the same local database and private R2 settings for web and worker. Start them in separate terminals:
+
+```powershell
+npm run dev
+```
+
+```powershell
+npm run render:worker
+```
+
+For a single bounded polling cycle, use `npm run render:worker -- --once`. Railway uses the existing separate worker service with `npm run render:worker`; the web service starts with `npm run start`.
+
+1. Sign in as the workspace owner. In Studio → Artwork, open a completed master, prepare an 8 × 10 inch 4:5 print with a visible border, generate its crop proof/full file, record the clipping check and approve the exact print. The worker above processes those print jobs too.
+2. In Studio → Mockup templates, create a room scene with a 4:5 portrait opening, test it and save an immutable version. For a multi-frame room, give every opening a compatible ratio. Optionally save a second room scene for the two-image journey.
+3. Open Studio → Scene images. Choose the approved print as the default, select Add room scene, choose the saved room version and confirm the print in each opening. Add a second scene if desired, set their order and choose Queue scene images. With the worker stopped, refreshing still shows Queued; start the worker to complete them.
+4. Open Review full scene image for position 1. Inspect at full pixel size, confirm the frame/border/apparent-size check and approve it. Reject position 2 with a reason. Save a corrected template version, return to its batch, expand Revise this rejected scene, choose the corrected version and render it. The revised image awaits review; position 1 stays approved.
+5. Refresh the batch and inspect earlier scene versions. Download the exact approved file, or retry a failed scene independently. Another seller or revoked Operator cannot open its private file or save from an already-open page.
+
+A reproducible fixture path needs no live R2 credentials:
+
+```powershell
+npm run db:generate
+node --conditions=react-server --import tsx --test --test-concurrency=1 tests/scene*.test.ts
+```
+
+Verification on 2 December 2026: `npm run lint`, `npm run typecheck`, `npm test` (**344 passed**, none failed or skipped) and `npm run build` passed. The focused suite passed **21 checks** using disposable PostgreSQL, real verified-session APIs, captured local emails, fixture private storage and the existing worker implementation. Coverage includes genuine PP-016 migration preservation/replay/schema consistency, approved-paper crop/border/overlay pixels, multi-opening assignment, two-worker/out-of-order completion, duplicate submissions and decisions, independent revision/history, stale review, failed-only retry, uncertain immutable writes, archive recovery, revoked grants, cross-workspace isolation and private logging.
+
+A production Next/Chrome walkthrough passed **13 checks** with real verified account cookies, native keyboard controls, a separate existing Node worker and mocked private S3 transport. It queued two scenes with the worker stopped, left/refreshed the page, completed them in the worker, compared multi-opening crop/border/overlay bytes, approved the first and rejected/revised the second, preserved an Operator's inspection note during owner approval, recovered concurrent duplicate submissions, retried only a failed output and denied revoked/cross-workspace reads, downloads and decisions. Full-pixel review and 360px/1280px layouts had no horizontal overflow, browser/runtime errors or overlapping PostgreSQL query warnings. Source masters and approved print files stayed unchanged. Disposable browser, web, worker, storage and database resources were cleaned up. No live R2 credentials were used; live bucket permissions/CORS remain a deployment check.
+
+Changed-file map:
+
+| Area | Files |
+| --- | --- |
+| Data and authority | `prisma/schema.prisma`, `prisma/migrations/20261202120000_scene_batches/migration.sql`, `lib/workspaces/access.ts` |
+| Scene workflow and rendering | `lib/scenes/{geometry,settings,policy,service,renderer,runtime}.ts`, `lib/mockups/renderer.ts` |
+| Existing queue and private storage | `lib/render-jobs/{policy,service,worker}.ts`, `lib/artwork/storage.ts`, `scripts/render-worker.mjs` |
+| Selection, ordered progress and review | `app/(seller)/studio/scene-images/**`, `app/(seller)/workspaces/[workspaceId]/scene-images/**`, `components/scenes/**` |
+| APIs | `app/api/workspaces/[workspaceId]/scene-images/**` |
+| Navigation, jobs and logging | `components/seller/{seller-header,seller-navigation,workspace-picker}.tsx`, `components/render-jobs/progress.tsx`, workspace job pages, `next.config.ts` |
+| Verification | `tests/scene*.test.ts`, `tests/helpers/scene-*`, `README.md` |
+
 ## Environment settings
 
 Use different databases **and different auth secrets** for local development, Railway development, and production. Keep each environment's secret stable across its own deployments/replicas. Do not copy `.env.local` or its example database credentials to Railway. Real environment files, generated Prisma Client, and database dumps are ignored by Git; `.env.example` contains placeholders/local examples only.

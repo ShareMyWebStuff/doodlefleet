@@ -8,8 +8,12 @@ import { ArtworkStorageError, type ArtworkStorage } from "@/lib/artwork/storage"
 import { lockWorkspace } from "@/lib/workspaces/access";
 import { findRenderAuthority, normalizePreviewSettings } from "@/lib/render-jobs/policy";
 import { PREVIEW_MAX_BYTES, PREVIEW_RENDERER_VERSION, PreviewRenderError, renderArtworkPreview } from "@/lib/render-jobs/renderer";
-import { computePrintGeometry, normalizePrintRenderSettings, PrintGeometryError } from "@/lib/prints/geometry";
+import { computePrintGeometry, createPrintRenderSettings, normalizePrintRenderSettings, normalizePrintSettings, PrintGeometryError } from "@/lib/prints/geometry";
 import { PRINT_MAX_BYTES, PRINT_PROOF_MAX_EDGE, PRINT_RENDERER_VERSION, PrintRenderError, renderPrintArtwork, validatePrintOutput } from "@/lib/prints/renderer";
+import { normalizeMockupOpenings } from "@/lib/mockups/geometry";
+import { MOCKUP_MAX_INPUT_BYTES } from "@/lib/mockups/renderer";
+import { normalizeSceneRenderSettings, scenePaperRatioMatches, type SceneRenderSettings } from "@/lib/scenes/settings";
+import { renderSceneArtwork, SCENE_MAX_BYTES, SCENE_RENDERER_VERSION, SceneRenderError } from "@/lib/scenes/renderer";
 
 export type RenderClaim = { id: string; workspaceId: string; leaseId: string; outputKey: string; inputVersion: ArtworkVersion };
 export type RenderProcessResult = { id: string; status: "completed" | "queued" | "failed" | "lost" };
@@ -23,6 +27,7 @@ export function createRenderWorker(configuration: {
   storage: ArtworkStorage;
   render?: typeof renderArtworkPreview;
   printRender?: typeof renderPrintArtwork;
+  sceneRender?: typeof renderSceneArtwork;
   now?: () => Date;
   leaseMs?: number;
   retryDelayMs?: number;
@@ -32,6 +37,7 @@ export function createRenderWorker(configuration: {
   const { database, storage } = configuration;
   const render = configuration.render ?? renderArtworkPreview;
   const printRender = configuration.printRender ?? renderPrintArtwork;
+  const sceneRender = configuration.sceneRender ?? renderSceneArtwork;
   const clock = configuration.now ?? (() => new Date());
   const leaseMs = configuration.leaseMs ?? 360_000;
   const retryDelayMs = configuration.retryDelayMs ?? 5_000;
@@ -48,7 +54,8 @@ export function createRenderWorker(configuration: {
     const row = await tx.artworkRender.findUnique({ where: { id: claim.id }, include: { inputVersion: true } });
     const at = now();
     if (!row || row.workspaceId !== claim.workspaceId || row.status !== "running" || row.leaseId !== claim.leaseId || !row.leaseExpiresAt || row.leaseExpiresAt <= at) return { row: null, revoked: false };
-    if (!await findRenderAuthority(tx, claim.workspaceId, row.id)) { await failWithoutLease(tx, row, permissionError, at); return { row: null, revoked: true }; }
+    const scene = row.settings && typeof row.settings === "object" && !Array.isArray(row.settings) && row.settings.kind === "scene";
+    if (!await findRenderAuthority(tx, claim.workspaceId, row.id, scene ? "scenes:render" : "artwork:upload")) { await failWithoutLease(tx, row, permissionError, at); return { row: null, revoked: true }; }
     return { row, revoked: false };
   }
   async function authorised(claim: RenderClaim) { return database.$transaction((tx) => current(tx, claim)); }
@@ -57,8 +64,8 @@ export function createRenderWorker(configuration: {
       const selected = await current(tx, claim);
       if (!selected.row) return { id: claim.id, status: selected.revoked ? "failed" : "lost" };
       const row = selected.row; const at = now();
-      const terminal = error instanceof PreviewRenderError || error instanceof PrintRenderError || error instanceof PrintGeometryError || (error instanceof RenderWorkError && error.terminal) || row.retryAttempt >= maxAttempts;
-      const message = error instanceof PreviewRenderError || error instanceof PrintRenderError || error instanceof PrintGeometryError || error instanceof RenderWorkError ? error.message : "Private storage could not produce a verified image. Automatic retries are bounded; retry this item if it needs attention.";
+      const terminal = error instanceof PreviewRenderError || error instanceof PrintRenderError || error instanceof PrintGeometryError || error instanceof SceneRenderError || (error instanceof RenderWorkError && error.terminal) || row.retryAttempt >= maxAttempts;
+      const message = error instanceof PreviewRenderError || error instanceof PrintRenderError || error instanceof PrintGeometryError || error instanceof SceneRenderError || error instanceof RenderWorkError ? error.message : "Private storage could not produce a verified image. Automatic retries are bounded; retry this item if it needs attention.";
       await tx.artworkRender.updateMany({ where: { id: row.id, status: "running", leaseId: claim.leaseId }, data: {
         status: terminal ? "failed" : "queued", leaseId: null, leaseExpiresAt: null, lastError: message,
         nextAttemptAt: new Date(at.getTime() + Math.min(retryDelayMs * 2 ** Math.max(0, row.retryAttempt - 1), 300_000)), updatedAt: at,
@@ -80,17 +87,50 @@ export function createRenderWorker(configuration: {
         const row = await tx.artworkRender.findUnique({ where: { id: candidate.id }, include: { inputVersion: true } });
         const checkedAt = now();
         if (!row || !due(row, checkedAt)) return null;
-        if (!await findRenderAuthority(tx, row.workspaceId, row.id)) { await failWithoutLease(tx, row, permissionError, checkedAt); return null; }
+        const kind = row.settings && typeof row.settings === "object" && !Array.isArray(row.settings) ? row.settings.kind : null;
+        if (!await findRenderAuthority(tx, row.workspaceId, row.id, kind === "scene" ? "scenes:render" : "artwork:upload")) { await failWithoutLease(tx, row, permissionError, checkedAt); return null; }
         if (row.retryAttempt >= maxAttempts) { await failWithoutLease(tx, row, attemptsError, checkedAt); return null; }
         const leaseId = randomUUID();
-        const kind = row.settings && typeof row.settings === "object" && !Array.isArray(row.settings) ? row.settings.kind : null;
-        const claimLeaseMs = configuration.leaseMs ?? (kind === "print-preview" || kind === "print-full" ? 480_000 : leaseMs);
+        const claimLeaseMs = configuration.leaseMs ?? (kind === "scene" ? 900_000 : kind === "print-preview" || kind === "print-full" ? 480_000 : leaseMs);
         await tx.artworkRender.update({ where: { id: row.id }, data: { status: "running", leaseId, leaseExpiresAt: new Date(checkedAt.getTime() + claimLeaseMs), attemptCount: { increment: 1 }, retryAttempt: { increment: 1 }, lastError: null, updatedAt: checkedAt } });
         return { id: row.id, workspaceId: row.workspaceId, leaseId, outputKey: row.outputKey, inputVersion: row.inputVersion };
       });
       if (selected) return selected;
     }
     return null;
+  }
+  async function sceneSources(claimed: RenderClaim, settings: SceneRenderSettings) {
+    return database.$transaction(async (tx) => {
+      const selected = await current(tx, claimed);
+      if (!selected.row) return { ...selected, snapshot: null };
+      const saved = await tx.mockupTemplateVersion.findFirst({ where: { id: settings.templateVersionId, workspaceId: claimed.workspaceId }, include: { test: { include: { baseAsset: true, overlayAsset: true } } } });
+      if (!saved || saved.test.status !== "completed" || saved.test.baseAssetId !== saved.baseAssetId || saved.test.overlayAssetId !== saved.overlayAssetId) throw new SceneRenderError("The exact saved template and its completed private sources are unavailable. Choose a tested template version.");
+      const base = saved.test.baseAsset; const overlay = saved.test.overlayAsset;
+      if (base.status !== "completed" || base.kind !== "base" || !base.width || !base.height || !base.sha256 || (overlay && (overlay.status !== "completed" || overlay.kind !== "overlay" || !overlay.sha256 || overlay.width !== base.width || overlay.height !== base.height))) throw new SceneRenderError("The saved room photograph or aligned overlay is not complete.");
+      let openings;
+      try { openings = normalizeMockupOpenings(saved.openings, { width: base.width, height: base.height }); }
+      catch { throw new SceneRenderError("The immutable template contains unusable frame openings. Save a corrected template version before rendering."); }
+      if (openings.length !== settings.assignments.length || openings.some((opening, index) => settings.assignments[index].openingId !== opening.id)) throw new SceneRenderError("The scene assignments no longer match the exact saved template's opening order.");
+      const approvalIds = [...new Set(settings.assignments.map((assignment) => assignment.printApprovalId))];
+      const approvals = await tx.printApproval.findMany({ where: { id: { in: approvalIds }, workspaceId: claimed.workspaceId }, include: { revision: { include: { inputVersion: true } }, render: true } });
+      if (approvals.length !== approvalIds.length) throw new SceneRenderError("Choose approved print files belonging to this workspace for every opening.");
+      const links = await tx.printRenderLink.findMany({ where: { workspaceId: claimed.workspaceId, purpose: "full", OR: approvals.map((approval) => ({ revisionId: approval.revisionId, renderId: approval.renderId })) }, select: { revisionId: true, renderId: true } });
+      const papers = settings.assignments.map((assignment, index) => {
+        const approval = approvals.find((approval) => approval.id === assignment.printApprovalId)!; const paper = approval.render; const revision = approval.revision; const opening = openings[index];
+        if (paper.workspaceId !== claimed.workspaceId || revision.workspaceId !== claimed.workspaceId || paper.status !== "completed" || !paper.outputByteSize || !paper.outputWidth || !paper.outputHeight || !paper.outputSha256 || !["image/png", "image/jpeg"].includes(paper.outputContentType ?? "") || approval.outputChecksum !== paper.outputSha256 || approval.settingsHash !== revision.settingsHash || paper.inputVersionId !== revision.inputVersionId || !links.some((link) => link.revisionId === revision.id && link.renderId === paper.id)) throw new SceneRenderError(`${opening.name}: this approval does not identify a completed full-resolution print file.`);
+        const actual = normalizePrintRenderSettings(paper.settings); const expected = createPrintRenderSettings(revision.inputVersion, normalizePrintSettings(revision.settings), "print-full");
+        if (actual.kind !== "print-full" || JSON.stringify(actual) !== JSON.stringify(expected)) throw new SceneRenderError(`${opening.name}: the retained print settings differ from its approved revision.`);
+        const geometry = computePrintGeometry(actual.source, actual.print);
+        if (paper.outputWidth !== geometry.outputPixels.width || paper.outputHeight !== geometry.outputPixels.height || !scenePaperRatioMatches(opening.ratio, paper.outputWidth, paper.outputHeight)) throw new SceneRenderError(`${opening.name}: prepare and approve a print matching this opening's paper ratio. Its full border and crop are preserved in the scene.`);
+        return { openingId: opening.id, objectKey: paper.outputKey, byteSize: paper.outputByteSize, sha256: approval.outputChecksum };
+      });
+      const firstApproval = approvals.find((approval) => approval.id === settings.assignments[0].printApprovalId)!;
+      if (selected.row.inputVersionId !== firstApproval.revision.inputVersionId) throw new SceneRenderError("The scene's primary source differs from its first approved print assignment.");
+      const sources = [{ objectKey: base.objectKey, byteSize: base.byteSize, sha256: base.sha256 }, ...(overlay ? [{ objectKey: overlay.objectKey, byteSize: overlay.byteSize, sha256: overlay.sha256! }] : []), ...papers];
+      const unique = [...new Map(sources.map((source) => [source.objectKey, source])).values()];
+      if (unique.some((source) => source.byteSize < 1 || source.byteSize > ARTWORK_MAX_BYTES) || unique.reduce((sum, source) => sum + source.byteSize, 0) > MOCKUP_MAX_INPUT_BYTES) throw new SceneRenderError("The scene's combined private inputs exceed 256 MiB. Use smaller sources or fewer distinct print files.");
+      return { ...selected, snapshot: { base, overlay, openings, papers, sources: unique } };
+    });
   }
   async function process(claimed: RenderClaim): Promise<RenderProcessResult> {
     try {
@@ -99,14 +139,31 @@ export function createRenderWorker(configuration: {
       const row = initial.row;
       const kind = row.settings && typeof row.settings === "object" && !Array.isArray(row.settings) ? row.settings.kind : null;
       const isPrint = kind === "print-preview" || kind === "print-full";
-      if (row.rendererVersion !== (isPrint ? PRINT_RENDERER_VERSION : PREVIEW_RENDERER_VERSION)) throw new RenderWorkError("This renderer version is no longer installed. Queue a new render with the current renderer.", true);
+      const isScene = kind === "scene";
+      if (row.rendererVersion !== (isScene ? SCENE_RENDERER_VERSION : isPrint ? PRINT_RENDERER_VERSION : PREVIEW_RENDERER_VERSION)) throw new RenderWorkError("This renderer version is no longer installed. Queue a new render with the current renderer.", true);
       const printSettings = isPrint ? normalizePrintRenderSettings(row.settings) : null;
-      const settings = printSettings ? null : normalizePreviewSettings(row.settings);
+      const sceneSettings = isScene ? normalizeSceneRenderSettings(row.settings) : null;
+      const settings = printSettings || sceneSettings ? null : normalizePreviewSettings(row.settings);
       if (printSettings && (printSettings.source.width !== row.inputVersion.width || printSettings.source.height !== row.inputVersion.height)) throw new PrintRenderError("This saved print uses different source dimensions. Choose the correct master version and review its crop again.");
-      const source = await storage.read(row.inputVersion.objectKey, ARTWORK_MAX_BYTES);
-      if (source.length !== row.inputVersion.byteSize || createHash("sha256").update(source).digest("hex") !== row.inputVersion.sha256) throw new RenderWorkError("The original master failed its integrity check. Restore that exact master before retrying.", true);
-      const preview = printSettings ? await printRender(source, printSettings) : await render(source, settings!);
-      const maximumBytes = printSettings ? PRINT_MAX_BYTES : PREVIEW_MAX_BYTES;
+      let preview: Awaited<ReturnType<typeof renderPrintArtwork>>;
+      if (sceneSettings) {
+        const selected = await sceneSources(claimed, sceneSettings);
+        if (!selected.row || !selected.snapshot) return { id: claimed.id, status: selected.revoked ? "failed" : "lost" };
+        const snapshot = selected.snapshot; const bytes = new Map<string, Buffer>();
+        // Private reads and image processing happen after the scoped metadata
+        // transaction; each immutable source is fetched and checked only once.
+        for (const source of snapshot.sources) {
+          const body = await storage.read(source.objectKey, ARTWORK_MAX_BYTES);
+          if (body.length !== source.byteSize || createHash("sha256").update(body).digest("hex") !== source.sha256) throw new SceneRenderError("A saved template source or approved print failed its exact-byte integrity check. Restore that retained file before retrying.");
+          bytes.set(source.objectKey, body);
+        }
+        preview = await sceneRender({ base: bytes.get(snapshot.base.objectKey)!, overlay: snapshot.overlay ? bytes.get(snapshot.overlay.objectKey)! : null, openings: snapshot.openings, papers: Object.fromEntries(snapshot.papers.map((paper) => [paper.openingId, bytes.get(paper.objectKey)!])) });
+      } else {
+        const source = await storage.read(row.inputVersion.objectKey, ARTWORK_MAX_BYTES);
+        if (source.length !== row.inputVersion.byteSize || createHash("sha256").update(source).digest("hex") !== row.inputVersion.sha256) throw new RenderWorkError("The original master failed its integrity check. Restore that exact master before retrying.", true);
+        preview = printSettings ? await printRender(source, printSettings) : await render(source, settings!);
+      }
+      const maximumBytes = sceneSettings ? SCENE_MAX_BYTES : printSettings ? PRINT_MAX_BYTES : PREVIEW_MAX_BYTES;
       const contentType = printSettings?.kind === "print-full" && printSettings.print.format === "jpeg" ? "image/jpeg" : "image/png";
       if (!Buffer.isBuffer(preview.bytes) || preview.bytes.length < 1 || preview.bytes.length > maximumBytes || preview.contentType !== contentType || preview.sha256 !== createHash("sha256").update(preview.bytes).digest("hex")) throw new RenderWorkError("The renderer did not produce a verifiable image for these settings. Retry this item.", true);
       const beforeWrite = await authorised(claimed);
@@ -119,7 +176,7 @@ export function createRenderWorker(configuration: {
       const retained = await storage.read(row.outputKey, maximumBytes);
       const verified = printSettings ? await validatePrintOutput(retained, contentType) : await validateArtworkImage(retained, contentType);
       const printGeometry = printSettings ? computePrintGeometry(printSettings.source, printSettings.print) : null;
-      const wrongSize = printSettings && printGeometry
+      const wrongSize = sceneSettings ? verified.width > sceneSettings.maxEdge || verified.height > sceneSettings.maxEdge : printSettings && printGeometry
         ? printSettings.kind === "print-full" ? verified.width !== printGeometry.outputPixels.width || verified.height !== printGeometry.outputPixels.height : verified.width > PRINT_PROOF_MAX_EDGE || verified.height > PRINT_PROOF_MAX_EDGE
         : verified.width > settings!.maxEdge || verified.height > settings!.maxEdge;
       if (verified.sha256 !== preview.sha256 || verified.byteSize !== preview.bytes.length || verified.width !== preview.width || verified.height !== preview.height || wrongSize) throw new RenderWorkError("The stored image differs from this version's verified render. Contact support before retrying.", true);

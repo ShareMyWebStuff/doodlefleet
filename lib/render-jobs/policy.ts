@@ -19,7 +19,7 @@ export function renderPage(value: unknown): number {
 // A queued grant is checked again when claimed and when committed. A later
 // valid batch or explicit retry may authorise an already deduplicated output.
 // Callers acquire the workspace lock before using this helper for a mutation.
-export async function findRenderAuthority(transaction: Prisma.TransactionClient, workspaceId: string, renderId: string): Promise<WorkspaceActor | null> {
+export async function findRenderAuthority(transaction: Prisma.TransactionClient, workspaceId: string, renderId: string, permission: "artwork:upload" | "scenes:render" = "artwork:upload"): Promise<WorkspaceActor | null> {
   const candidates = await transaction.$queryRaw<{ id: string; role: string; emailVerified: boolean; banned: boolean }[]>`
     SELECT DISTINCT u.id, u.role, u."emailVerified", u.banned
     FROM "user" u
@@ -37,6 +37,6 @@ export async function findRenderAuthority(transaction: Prisma.TransactionClient,
     ) ORDER BY u.id LIMIT 1`;
   const actor = candidates[0];
   if (!actor) return null;
-  try { assertWorkspacePermission(await getWorkspaceAccess(transaction, actor, workspaceId), "artwork:upload"); return actor; }
+  try { assertWorkspacePermission(await getWorkspaceAccess(transaction, actor, workspaceId), permission); return actor; }
   catch (error) { if (error instanceof WorkspaceAccessError) return null; throw error; }
 }

@@ -25,14 +25,14 @@ export async function main() {
     database = createDatabaseClient(process.env.DATABASE_URL);
     configurePreviewRenderer();
     const worker = createRenderWorker({ database, storage: createR2ArtworkStorage(storageConfiguration), concurrency });
-    console.log(`Artwork preview worker started with concurrency ${concurrency}.`);
+    console.log(`Image render worker started with concurrency ${concurrency}.`);
     while (!stopping) {
       const result = await worker.runOnce();
-      if (result.claimed) console.log(`Preview items processed: ${result.completed} completed, ${result.failed} failed, ${result.queued} awaiting retry, ${result.lost} superseded claims.`);
+      if (result.claimed) console.log(`Render items processed: ${result.completed} completed, ${result.failed} failed, ${result.queued} awaiting retry, ${result.lost} superseded claims.`);
       if (args.includes("--once")) break;
       if (!result.claimed && !stopping) await delay(2000, undefined, { signal: idle.signal }).catch(() => {});
     }
-    console.log("Artwork preview worker stopped; unfinished claims can recover after their lease expires.");
+    console.log("Image render worker stopped; unfinished claims can recover after their lease expires.");
   } catch {
     // Database/provider exceptions can contain URLs, credentials or private
     // record values. Operational diagnostics deliberately expose no raw error.

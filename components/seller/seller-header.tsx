@@ -37,6 +37,7 @@ export function SellerHeader({ workspaceRoles = {}, platformRole, intakeAccess =
   const artworkRoute = pathname.match(/^\/workspaces\/([a-zA-Z0-9_-]+)\/artwork(?:\/[a-zA-Z0-9_-]+(?:\/prints\/[a-zA-Z0-9_-]+)?)?$/);
   const jobsRoute = pathname.match(/^\/workspaces\/([a-zA-Z0-9_-]+)\/jobs(?:\/[a-zA-Z0-9_-]+)?$/);
   const mockupRoute = pathname.match(/^\/workspaces\/([a-zA-Z0-9_-]+)\/mockup-templates(?:\/[a-zA-Z0-9_-]+)?$/);
+  const scenesRoute = pathname.match(/^\/workspaces\/([a-zA-Z0-9_-]+)\/scene-images(?:\/|$)/);
   const workspaceRoute = pathname.match(/^\/workspaces\/([a-zA-Z0-9_-]+)(?:\/|$)/);
   const homeHref = workspaceRoute ? `/workspaces/${workspaceRoute[1]}` : "/dashboard";
   const role = workspaceRoute ? workspaceRoles[workspaceRoute[1]] : platformRole === "seller" ? "owner" : undefined;
@@ -51,10 +52,11 @@ export function SellerHeader({ workspaceRoles = {}, platformRole, intakeAccess =
   const artworkHref = workspaceRoute ? role === "owner" || role === "operator" ? `/workspaces/${workspaceRoute[1]}/artwork` : undefined : platformRole === "seller" || Object.values(workspaceRoles).includes("operator") ? "/studio/artwork" : undefined;
   const jobsHref = workspaceRoute ? role === "owner" || role === "operator" ? `/workspaces/${workspaceRoute[1]}/jobs` : undefined : platformRole === "seller" || Object.values(workspaceRoles).includes("operator") ? "/work/jobs" : undefined;
   const mockupsHref = workspaceRoute ? role === "owner" || role === "operator" ? `/workspaces/${workspaceRoute[1]}/mockup-templates` : undefined : platformRole === "seller" || Object.values(workspaceRoles).includes("operator") ? "/studio/mockup-templates" : undefined;
+  const scenesHref = workspaceRoute ? role === "owner" || role === "operator" ? `/workspaces/${workspaceRoute[1]}/scene-images` : undefined : platformRole === "seller" || Object.values(workspaceRoles).includes("operator") ? "/studio/scene-images" : undefined;
   const servicePlanHref = servicePlanAccess?.hasPlans && (servicePlanAccess.isRepresentative || (activeWorkspaceId && servicePlanAccess.workspaceIds.includes(activeWorkspaceId)))
     ? `/work/service-plan${servicePlanAccess.isRepresentative ? "" : `?workspace=${encodeURIComponent(activeWorkspaceId!)}`}` : undefined;
   const navigation = {
-    activeTarget: mockupRoute || pathname === "/studio/mockup-templates" ? "mockups" as const : jobsRoute || pathname === "/work/jobs" ? "jobs" as const : artworkRoute || pathname === "/studio/artwork" ? "artwork" as const : shopsRoute || pathname === "/shops" ? "shops" as const : shopChecklistsRoute || pathname === "/work/shop-checklists" ? "shop-checklists" as const : brandRangeRoute || pathname === "/work/brand-range" ? "brand-range" as const : pathname === "/work/service-plan" || pathname.startsWith("/work/service-plan/") ? "service-plan" as const : pathname === "/service/enquiries" || pathname.startsWith("/service/enquiries/") ? "intake" as const : approvalRoute || pathname === "/approvals" ? "approvals" as const : workRoute || pathname === "/work" ? "work" as const : pathname === "/settings/people" ? "people" as const : pathname === homeHref ? target : null,
+    activeTarget: scenesRoute || pathname === "/studio/scene-images" ? "scenes" as const : mockupRoute || pathname === "/studio/mockup-templates" ? "mockups" as const : jobsRoute || pathname === "/work/jobs" ? "jobs" as const : artworkRoute || pathname === "/studio/artwork" ? "artwork" as const : shopsRoute || pathname === "/shops" ? "shops" as const : shopChecklistsRoute || pathname === "/work/shop-checklists" ? "shop-checklists" as const : brandRangeRoute || pathname === "/work/brand-range" ? "brand-range" as const : pathname === "/work/service-plan" || pathname.startsWith("/work/service-plan/") ? "service-plan" as const : pathname === "/service/enquiries" || pathname.startsWith("/service/enquiries/") ? "intake" as const : approvalRoute || pathname === "/approvals" ? "approvals" as const : workRoute || pathname === "/work" ? "work" as const : pathname === "/settings/people" ? "people" as const : pathname === homeHref ? target : null,
     onSelect: setTarget,
     homeHref,
     workHref: workspaceRoute ? `/workspaces/${workspaceRoute[1]}/work` : "/work",
@@ -69,6 +71,7 @@ export function SellerHeader({ workspaceRoles = {}, platformRole, intakeAccess =
     artworkHref,
     jobsHref,
     mockupsHref,
+    scenesHref,
   };
 
   return (

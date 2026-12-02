@@ -141,6 +141,7 @@ model Workspace {
   artworkRenders         ArtworkRender[]
   printPreparations      PrintPreparation[]
   mockupTemplates        MockupTemplate[]
+  sceneBatches           SceneBatch[]
 
   // Retaining the legacy owner on resources also proves workspace assignment.
   @@unique([id, ownerId])
@@ -1281,6 +1282,7 @@ model RenderJob {
   workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade, onUpdate: NoAction)
   items RenderJobItem[]
   printLinks PrintRenderLink[]
+  sceneLinks SceneRevision[]
 
   @@unique([workspaceId, requestKey], map: "render_jobs_request_key")
   @@unique([id, workspaceId], map: "render_jobs_scope_key")
@@ -1319,6 +1321,9 @@ model ArtworkRender {
   printLinks PrintRenderLink[]
   printVisualReviews PrintVisualReview[]
   printApprovals PrintApproval[]
+  sceneLinks SceneRevision[]
+  sceneInspections SceneInspection[]
+  sceneDecisions SceneDecision[]
 
   @@unique([workspaceId, inputVersionId, settingsHash, rendererVersion], map: "artwork_renders_logical_key")
   @@unique([id, workspaceId], map: "artwork_renders_scope_key")
@@ -1451,7 +1456,9 @@ model PrintApproval {
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   revision PrintRevision @relation(fields: [revisionId, workspaceId], references: [id, workspaceId], onDelete: Cascade, onUpdate: NoAction)
   render ArtworkRender @relation(fields: [renderId, workspaceId], references: [id, workspaceId], onDelete: NoAction, onUpdate: NoAction)
+  sceneAssignments SceneAssignment[]
 
+  @@unique([id, workspaceId], map: "print_approvals_id_scope_key")
   @@unique([revisionId, workspaceId], map: "print_approvals_scope_key")
   @@map("print_approvals")
 }
@@ -1589,8 +1596,134 @@ model MockupTemplateVersion {
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   template MockupTemplate @relation(fields: [templateId, workspaceId], references: [id, workspaceId], onDelete: NoAction, onUpdate: NoAction)
   test MockupTest @relation(fields: [testId, templateId, workspaceId], references: [id, templateId, workspaceId], onDelete: NoAction, onUpdate: NoAction)
+  sceneRevisions SceneRevision[]
 
+  @@unique([id, workspaceId], map: "mockup_template_versions_id_scope_key")
   @@unique([templateId, number], map: "mockup_template_versions_number_key")
   @@unique([testId, templateId, workspaceId], map: "mockup_template_versions_test_scope_key")
   @@map("mockup_template_versions")
+}
+
+// Each ordered scene slot keeps its own immutable render revisions and exact
+// approved-paper references. Decisions never mutate the template or print.
+model SceneBatch {
+  id String @id @default(uuid()) @db.Uuid
+  workspaceId String @map("workspace_id")
+  name String @db.VarChar(200)
+  requestKey String @map("request_key") @db.Uuid
+  requestFingerprint String @map("request_fingerprint") @db.VarChar(64)
+  creatorId String @map("creator_id")
+  creatorName String @map("creator_name")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  images SceneImage[]
+  revisions SceneRevision[]
+
+  @@unique([id, workspaceId], map: "scene_batches_scope_key")
+  @@unique([workspaceId, requestKey], map: "scene_batches_request_key")
+  @@index([workspaceId, createdAt], map: "scene_batches_workspace_created_idx")
+  @@map("scene_batches")
+}
+
+model SceneImage {
+  id String @id @default(uuid()) @db.Uuid
+  batchId String @map("batch_id") @db.Uuid
+  workspaceId String @map("workspace_id")
+  displayOrder Int @map("display_order")
+  currentRevision Int @default(1) @map("current_revision")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @default(now()) @map("updated_at") @db.Timestamptz(6)
+  batch SceneBatch @relation(fields: [batchId, workspaceId], references: [id, workspaceId], onDelete: NoAction, onUpdate: NoAction)
+  revisions SceneRevision[]
+
+  @@unique([id, batchId, workspaceId], map: "scene_images_scope_key")
+  @@unique([batchId, displayOrder], map: "scene_images_order_key")
+  @@map("scene_images")
+}
+
+model SceneRevision {
+  id String @id @default(uuid()) @db.Uuid
+  imageId String @map("image_id") @db.Uuid
+  batchId String @map("batch_id") @db.Uuid
+  workspaceId String @map("workspace_id")
+  number Int
+  templateVersionId String @map("template_version_id") @db.Uuid
+  settings Json @db.JsonB
+  settingsHash String @map("settings_hash") @db.VarChar(64)
+  renderId String @map("render_id") @db.Uuid
+  jobId String @map("job_id") @db.Uuid
+  requestKey String @map("request_key") @db.Uuid
+  requestFingerprint String @map("request_fingerprint") @db.VarChar(64)
+  actorId String @map("actor_id")
+  actorName String @map("actor_name")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  image SceneImage @relation(fields: [imageId, batchId, workspaceId], references: [id, batchId, workspaceId], onDelete: NoAction, onUpdate: NoAction)
+  batch SceneBatch @relation(fields: [batchId, workspaceId], references: [id, workspaceId], onDelete: NoAction, onUpdate: NoAction)
+  templateVersion MockupTemplateVersion @relation(fields: [templateVersionId, workspaceId], references: [id, workspaceId], onDelete: NoAction, onUpdate: NoAction)
+  render ArtworkRender @relation(fields: [renderId, workspaceId], references: [id, workspaceId], onDelete: NoAction, onUpdate: NoAction)
+  job RenderJob @relation(fields: [jobId, workspaceId], references: [id, workspaceId], onDelete: NoAction, onUpdate: NoAction)
+  assignments SceneAssignment[]
+  inspection SceneInspection?
+  decision SceneDecision?
+
+  @@unique([id, workspaceId], map: "scene_revisions_scope_key")
+  @@unique([imageId, number], map: "scene_revisions_number_key")
+  @@unique([workspaceId, requestKey], map: "scene_revisions_request_key")
+  @@index([batchId, createdAt], map: "scene_revisions_batch_created_idx")
+  @@map("scene_revisions")
+}
+
+model SceneAssignment {
+  revisionId String @map("revision_id") @db.Uuid
+  workspaceId String @map("workspace_id")
+  openingId String @map("opening_id") @db.VarChar(100)
+  printApprovalId String @map("print_approval_id") @db.Uuid
+  revision SceneRevision @relation(fields: [revisionId, workspaceId], references: [id, workspaceId], onDelete: NoAction, onUpdate: NoAction)
+  printApproval PrintApproval @relation(fields: [printApprovalId, workspaceId], references: [id, workspaceId], onDelete: NoAction, onUpdate: NoAction)
+
+  @@id([revisionId, openingId])
+  @@map("scene_assignments")
+}
+
+model SceneInspection {
+  id String @id @default(uuid()) @db.Uuid
+  revisionId String @unique @map("revision_id") @db.Uuid
+  workspaceId String @map("workspace_id")
+  renderId String @map("render_id") @db.Uuid
+  outputChecksum String @map("output_checksum") @db.VarChar(64)
+  settingsHash String @map("settings_hash") @db.VarChar(64)
+  fullImageReviewed Boolean @map("full_image_reviewed")
+  notes String? @db.VarChar(2000)
+  actorId String @map("actor_id")
+  actorName String @map("actor_name")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  revision SceneRevision @relation(fields: [revisionId, workspaceId], references: [id, workspaceId], onDelete: NoAction, onUpdate: NoAction)
+  render ArtworkRender @relation(fields: [renderId, workspaceId], references: [id, workspaceId], onDelete: NoAction, onUpdate: NoAction)
+  decision SceneDecision?
+
+  @@unique([id, revisionId, workspaceId], map: "scene_inspections_scope_key")
+  @@unique([revisionId, workspaceId], map: "scene_inspections_revision_scope_key")
+  @@map("scene_inspections")
+}
+
+model SceneDecision {
+  id String @id @default(uuid()) @db.Uuid
+  revisionId String @unique @map("revision_id") @db.Uuid
+  workspaceId String @map("workspace_id")
+  inspectionId String @unique @map("inspection_id") @db.Uuid
+  renderId String @map("render_id") @db.Uuid
+  outputChecksum String @map("output_checksum") @db.VarChar(64)
+  settingsHash String @map("settings_hash") @db.VarChar(64)
+  decision String @db.VarChar(16)
+  reason String? @db.VarChar(2000)
+  actorId String @map("actor_id")
+  actorName String @map("actor_name")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  revision SceneRevision @relation(fields: [revisionId, workspaceId], references: [id, workspaceId], onDelete: NoAction, onUpdate: NoAction)
+  inspection SceneInspection @relation(fields: [inspectionId, revisionId, workspaceId], references: [id, revisionId, workspaceId], onDelete: NoAction, onUpdate: NoAction)
+  render ArtworkRender @relation(fields: [renderId, workspaceId], references: [id, workspaceId], onDelete: NoAction, onUpdate: NoAction)
+
+  @@unique([revisionId, workspaceId], map: "scene_decisions_revision_scope_key")
+  @@unique([inspectionId, revisionId, workspaceId], map: "scene_decisions_inspection_scope_key")
+  @@map("scene_decisions")
 }

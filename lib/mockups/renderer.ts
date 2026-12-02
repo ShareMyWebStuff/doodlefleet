@@ -17,6 +17,7 @@ export class MockupBusyError extends MockupRenderError {
   constructor() { super("Another room test is running on this server. Wait for it to finish, then retry Test placement."); this.name = "MockupBusyError"; }
 }
 type MockupRenderInput = { base: Buffer; overlay?: Buffer | null; openings: MockupOpening[]; artworks?: Record<string, Buffer> };
+export type PreparedMockupInput = { base: Buffer; overlay?: Buffer | null; openings: MockupOpening[]; papers: Record<string, Buffer> };
 let previewActive = false;
 
 function imageType(bytes: Buffer) {
@@ -25,7 +26,7 @@ function imageType(bytes: Buffer) {
   if (bytes[0] === 255 && bytes[1] === 216 && bytes[2] === 255) return "image/jpeg" as const;
   throw new MockupRenderError("The stored file is not a valid PNG or JPEG image.");
 }
-function input(bytes: Buffer) { imageType(bytes); return sharp(bytes, { failOn: "warning", limitInputPixels: ARTWORK_MAX_PIXELS, limitInputChannels: 5, sequentialRead: true }).timeout({ seconds: 60 }); }
+function input(bytes: Buffer, maximumPixels = ARTWORK_MAX_PIXELS) { imageType(bytes); return sharp(bytes, { failOn: "warning", limitInputPixels: maximumPixels, limitInputChannels: 5, sequentialRead: true }).timeout({ seconds: 60 }); }
 export async function inspectMockupSource(bytes: Buffer, kind: "base" | "overlay", baseDimensions?: MockupSize): Promise<MockupSourceMetadata> {
   const contentType = imageType(bytes);
   if (kind !== "base" && kind !== "overlay") throw new MockupRenderError("Choose a room photograph or transparent overlay.");
@@ -97,25 +98,43 @@ export async function renderMockupPreview(configuration: MockupRenderInput): Pro
   try {
     const sources = [configuration.base, ...(configuration.overlay ? [configuration.overlay] : []), ...Object.values(configuration.artworks ?? {})];
     if (sources.some((bytes) => !Buffer.isBuffer(bytes)) || sources.reduce((sum, bytes) => sum + bytes.length, 0) > MOCKUP_MAX_INPUT_BYTES) throw new MockupRenderError("This room test exceeds the 256 MiB combined source-file limit. Choose smaller room, overlay or artwork files and test again.");
-    return await renderPreview(configuration);
+    return await renderComposition(configuration, { maxEdge: MOCKUP_PREVIEW_MAX_EDGE, maximumBytes: MOCKUP_PREVIEW_MAX_BYTES });
   } finally { previewActive = false; }
 }
-async function renderPreview(configuration: MockupRenderInput): Promise<MockupPreview> {
+// The same homography/compositing implementation accepts already prepared
+// paper. A prepared print's border and crop are part of its approved bytes;
+// neither the template's test crop nor its sample placement may crop it again.
+export async function renderPreparedMockup(configuration: PreparedMockupInput, options: { maxEdge: 2400; maximumBytes: number }): Promise<MockupPreview> {
+  const sources = [...new Set([configuration.base, ...(configuration.overlay ? [configuration.overlay] : []), ...Object.values(configuration.papers)])];
+  if (options.maxEdge !== 2400 || !Number.isSafeInteger(options.maximumBytes) || options.maximumBytes < 1 || options.maximumBytes > 32 * 1024 * 1024 || sources.some((bytes) => !Buffer.isBuffer(bytes)) || sources.reduce((sum, bytes) => sum + bytes.length, 0) > MOCKUP_MAX_INPUT_BYTES) throw new MockupRenderError("This scene exceeds its bounded private input or output limits.");
+  if (configuration.openings.length !== Object.keys(configuration.papers).length || configuration.openings.some((opening) => !Object.hasOwn(configuration.papers, opening.id))) throw new MockupRenderError("Assign one approved print to each named frame opening.");
+  return renderComposition(configuration, { ...options, papers: configuration.papers });
+}
+async function renderComposition(configuration: MockupRenderInput, options: { maxEdge: number; maximumBytes: number; papers?: Record<string, Buffer> }): Promise<MockupPreview> {
   const started = Date.now();
   try {
     const base = await inspectMockupSource(configuration.base, "base");
     const openings = normalizeMockupOpenings(configuration.openings, base);
     if (configuration.overlay) await inspectMockupSource(configuration.overlay, "overlay", base);
-    const scale = Math.min(1, MOCKUP_PREVIEW_MAX_EDGE / Math.max(base.width, base.height));
+    const scale = Math.min(1, options.maxEdge / Math.max(base.width, base.height));
     const width = Math.max(1, Math.round(base.width * scale)); const height = Math.max(1, Math.round(base.height * scale));
     const canvas = await input(configuration.base).autoOrient().resize({ width, height, fit: "fill" }).toColourspace("srgb").ensureAlpha().raw().toBuffer();
+    const preparedPapers = new Map<Buffer, { data: Buffer; info: { width: number; height: number } }>();
     for (const opening of openings) {
       if (Date.now() - started > 90_000) throw new MockupRenderError("The room test took too long. Use a smaller photograph or fewer openings, then test again.");
-      const art = opening.placement.kind === "sample" ? await createMockupSample(opening.placement.orientation) : configuration.artworks?.[opening.placement.versionId];
+      const art = options.papers?.[opening.id] ?? (opening.placement.kind === "sample" ? await createMockupSample(opening.placement.orientation) : configuration.artworks?.[opening.placement.versionId]);
       if (!art) throw new MockupRenderError(`${opening.name}: the selected artwork version is no longer accessible. Choose an available version and test again.`);
-      const artwork = await inspectMockupSource(art, "base");
-      const crop = computeMockupCrop(artwork, opening.ratio, opening.crop);
-      const paper = await input(art).autoOrient().extract(crop).resize({ width: Math.min(2048, crop.width), height: Math.min(2048, crop.height), fit: "inside", withoutEnlargement: true, kernel: "lanczos3" }).toColourspace("srgb").ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+      const prepared = Boolean(options.papers);
+      let paper = prepared ? preparedPapers.get(art) : undefined;
+      if (!paper) {
+        const artwork = prepared ? await input(art, 200_000_000).metadata() : await inspectMockupSource(art, "base");
+        if (!artwork.width || !artwork.height || ("pages" in artwork && (artwork.pages ?? 1) !== 1)) throw new MockupRenderError("The approved print paper could not be decoded.");
+        const crop = prepared ? { left: 0, top: 0, width: artwork.width, height: artwork.height } : computeMockupCrop({ width: artwork.width, height: artwork.height }, opening.ratio, opening.crop);
+        let pipeline = input(art, prepared ? 200_000_000 : ARTWORK_MAX_PIXELS).autoOrient();
+        if (!prepared) pipeline = pipeline.extract(crop);
+        paper = await pipeline.resize({ width: Math.min(2048, crop.width), height: Math.min(2048, crop.height), fit: "inside", withoutEnlargement: true, kernel: "lanczos3" }).toColourspace("srgb").ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+        if (prepared) preparedPapers.set(art, paper);
+      }
       const inverse = invertMockupHomography(transformSquareToQuad(opening.corners));
       const minX = Math.max(0, Math.floor(Math.min(...opening.corners.map((point) => point.x)) * width / base.width));
       const maxX = Math.min(width - 1, Math.ceil(Math.max(...opening.corners.map((point) => point.x)) * width / base.width));
@@ -138,7 +157,7 @@ async function renderPreview(configuration: MockupRenderInput): Promise<MockupPr
       for (let offset = 0; offset < overlay.length; offset += 4) if (overlay[offset + 3]) blend(canvas, offset, overlay[offset], overlay[offset + 1], overlay[offset + 2], overlay[offset + 3]);
     }
     const bytes = await sharp(canvas, { raw: { width, height, channels: 4 } }).png({ compressionLevel: 9, palette: false, progressive: false, adaptiveFiltering: false }).timeout({ seconds: 30 }).toBuffer();
-    if (bytes.length > MOCKUP_PREVIEW_MAX_BYTES) throw new MockupRenderError("The room test preview exceeds its 16 MiB limit. Use a smaller photograph or fewer openings.");
+    if (bytes.length > options.maximumBytes) throw new MockupRenderError("The private scene exceeds its output byte limit. Use a smaller photograph or fewer openings.");
     return { bytes, contentType: "image/png", byteSize: bytes.length, width, height, sha256: createHash("sha256").update(bytes).digest("hex"), hasAlpha: canvas.some((value, index) => index % 4 === 3 && value !== 255) };
   } catch (error) { if (error instanceof MockupRenderError) throw error; if (error instanceof Error && error.name === "MockupGeometryError") throw new MockupRenderError(error.message); throw new MockupRenderError(); }
 }
