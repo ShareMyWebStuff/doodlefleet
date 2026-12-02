@@ -1,6 +1,10 @@
 import "server-only";
 
 export const ETSY_SCOPES = ["shops_r"] as const;
+export const ETSY_IMPORT_SCOPES = ["shops_r", "listings_r"] as const;
+// Additional read consent is requested only when the deployment's recorded
+// app approval permits it. An existing token does not inherit that permission.
+export function etsyConsentScopes(config: EtsyConfiguration): string[] { return [...(config.deployment.approvedScopes.includes("listings_r") ? ETSY_IMPORT_SCOPES : ETSY_SCOPES)]; }
 export const ETSY_CALLBACK_PATH = "/api/etsy/callback";
 export type EtsyAppAccessLevel = "disabled" | "seller" | "personal" | "commercial";
 export type EtsyDeployment = {

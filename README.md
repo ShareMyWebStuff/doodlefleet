@@ -1744,6 +1744,72 @@ Verification: `npm run lint`, `npm run typecheck` and the final-source `npm run 
 
 Production Next/Chrome verification passed **26 checks**, including **10 viewport checks** at 360px and 1280px. Ten screenshots were captured and six were visually inspected. It verified keyboard focus through both missing-field links, advisory-compatible owner sign-off and refresh, the reviewed destination, hero replacement with retained original image checksums, stale price-tab rejection and updated confirmation, destination isolation, non-owner denial, direct foreign/Reviewer/Admin boundaries and a revoked open settings form. No browser errors, marketplace calls, credential/signed-URL logs or overlapping-query warnings occurred. All disposable database, web, browser and private-storage services were cleaned up. Live keyed-taxonomy/profile validation was not run; its absence is explicit in the rule-set scope and seller evidence, and no guessed provider metadata is presented as verified.
 
+## PP-027 — Import and match existing Etsy listings
+
+Open **Your listings → Import from Etsy** in the active workspace. The workspace owner selects a connected shop, fetches a retained preview and confirms individual reviewed decisions. The shop name and verified Etsy identity remain visible throughout. Operators can read retained links for drafts they may edit and run the supplier eligibility check; importing and changing external links require the owner. Reviewer, platform Admin or another workspace's membership grants no import access.
+
+### Read-only source and explicit matching
+
+The importer uses Etsy's official [shop listing](https://developers.etsy.com/documentation/reference/#operation/getListingsByShop) and [listing inventory](https://developers.etsy.com/documentation/reference/#operation/getListingInventory) read endpoints. It walks every page of active, inactive, sold-out, draft and expired listings, then fetches each inventory. A variation identity is inventory `products[].product_id`, not an offering ID. Titles are display copy, never matching evidence. Importing makes no Etsy writes, supplier submissions or approval decisions. Existing OAuth token exchange/refresh remains server-side.
+
+Existing external shop/listing/variation identities take precedence over current SKUs. Otherwise exact workspace SKUs propose a product and destination-compatible local listing. Multiple products, repeated variation SKUs, several possible local drafts or a set SKU require an explicit human choice or Skip. The preview shows the evidence and each variation's proposed target. A legacy listing with no SKU can become an incomplete local draft with unmapped variations; no artificial variation identifier is created when inventory is unavailable.
+
+Fetching writes only immutable import staging records. Confirmation saves one atomic, idempotent receipt per row and preserves an existing listing's ID, status, owner and saved title, description, tags, prices and media. New imports create canonical local drafts. Reopen a partly confirmed batch to resume remaining rows; rerunning an import reuses permanent external identities. Unique database constraints prevent duplicate links, and source ordering prevents an older preview from replacing newer confirmed inventory. Product edits through the existing catalogue/editor paths cannot contradict a retained import identity. Skip creates no local listing or variation link.
+
+The reader fails clearly rather than returning a truncated snapshot when its safety budget is exceeded: 20,000 listings, 10,000 inventory products per listing, 16 MiB per provider response and 128 MiB across the fetch. The existing local editor supports at most 200 distinct mapped variants per listing; additional external variations can be retained explicitly as unmapped. Provider requests are sequential, bounded by a timeout and reauthorised before each page/inventory call. An interrupted or rate-limited fetch can be retried without mutating the catalogue.
+
+### Consent, mapping review and production holds
+
+The existing identity-only `shops_r` connection remains valid for its original purpose. Imports additionally need `listings_r`. Set `ETSY_APP_APPROVED_SCOPES` to include that scope **only when it is covered by the deployment's actual Etsy approval**, then reconnect the selected shop so the merchant grants it. Requested scopes are bound to the original encrypted PKCE attempt; changing environment configuration cannot upgrade an earlier consent. See Etsy's [authentication documentation](https://developers.etsy.com/documentation/essentials/authentication/). Existing PP-012 app-access and connection-health gates still apply.
+
+The library and editor link to **Etsy listing and variation mappings**. That screen retains external IDs and exact local SKUs, names unresolved variations and offers **Review saved Etsy mappings** without another provider fetch. The import-specific production eligibility operation resolves the exact external variation and requested market, then calls PP-021's existing supplier check. Missing mappings, uncertain product type, retired variants, absent sample sign-off, withdrawn options and other supplier blockers remain holds. Catalogue matching never clears them. Read retained links and local review pages without live Etsy credentials; a new provider fetch or confirmed relink rechecks the current connection.
+
+### Migration and reproducible fixture walkthrough
+
+The additive migration is already named `20261202230000_etsy_listing_import`. It adds separate import batches/items and permanent external listing/variation links, with workspace identities, uniqueness, immutable receipts and database guards. Existing Listing, listing-editor and OAuth-attempt scalar columns are retained. Migration verification preserves genuine PP-026 data, checks replay and compares the resulting schema with Prisma. The persistent development database was not migrated or reset.
+
+Apply the committed migration without an interactive name prompt:
+
+```bash
+npm run db:migrate:deploy
+npm run db:generate
+npm run dev
+```
+
+Run the complete service-level fixture journey without live Etsy, R2 or email credentials:
+
+```bash
+npm run demo:etsy-imports -- --smoke
+```
+
+It creates disposable PostgreSQL/private-storage data and a real encrypted fixture connection, fetches paginated GET-only responses, matches Kingfisher's two variants without changing its local draft, skips an ambiguity, resumes an interrupted batch, imports an unmapped legacy listing and proves its supplier hold. It repeats the import, checks foreign-workspace denial and removes its data. It does not expose a fixture web server or change the configured development database.
+
+For the seller UI, use an owner profile with a verified, listing-read-enabled shop:
+
+1. Open **Your listings → Import from Etsy**, select the shop and choose **Fetch Etsy listings for preview**. Inspect the source title, IDs, variation SKUs and proposed local target.
+2. Confirm the Kingfisher Match after reviewing both variations. Open its saved local listing: its original ID and local edits remain intact.
+3. Choose a target and every variation explicitly for a Conflict, or choose Skip. Choose Create for a legacy listing, leaving unknown variants unmapped.
+4. Return to the library, open the legacy listing's mapping review and choose **Check supplier fulfilment** for GB. Resolve the identified catalogue/supplier records separately; importing alone cannot release fulfilment.
+5. Return to the saved preview after a partial confirmation or fetch another preview. Confirmed rows retain their receipts and repeat imports retain one external identity per listing/variation.
+
+Live own-shop verification requires the approved Etsy app, registered PP-012 callback and merchant consent. Start from a verified shop, reconnect for `listings_r` where necessary, fetch and inspect a preview, and explicitly confirm a selected match. No live provider call was made during fixture verification; live merchant credentials and consent remain an operator step.
+
+Changed-file map:
+
+| Area | Files |
+| --- | --- |
+| Schema and migration | `prisma/schema.prisma`, `prisma/migrations/20261202230000_etsy_listing_import/migration.sql` |
+| Read-only Etsy reader and bound scopes | `lib/etsy/import-provider.ts`, `lib/etsy/{config,connections,provider}.ts`, `.env.example` |
+| Matching, receipts and supplier eligibility | `lib/etsy-imports/{policy,matching,service,runtime,http}.ts`, `lib/listings/http.ts` |
+| Seller pages and local mapping review | `app/(seller)/workspaces/[workspaceId]/etsy-imports/**`, `app/(seller)/workspaces/[workspaceId]/listings/[listingId]/etsy/**`, existing listing-library page |
+| Authenticated APIs | `app/api/workspaces/[workspaceId]/etsy-imports/**`, `app/api/workspaces/[workspaceId]/listing-library/[listingId]/etsy/**` |
+| Forms, retained links and navigation | `components/etsy-imports/**`, `components/listings/presentation.tsx`, `components/seller/seller-header.tsx`, `next.config.ts` |
+| Fixture and regression coverage | `scripts/demo-etsy-imports.mjs`, `package.json`, `tests/etsy-import*.test.ts`, `tests/helpers/etsy-import-*` |
+
+Verification: final-source `npm run lint`, `npm run typecheck` and `npm run build` passed. The related Node regression run passed **167 tests** covering imports, Etsy connections, listing editors/profiles/sign-off, products, suppliers and workspace guards. After the final cross-writer identity checks were added, the final import integration run passed **17/17**, including a 4,900-variation confirmation/retry and canonical-product conflicts. Migration preservation, replay and Prisma schema comparison passed. The fixture walkthrough above passed and cleaned up its disposable data. The full repository suite was not rerun.
+
+Production Next/Chrome verification passed **22 checks** with seven screenshots, keyboard operation and 360px/1280px layouts. It exercised paginated preview without catalogue mutation, preserved draft edits, explicit conflict/skip, partial resume, legacy holds, repeat imports, revoked/foreign access, a new fetch after browser Back and a transient retry retaining its original request key. Import verification recorded **61 GET requests and zero POST/PUT/PATCH/DELETE requests** to the fixture provider. There were no browser errors. Disposable database, browser, server and private-storage services were cleaned up. Live Etsy verification remains unrun and requires actual merchant consent and app approval.
+
 ## Environment settings
 
 Use different databases **and different auth secrets** for local development, Railway development, and production. Keep each environment's secret stable across its own deployments/replicas. Do not copy `.env.local` or its example database credentials to Railway. Real environment files, generated Prisma Client, and database dumps are ignored by Git; `.env.example` contains placeholders/local examples only.

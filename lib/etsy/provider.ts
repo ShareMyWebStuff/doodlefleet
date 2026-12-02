@@ -1,7 +1,7 @@
 import "server-only";
 
 import { createHash } from "node:crypto";
-import { assertEtsyConfigured, ETSY_SCOPES, type EtsyConfiguration } from "@/lib/etsy/config";
+import { assertEtsyConfigured, etsyConsentScopes, ETSY_IMPORT_SCOPES, ETSY_SCOPES, type EtsyConfiguration } from "@/lib/etsy/config";
 
 export const ETSY_AUTHORIZE_URL = "https://www.etsy.com/oauth/connect";
 export const ETSY_TOKEN_URL = "https://api.etsy.com/v3/public/oauth/token";
@@ -91,29 +91,41 @@ export function createEtsyProvider(config: EtsyConfiguration, options: { fetch?:
   function headers(accessToken?: string) {
     return { "x-api-key": config.clientId + ":" + config.sharedSecret, ...(accessToken ? { Authorization: "Bearer " + token(accessToken) } : {}) };
   }
-  async function obtain(parameters: URLSearchParams, context: "exchange" | "refresh"): Promise<EtsyTokens> {
+  function scopeList(value: readonly string[]) {
+    const result = [...new Set(value)];
+    if (!ETSY_SCOPES.every((scope) => result.includes(scope)) || result.some((scope) => !(ETSY_IMPORT_SCOPES as readonly string[]).includes(scope))) throw new EtsyProviderError("forbidden");
+    return result;
+  }
+  async function obtain(parameters: URLSearchParams, context: "exchange" | "refresh", knownScopes?: readonly string[]): Promise<EtsyTokens> {
     const value = await request(ETSY_TOKEN_URL, { method: "POST", headers: { ...headers(), "Content-Type": "application/x-www-form-urlencoded; charset=utf-8", Accept: "application/json" }, body: parameters.toString() }, context);
     const accessToken = token(value.access_token); const refreshToken = token(value.refresh_token);
     const userId = tokenUserId(accessToken);
-    if (tokenUserId(refreshToken) !== userId || value.token_type !== "Bearer" || typeof value.expires_in !== "number" || !Number.isSafeInteger(value.expires_in) || value.expires_in < 1 || value.expires_in > 86_400 || typeof value.scope !== "string") throw new EtsyProviderError("invalid_response");
-    const scopes = [...new Set(value.scope.split(/\s+/u).filter(Boolean))];
-    if (!ETSY_SCOPES.every((scope) => scopes.includes(scope)) || scopes.some((scope) => !(ETSY_SCOPES as readonly string[]).includes(scope))) throw new EtsyProviderError("forbidden");
+    if (tokenUserId(refreshToken) !== userId || value.token_type !== "Bearer" || typeof value.expires_in !== "number" || !Number.isSafeInteger(value.expires_in) || value.expires_in < 1 || value.expires_in > 86_400 || value.scope !== undefined && typeof value.scope !== "string") throw new EtsyProviderError("invalid_response");
+    // OAuth permits an omitted scope when the existing/requested grant is
+    // unchanged. Only the caller's bound grant can supply that information.
+    if (value.scope === undefined && !knownScopes) throw new EtsyProviderError("invalid_response");
+    const ceiling = scopeList(knownScopes ?? etsyConsentScopes(config));
+    const scopes = scopeList(value.scope === undefined ? ceiling : String(value.scope).split(/\s+/u).filter(Boolean));
+    if (scopes.some((scope) => !ceiling.includes(scope)) || context === "exchange" && ceiling.some((scope) => !scopes.includes(scope))) throw new EtsyProviderError("forbidden");
     return { accessToken, refreshToken, expiresIn: value.expires_in, scopes, userId };
   }
   return {
-    authorizationUrl({ state, codeVerifier }: { state: string; codeVerifier: string }): string {
+    authorizationUrl({ state, codeVerifier, scopes: requested }: { state: string; codeVerifier: string; scopes?: readonly string[] }): string {
       assertEtsyConfigured(config);
       if (!/^[A-Za-z0-9_-]{43,128}$/u.test(state) || !/^[A-Za-z0-9._~-]{43,128}$/u.test(codeVerifier)) throw new EtsyProviderError("authorization");
       const url = new URL(ETSY_AUTHORIZE_URL);
-      url.search = new URLSearchParams({ response_type: "code", client_id: config.clientId, redirect_uri: config.redirectUri, scope: ETSY_SCOPES.join(" "), state, code_challenge: createHash("sha256").update(codeVerifier).digest("base64url"), code_challenge_method: "S256" }).toString();
+      const scopes = scopeList(requested ?? etsyConsentScopes(config));
+      if (scopes.some((scope) => !config.deployment.approvedScopes.includes(scope))) throw new EtsyProviderError("forbidden");
+      url.search = new URLSearchParams({ response_type: "code", client_id: config.clientId, redirect_uri: config.redirectUri, scope: scopes.join(" "), state, code_challenge: createHash("sha256").update(codeVerifier).digest("base64url"), code_challenge_method: "S256" }).toString();
       return url.href;
     },
-    exchange({ code, codeVerifier }: { code: string; codeVerifier: string }): Promise<EtsyTokens> {
+    exchange({ code, codeVerifier, scopes }: { code: string; codeVerifier: string; scopes?: readonly string[] }): Promise<EtsyTokens> {
       if (typeof code !== "string" || !code || code.length > 4096 || /[\r\n\u0000]/u.test(code) || !/^[A-Za-z0-9._~-]{43,128}$/u.test(codeVerifier)) throw new EtsyProviderError("authorization");
-      return obtain(new URLSearchParams({ grant_type: "authorization_code", client_id: config.clientId, redirect_uri: config.redirectUri, code, code_verifier: codeVerifier }), "exchange");
+      if (scopes?.some((scope) => !config.deployment.approvedScopes.includes(scope))) throw new EtsyProviderError("forbidden");
+      return obtain(new URLSearchParams({ grant_type: "authorization_code", client_id: config.clientId, redirect_uri: config.redirectUri, code, code_verifier: codeVerifier }), "exchange", scopes);
     },
-    refresh(refreshToken: string): Promise<EtsyTokens> {
-      return obtain(new URLSearchParams({ grant_type: "refresh_token", client_id: config.clientId, refresh_token: token(refreshToken) }), "refresh");
+    refresh(refreshToken: string, previousScopes?: readonly string[]): Promise<EtsyTokens> {
+      return obtain(new URLSearchParams({ grant_type: "refresh_token", client_id: config.clientId, refresh_token: token(refreshToken) }), "refresh", previousScopes);
     },
     async verify(accessToken: string): Promise<EtsyIdentity> {
       const prefix = tokenUserId(token(accessToken));

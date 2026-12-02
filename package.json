@@ -24,7 +24,8 @@
     "service-plan:revoke": "node --import tsx scripts/service-plan-access.mjs revoke",
     "render:worker": "node --conditions=react-server --import tsx scripts/render-worker.mjs",
     "test": "prisma generate --config prisma7.config.ts && node --conditions=react-server --import tsx --test --test-concurrency=1 tests/*.test.ts",
-    "demo:supplier-connections": "node --conditions=react-server --import tsx scripts/demo-supplier-connections.mjs"
+    "demo:supplier-connections": "node --conditions=react-server --import tsx scripts/demo-supplier-connections.mjs",
+    "demo:etsy-imports": "node --conditions=react-server --import tsx scripts/demo-etsy-imports.mjs"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "3.1183.0",
