@@ -2,6 +2,8 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ApprovalDecisionForm, AuthoriseApproverForm } from "@/components/seller/approval-forms";
+import { PersonalisationApprovalReview } from "@/components/personalisation/approval-review";
+import { getPersonalisationService } from "@/lib/personalisation/runtime";
 import { getDatabase } from "@/lib/db";
 import { getWorkspaceAccess, WorkspaceAccessError } from "@/lib/workspaces/access";
 import { createApprovalRepository } from "@/lib/workspaces/approvals";
@@ -22,7 +24,7 @@ async function Review({ params, searchParams }: Props) {
       const view = (await searchParams).view ?? (access.role === "operator" ? "all" : "mine");
       if (typeof view !== "string" || !["all", "mine", "history"].includes(view)) throw new WorkspaceAccessError(400, "Choose a valid approval view.");
       const request = await repository.get(user, workspaceId, requestId);
-      const options = request.canAuthorize ? await repository.options(user, workspaceId, request.listingId) : null;
+      const options = request.canAuthorize ? request.subjectKind === "personalisation" ? await getPersonalisationService().options(user, workspaceId, { listingId: request.listingId }) : await repository.options(user, workspaceId, request.listingId) : null;
       return { access, request, options, view };
     } catch (error) {
       if (error instanceof WorkspaceAccessError) notFound();
@@ -30,6 +32,7 @@ async function Review({ params, searchParams }: Props) {
     }
   })();
   const { access, request, options, view } = data;
+  if (request.subjectKind === "personalisation" && request.personalisation) return <PersonalisationApprovalReview workspaceId={workspaceId} userId={user.id} access={access} request={request} view={view} approvers={options?.approvers ?? []} />;
   const isCurrent = request.currentTitleVersion === request.titleVersion;
   return <main id="main-content" tabIndex={-1} className="mx-auto w-full max-w-6xl flex-1 px-4 py-10 sm:px-6 lg:px-8">
     <div className="flex flex-wrap gap-5">

@@ -1067,6 +1067,92 @@ Changed-file map:
 | Entry points/navigation/logging | workspace listing page, `components/scenes/{batch,review}.tsx`, `components/seller/{seller-header,seller-navigation,workspace-picker}.tsx`, `next.config.ts` |
 | Verification | `tests/media*.test.ts`, `tests/helpers/media-*`, `README.md` |
 
+## PP-019: Configure personalisation and proof policy
+
+This slice covers PRD checklist items **08.04, 08.05 and 08.06**. Open **Studio → Personalisation templates**, the listing's **Configure personalisation and proof policy** link, or **Configure personalisation from this approved print** in PP-015. Personal navigation starts at `/studio/personalisation-templates`; explicit workspace routes use `/workspaces/[workspaceId]/personalisation-templates` and `/workspaces/[workspaceId]/personalisation-templates/[templateId]`.
+
+Choose the listing and an exact approved PP-015 full print version. Each listing has one template with immutable draft revisions and separately effective approved versions. Reopening an existing template keeps its saved design and policy. The approved paper is the actual cropped/bordered print file; adding preview text leaves that file and its PP-013 master unchanged.
+
+### Buyer text and actual-print preview
+
+Configure the buyer field's label, required/optional status, maximum characters, multiline permission, font, text size/colour, alignment, line height, text-area bounds and overflow rule. Bounds and type sizes use the **approved print's output-pixel grid**, including its existing crop and border. Drag the Text handle, use arrow keys (Shift moves ten pixels), or enter X/Y/width/height numerically. The editor and handle share the same paper aspect ratio at different viewport widths.
+
+Save the draft, then choose **Preview saved sample**. The server normalises samples to NFC and standard line feeds, counts Unicode grapheme characters and separately measures the actual selected font's glyph outlines. Élodie-Rose counts as eleven characters; explicit line breaks are retained when enabled. A character-limit failure has its own field-specific code/message. Text within that limit can still fail its measured width or height, producing a different bounds-overflow message with required and available pixels. The renderer preserves explicit lines instead of automatically wrapping them.
+
+Overflow can **reject** text that does not fit or **shrink** it no smaller than the saved minimum. Shrinking cannot bypass the character limit. Optional empty fields leave the paper without text; unsupported glyphs and control characters produce explicit errors. Invalid samples can be saved for correction, but a successful exact-revision preview is required before submitting approval. Preview errors, fit metrics and a successful private PNG reconstruct from the saved revision after refresh.
+
+The bundled choices are unmodified **Geist Sans Regular and Geist Mono Regular v1.8.1**, distributed under SIL OFL 1.1. See `public/fonts/personalisation/{OFL.txt,SOURCES.txt}` for licence, official pinned sources and full SHA-256 checksums. Font bytes are verified before use. OpenType shaping uses fontkit already bundled in the pinned Next.js dependency; Sharp rasterises the exact glyph paths. Measurement and pixels use those same outlines, without system-font substitution or remote font requests. Submitted snapshots record the full font identity/checksum and renderer version. `next.config.ts` includes these font files in output tracing for deployments. Recheck the focused font/render suite when changing this pinned dependency or font registry.
+
+### One PP-005 decision for design and proof policy
+
+Record whether buyer approval is required, how many proof revisions are included (including zero), and the reminder interval. The reference is explicit: **48 hours after the proof is sent**, for example. These are agreed rules; buyer messaging and production-file generation remain with PP-033.
+
+After inspecting a successful saved preview, choose a named approver, due date and change summary, then **Request design and policy approval**. This creates a real PP-005 ApprovalRequest, linked approval work item, events and owner notification. It appears in **Work → Approvals** and the named person's Home attention exactly once. The review screen shows the immutable submitted print preview, sample, all field settings, all proof-policy terms and the previous saved terms when available. The shared PP-005 decision form approves both together or requests changes with a required reason. Completing an ordinary work item cannot approve it.
+
+The workspace owner is the default merchant approver. Only the owner can authorise a named Reviewer for that request; Operator, ordinary Reviewer or platform Admin status alone grants no decision authority. Owners/Operators edit templates through explicit personalisation permissions. A named Reviewer can read only the authorised submitted revision and its private proof, without source-file access, unrelated drafts or the listing's effective-version timeline. Revocation, reassignment and stale versions are checked again on every request/decision. Existing listing-title approval uniqueness, snapshots and material-title-write behaviour are preserved independently.
+
+Editing a design or policy appends a new draft and supersedes its pending review. The current approved version stays in force until the replacement is approved. Repeated/competing decisions produce one terminal outcome, one task update set and one effective version. Historical reviews keep the **submitted preview ID/file**, even if a later renderer can produce another proof for that same revision.
+
+### Purchase-time rules and later imports
+
+Each accepted version becomes effective at its server-generated approval timestamp. Effective starts strictly advance; clients cannot supply or backdate them. Lookup uses the closed-open interval **[approval time, next approval time)**. It selects by the order line's **purchaseAt**, with an explicit timezone, and treats **importedAt** as informational. A purchase before version 2 approval keeps version 1 even when it is imported after version 2. A purchase exactly at version 2's effective start resolves to version 2.
+
+Server callers use:
+
+```ts
+const result = await getPersonalisationService().effectiveForPurchase(sessionUser, workspaceId, listingId, {
+  purchaseAt: "2026-12-02T10:00:00Z",
+  importedAt: "2026-12-05T15:00:00Z", // optional; does not select the version
+});
+// result.version is the exact approved design/policy, or null.
+// When none existed: result.reason === "no_effective_version".
+```
+
+The authenticated HTTP route is `GET /api/workspaces/{workspaceId}/listings/{listingId}/personalisation?purchaseAt={ISO-with-zone}&importedAt={optional-ISO-with-zone}`. Purchase time is required exactly once; timestamps accept up to millisecond precision and reject invalid calendar dates or missing timezones. Pending reviews, newer drafts and current listing status do not replace historical purchase rules. The editor's **Check rules at purchase time** form exercises the same lookup. Current orders have no order-line purchase-time ingestion path, so disposable fixtures demonstrate later imports without adding ingestion infrastructure.
+
+### Private storage, migration and shortest walkthrough
+
+Reuse the PP-013 private R2 settings/bucket token. Successful previews use the new server-only immutable `personalisation-previews/` prefix; keep it private and outside staging expiry. No browser upload capability is issued for that prefix. The source print retains PP-015 limits; previews have a **1600-pixel longest edge / 16 MiB** bound. Rendering runs outside database transactions, permits one active preview per web process, uses a fifteen-minute recovery claim and verifies immutable output readback before marking a proof complete. File endpoints verify checksums and recheck current access after private storage reads. Next logging excludes personalisation paths, samples and purchase-lookup queries.
+
+The additive, already-named migration is `prisma/migrations/20261202140000_personalisation_templates/migration.sql`. It adds templates, immutable revisions, private proofs and effective approved versions, and extends PP-005 with an explicit title/personalisation subject. Scoped FKs and database guards preserve source/preview identity, decision authority and effective dates. Genuine PP-018 media packs and older PP-005 title approvals survive migration/replay; fixtures also verify Prisma schema consistency. Stop the dev server before applying it:
+
+```powershell
+npm run db:up
+npm run db:migrate
+npm run dev
+```
+
+Releases use `npm run db:migrate:deploy`; the migration name is already supplied. No additional environment variables, system fonts or worker process are required for personalisation preview/review. The persistent development database was not migrated or reset during verification.
+
+1. Start from an approved nursery print in PP-015 and select **Configure personalisation from this approved print**. Choose its listing and open the template. Set a required Name field, a useful character limit and text area; enable multiple lines when needed.
+2. Save and preview Élodie-Rose, then a multiline sample. Inspect accents and placement. Try a name over the character limit, then a within-limit string of wide letters in a narrower area to see the distinct server errors. Adjust using numeric/keyboard controls; restore a fitting sample and preview it.
+3. Set one included proof revision and a 48-hour reminder after proof sent. Request approval and use **Work → Approvals** to approve the exact design/policy as owner. Note version 1's effective timestamp.
+4. Change placement and the reminder to 72 hours, save/preview and request a new approval. Version 1 remains effective while pending. Approve version 2 and note its effective timestamp.
+5. In Check rules at purchase time, enter a purchase before version 2's approval and an import after it: version 1 resolves with its original placement/48-hour policy. A later purchase resolves to version 2. A purchase before the first approval explicitly has no effective version. Refresh and inspect the saved design and approval history.
+
+Reproducible local checks without live R2 credentials:
+
+```powershell
+npm run db:generate
+node --conditions=react-server --import tsx --test --test-concurrency=1 tests/personalisation*.test.ts
+```
+
+Verification on 2 December 2026: `npm run lint`, `npm run typecheck`, `npm test` (**384 passed**, none failed or skipped) and `npm run build` passed. The final Next build and scoped lint also passed after the review-label wording correction. The focused suite passed **23 checks**: real accented/multiline glyph pixels, NFC/graphemes, character-limit vs width/height overflow, bounded shrink, optional text, unsupported fonts/glyphs, PP-005 decisions/tasks/authority and Home attention, pinned preview/font identity, stale/duplicate decisions, precise purchase-time boundaries/later imports/no-version results, named Reviewer scope and revocation, cross-workspace isolation, private logging and genuine migration preservation. Disposable PostgreSQL/private-storage fixtures and captured test emails need no live R2 or messaging credentials.
+
+A production Next/Chrome walkthrough passed **16 checks** with genuine approved print/media fixtures, verified owner/Operator/Reviewer/other-merchant sessions and mocked private S3 transport. It exercised both pinned fonts, real Élodie-Rose and multiline glyphs, distinct limit/fit errors, bounded shrink, numeric placement and native pointer/one-/ten-pixel keyboard movement at 360px/1280px, and saved proof/coordinate agreement after refresh. Native PP-005 Server Actions approved version 1 with one revision/48-hour reminder and then an owner-authorised Reviewer's version 2 with changed placement/72 hours. Purchase-time lookup kept version 1 for an earlier purchase imported later, returned version 2 for a later purchase and explicitly returned no version before the first approval. Reviewer timeline privacy, revoked open-page decisions/private proofs and other-workspace reads/previews/writes/lookups were checked. Original masters, approved paper and the existing PP-018 gallery stayed unchanged. There were no browser/runtime errors, horizontal overflow or overlapping PostgreSQL query warnings. Disposable browser, web, storage, profile and database resources were cleaned up. Live R2 bucket/CORS verification remains a deployment check.
+
+Changed-file map:
+
+| Area | Files |
+| --- | --- |
+| Data and authority | `prisma/schema.prisma`, `prisma/migrations/20261202140000_personalisation_templates/migration.sql`, `lib/workspaces/access.ts` |
+| Design, policy and rendering | `lib/personalisation/{service,policy,runtime,text,renderer}.ts`, `lib/artwork/storage.ts` |
+| Shared PP-005 integration | `lib/workspaces/{approvals,home}.ts`, workspace approval pages/actions, `components/seller/approval-forms.tsx` |
+| Template routes and editor | `app/(seller)/studio/personalisation-templates/**`, `app/(seller)/workspaces/[workspaceId]/personalisation-templates/**`, `components/personalisation/**` |
+| Preview and purchase lookup APIs | `app/api/workspaces/[workspaceId]/personalisation-templates/**`, `app/api/workspaces/[workspaceId]/listings/[id]/personalisation/route.ts` |
+| Entry points, fonts and logging | listing page, `components/prints/editor.tsx`, seller navigation/header/picker, `next.config.ts`, `public/fonts/personalisation/**`, `types/**` |
+| Verification | `tests/personalisation*.test.ts`, `tests/helpers/personalisation-*`, `README.md` |
+
 ## Environment settings
 
 Use different databases **and different auth secrets** for local development, Railway development, and production. Keep each environment's secret stable across its own deployments/replicas. Do not copy `.env.local` or its example database credentials to Railway. Real environment files, generated Prisma Client, and database dumps are ignored by Git; `.env.example` contains placeholders/local examples only.

@@ -43,9 +43,17 @@ function approvalPredicate(access: WorkspaceAccess, actor: WorkspaceActor): Pris
   return Prisma.sql`
     request.workspace_id = ${access.id}
     AND request.status = 'pending' AND request.approver_id = ${actor.id}
-    AND listing.status = 'draft'
-    AND listing.title_version = request.title_version
-    AND listing.title = request.submitted_title
+    AND (
+      (request.subject_kind = 'title' AND listing.status = 'draft'
+        AND listing.title_version = request.title_version AND listing.title = request.submitted_title)
+      OR (request.subject_kind = 'personalisation' AND EXISTS (
+        SELECT 1 FROM personalisation_revisions AS design
+        JOIN personalisation_templates AS template ON template.id = design.template_id
+          AND template.workspace_id = design.workspace_id
+        WHERE design.id = request.personalisation_revision_id AND design.workspace_id = request.workspace_id
+          AND template.listing_id = request.listing_id AND template.current_revision = design.number
+      ))
+    )
     AND (${access.role === "owner"} OR (
       ${access.role === "reviewer"} AND request.authorized_by_id = ${access.ownerId}
       AND request.authorized_at IS NOT NULL

@@ -143,6 +143,7 @@ model Workspace {
   mockupTemplates        MockupTemplate[]
   sceneBatches           SceneBatch[]
   mediaPacks             MediaPack[]
+  personalisationTemplates PersonalisationTemplate[]
 
   // Retaining the legacy owner on resources also proves workspace assignment.
   @@unique([id, ownerId])
@@ -299,6 +300,7 @@ model Listing {
   approvalRequests ApprovalRequest[]
   briefRangeItems BriefRangeItem[]
   mediaPacks MediaPack[]
+  personalisationTemplate PersonalisationTemplate?
 
   @@unique([id, ownerId])
   @@unique([id, workspaceId])
@@ -329,6 +331,10 @@ model ApprovalRequest {
   workspaceId        String   @map("workspace_id")
   listingId          String   @map("listing_id")
   titleVersion       Int      @map("title_version")
+  subjectKind        String   @default("title") @map("subject_kind") @db.VarChar(24)
+  subjectSnapshot    Json?    @map("subject_snapshot") @db.JsonB
+  personalisationRevisionId String? @unique @map("personalisation_revision_id") @db.Uuid
+  personalisationPreviewId String? @map("personalisation_preview_id") @db.Uuid
   submittedTitle     String   @map("submitted_title")
   previousTitle      String?  @map("previous_title")
   requesterId        String   @map("requester_id")
@@ -353,8 +359,12 @@ model ApprovalRequest {
   task               WorkspaceTask @relation(fields: [taskId, workspaceId], references: [id, workspaceId], onDelete: NoAction, onUpdate: NoAction)
   events             ApprovalEvent[]
   notifications      ApprovalNotification[]
+  personalisationRevision PersonalisationRevision? @relation(fields: [personalisationRevisionId, workspaceId], references: [id, workspaceId], onDelete: NoAction, onUpdate: NoAction)
+  personalisationPreview PersonalisationPreview? @relation(fields: [personalisationPreviewId, personalisationRevisionId, workspaceId], references: [id, revisionId, workspaceId], onDelete: NoAction, onUpdate: NoAction)
+  effectivePersonalisation PersonalisationVersion?
 
-  @@unique([listingId, titleVersion], map: "approval_requests_listing_version_key")
+  @@unique([id, workspaceId], map: "approval_requests_id_scope_key")
+  @@unique([personalisationRevisionId, workspaceId], map: "approval_requests_personalisation_scope_key")
   @@unique([taskId, workspaceId], map: "approval_requests_task_workspace_key")
   @@index([workspaceId, approverId, status], map: "approval_requests_workspace_approver_status_idx")
   @@map("approval_requests")
@@ -1460,6 +1470,7 @@ model PrintApproval {
   revision PrintRevision @relation(fields: [revisionId, workspaceId], references: [id, workspaceId], onDelete: Cascade, onUpdate: NoAction)
   render ArtworkRender @relation(fields: [renderId, workspaceId], references: [id, workspaceId], onDelete: NoAction, onUpdate: NoAction)
   sceneAssignments SceneAssignment[]
+  personalisationRevisions PersonalisationRevision[]
 
   @@unique([id, workspaceId], map: "print_approvals_id_scope_key")
   @@unique([revisionId, workspaceId], map: "print_approvals_scope_key")
@@ -1897,4 +1908,105 @@ model MediaPackVersion {
   @@unique([packId, number], map: "media_pack_versions_number_key")
   @@unique([revisionId, packId, workspaceId], map: "media_pack_versions_revision_scope_key")
   @@map("media_pack_versions")
+}
+
+// Template design and the buyer-proof policy form one immutable revision.
+// The shared PP-005 request decides both and activates a purchase-time version.
+model PersonalisationTemplate {
+  id String @id @default(uuid()) @db.Uuid
+  workspaceId String @map("workspace_id")
+  listingId String @unique @map("listing_id")
+  currentRevision Int @default(1) @map("current_revision")
+  creatorId String @map("creator_id")
+  creatorName String @map("creator_name")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @default(now()) @map("updated_at") @db.Timestamptz(6)
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  listing Listing @relation(fields: [listingId, workspaceId], references: [id, workspaceId], onDelete: NoAction, onUpdate: NoAction)
+  revisions PersonalisationRevision[]
+  versions PersonalisationVersion[]
+
+  @@unique([id, workspaceId], map: "personalisation_templates_scope_key")
+  @@unique([listingId, workspaceId], map: "personalisation_templates_destination_key")
+  @@unique([id, listingId, workspaceId], map: "personalisation_templates_listing_scope_key")
+  @@index([workspaceId, updatedAt], map: "personalisation_templates_workspace_updated_idx")
+  @@map("personalisation_templates")
+}
+
+model PersonalisationRevision {
+  id String @id @default(uuid()) @db.Uuid
+  templateId String @map("template_id") @db.Uuid
+  listingId String @map("listing_id")
+  workspaceId String @map("workspace_id")
+  number Int
+  printApprovalId String @map("print_approval_id") @db.Uuid
+  field Json @db.JsonB
+  policy Json @db.JsonB
+  fingerprint String @db.VarChar(64)
+  actorId String @map("actor_id")
+  actorName String @map("actor_name")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  template PersonalisationTemplate @relation(fields: [templateId, listingId, workspaceId], references: [id, listingId, workspaceId], onDelete: NoAction, onUpdate: NoAction)
+  printApproval PrintApproval @relation(fields: [printApprovalId, workspaceId], references: [id, workspaceId], onDelete: NoAction, onUpdate: NoAction)
+  previews PersonalisationPreview[]
+  request ApprovalRequest?
+  version PersonalisationVersion?
+
+  @@unique([id, workspaceId], map: "personalisation_revisions_scope_key")
+  @@unique([templateId, number], map: "personalisation_revisions_number_key")
+  @@map("personalisation_revisions")
+}
+
+model PersonalisationPreview {
+  id String @id @default(uuid()) @db.Uuid
+  revisionId String @map("revision_id") @db.Uuid
+  workspaceId String @map("workspace_id")
+  rendererVersion String @map("renderer_version") @db.VarChar(160)
+  objectKey String @unique @map("object_key") @db.VarChar(500)
+  status String @default("processing") @db.VarChar(16)
+  operationId String? @map("operation_id") @db.Uuid
+  operationExpiresAt DateTime? @map("operation_expires_at") @db.Timestamptz(6)
+  metrics Json? @db.JsonB
+  failureReason String? @map("failure_reason") @db.VarChar(40)
+  byteSize Int? @map("byte_size")
+  width Int?
+  height Int?
+  sha256 String? @db.VarChar(64)
+  actorId String @map("actor_id")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  completedAt DateTime? @map("completed_at") @db.Timestamptz(6)
+  revision PersonalisationRevision @relation(fields: [revisionId, workspaceId], references: [id, workspaceId], onDelete: NoAction, onUpdate: NoAction)
+  requests ApprovalRequest[]
+  versions PersonalisationVersion[]
+
+  @@unique([id, revisionId, workspaceId], map: "personalisation_previews_scope_key")
+  @@unique([revisionId, rendererVersion], map: "personalisation_previews_renderer_key")
+  @@map("personalisation_previews")
+}
+
+model PersonalisationVersion {
+  id String @id @default(uuid()) @db.Uuid
+  templateId String @map("template_id") @db.Uuid
+  workspaceId String @map("workspace_id")
+  number Int
+  revisionId String @unique @map("revision_id") @db.Uuid
+  previewId String @map("preview_id") @db.Uuid
+  approvalRequestId String @unique @map("approval_request_id")
+  snapshot Json @db.JsonB
+  snapshotHash String @map("snapshot_hash") @db.VarChar(64)
+  effectiveAt DateTime @map("effective_at") @db.Timestamptz(6)
+  actorId String @map("actor_id")
+  actorName String @map("actor_name")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  template PersonalisationTemplate @relation(fields: [templateId, workspaceId], references: [id, workspaceId], onDelete: NoAction, onUpdate: NoAction)
+  revision PersonalisationRevision @relation(fields: [revisionId, workspaceId], references: [id, workspaceId], onDelete: NoAction, onUpdate: NoAction)
+  preview PersonalisationPreview @relation(fields: [previewId, revisionId, workspaceId], references: [id, revisionId, workspaceId], onDelete: NoAction, onUpdate: NoAction)
+  approvalRequest ApprovalRequest @relation(fields: [approvalRequestId, workspaceId], references: [id, workspaceId], onDelete: NoAction, onUpdate: NoAction)
+
+  @@unique([templateId, number], map: "personalisation_versions_number_key")
+  @@unique([revisionId, workspaceId], map: "personalisation_versions_revision_scope_key")
+  @@unique([approvalRequestId, workspaceId], map: "personalisation_versions_request_scope_key")
+  @@unique([templateId, effectiveAt], map: "personalisation_versions_effective_key")
+  @@index([workspaceId, effectiveAt], map: "personalisation_versions_workspace_effective_idx")
+  @@map("personalisation_versions")
 }

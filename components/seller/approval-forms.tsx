@@ -31,15 +31,16 @@ export function RequestApprovalForm({ workspaceId, listingId, titleVersion, appr
   </form>;
 }
 
-export function ApprovalDecisionForm({ workspaceId, requestId, titleVersion, proposedTitle }: {
-  workspaceId: string; requestId: string; titleVersion: number; proposedTitle: string;
+export function ApprovalDecisionForm({ workspaceId, requestId, titleVersion, proposedTitle, personalisationRevision }: {
+  workspaceId: string; requestId: string; titleVersion: number; proposedTitle: string; personalisationRevision?: number;
 }) {
   const [state, action, pending] = useActionState(decideListingApproval, {});
   const [decision, setDecision] = useState("approved");
   const [reason, setReason] = useState("");
   return <form action={action} className="mt-5 space-y-4">
     <input type="hidden" name="workspaceId" value={workspaceId} /><input type="hidden" name="requestId" value={requestId} /><input type="hidden" name="titleVersion" value={titleVersion} />
-    <p className="text-sm [overflow-wrap:anywhere]">Your decision applies to version {titleVersion}: <strong>{proposedTitle}</strong>.</p>
+    {personalisationRevision !== undefined && <input type="hidden" name="personalisationRevision" value={personalisationRevision} />}
+    <p className="text-sm [overflow-wrap:anywhere]">Your decision applies to {personalisationRevision !== undefined ? `design and policy revision ${personalisationRevision}` : `version ${titleVersion}`}: <strong>{proposedTitle}</strong>.</p>
     <fieldset disabled={pending} className="space-y-4">
       <label className="block text-sm font-medium">Decision<select name="decision" value={decision} onChange={(event) => setDecision(event.target.value)} className={inputClass}><option value="approved">Approve this version</option><option value="changes_requested">Request changes</option></select></label>
       <label className="block text-sm font-medium">{decision === "changes_requested" ? "Reason for requested changes (required)" : "Approval note (optional)"}<textarea name="reason" required={decision === "changes_requested"} maxLength={4000} value={reason} onChange={(event) => setReason(event.target.value)} rows={4} className={inputClass} /></label>

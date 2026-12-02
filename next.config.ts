@@ -4,12 +4,13 @@ const nextConfig: NextConfig = {
   /* config options here */
   cacheComponents: true,
   partialPrefetching: true,
+  outputFileTracingIncludes: { "/*": ["./public/fonts/personalisation/**/*"] },
   // Invitation URLs and auth callbacks contain bearer tokens. Next 16.4 also
   // logs Server Function arguments in development unless explicitly disabled.
   logging: {
     serverFunctions: false,
     incomingRequests: {
-      ignore: [/^\/invitations(?:\/|$)/, /^\/service-invitations(?:\/|$)/, /[?&]returnTo=/, /^\/api\/auth(?:\/|$)/, /^\/api\/etsy\/callback(?:[/?]|$)/, /^\/(?:api\/)?workspaces\/[^/?]+\/artworks?(?:[/?]|$)/, /^\/studio\/artwork(?:[/?]|$)/, /^\/(?:api\/)?workspaces\/[^/?]+\/jobs(?:[/?]|$)/, /^\/work\/jobs(?:[/?]|$)/, /^\/api\/workspaces\/[^/?]+\/prints(?:[/?]|$)/, /^\/(?:api\/)?workspaces\/[^/?]+\/mockup-templates(?:[/?]|$)/, /^\/studio\/mockup-templates(?:[/?]|$)/, /^\/(?:api\/)?workspaces\/[^/?]+\/scene-images(?:[/?]|$)/, /^\/studio\/scene-images(?:[/?]|$)/, /^\/(?:api\/)?workspaces\/[^/?]+\/media-packs(?:[/?]|$)/, /^\/studio\/media-packs(?:[/?]|$)/, /^\/api\/workspaces\/[^/?]+\/listings\/[^/?]+\/media-packs(?:[/?]|$)/],
+      ignore: [/^\/invitations(?:\/|$)/, /^\/service-invitations(?:\/|$)/, /[?&]returnTo=/, /^\/api\/auth(?:\/|$)/, /^\/api\/etsy\/callback(?:[/?]|$)/, /^\/(?:api\/)?workspaces\/[^/?]+\/artworks?(?:[/?]|$)/, /^\/studio\/artwork(?:[/?]|$)/, /^\/(?:api\/)?workspaces\/[^/?]+\/jobs(?:[/?]|$)/, /^\/work\/jobs(?:[/?]|$)/, /^\/api\/workspaces\/[^/?]+\/prints(?:[/?]|$)/, /^\/(?:api\/)?workspaces\/[^/?]+\/mockup-templates(?:[/?]|$)/, /^\/studio\/mockup-templates(?:[/?]|$)/, /^\/(?:api\/)?workspaces\/[^/?]+\/scene-images(?:[/?]|$)/, /^\/studio\/scene-images(?:[/?]|$)/, /^\/(?:api\/)?workspaces\/[^/?]+\/media-packs(?:[/?]|$)/, /^\/studio\/media-packs(?:[/?]|$)/, /^\/api\/workspaces\/[^/?]+\/listings\/[^/?]+\/media-packs(?:[/?]|$)/, /^\/(?:api\/)?workspaces\/[^/?]+\/personalisation-templates(?:[/?]|$)/, /^\/studio\/personalisation-templates(?:[/?]|$)/, /^\/api\/workspaces\/[^/?]+\/listings\/[^/?]+\/personalisation(?:[/?]|$)/],
     },
   },
   turbopack: {

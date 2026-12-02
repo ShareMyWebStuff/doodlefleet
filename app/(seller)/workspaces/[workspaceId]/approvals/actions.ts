@@ -14,7 +14,7 @@ function formError(error: unknown): ApprovalFormState {
   return { error: "The approval request could not be saved. Please try again." };
 }
 
-function refreshApproval(workspaceId: string, requestId: string, listingId: string, taskId: string) {
+function refreshApproval(workspaceId: string, requestId: string, listingId: string, taskId: string, templateId?: string) {
   revalidatePath(`/workspaces/${workspaceId}/approvals`);
   revalidatePath(`/workspaces/${workspaceId}/approvals/${requestId}`);
   revalidatePath(`/workspaces/${workspaceId}/listings/${listingId}`);
@@ -22,6 +22,10 @@ function refreshApproval(workspaceId: string, requestId: string, listingId: stri
   revalidatePath(`/workspaces/${workspaceId}/work/${taskId}`);
   revalidatePath(`/workspaces/${workspaceId}`);
   revalidatePath("/dashboard");
+  if (templateId) {
+    revalidatePath(`/workspaces/${workspaceId}/personalisation-templates`);
+    revalidatePath(`/workspaces/${workspaceId}/personalisation-templates/${templateId}`);
+  }
 }
 
 export async function requestListingApproval(_previous: ApprovalFormState, data: FormData): Promise<ApprovalFormState> {
@@ -49,15 +53,18 @@ export async function decideListingApproval(_previous: ApprovalFormState, data: 
   const id = String(data.get("requestId") ?? "");
   let listingId: string;
   let taskId: string;
+  let templateId: string | undefined;
   try {
     const { user } = await requireSession();
     const request = await createApprovalRepository(getDatabase()).decide(user, workspaceId, id, {
       titleVersion: Number(data.get("titleVersion")), decision: data.get("decision"), reason: data.get("reason") ?? "",
+      ...(data.has("personalisationRevision") ? { personalisationRevision: Number(data.get("personalisationRevision")) } : {}),
     });
     listingId = request.listingId;
     taskId = request.taskId;
+    templateId = request.personalisation?.templateId;
   } catch (error) { return formError(error); }
-  refreshApproval(workspaceId, id, listingId, taskId);
+  refreshApproval(workspaceId, id, listingId, taskId, templateId);
   return { success: "Your decision has been recorded for this version." };
 }
 

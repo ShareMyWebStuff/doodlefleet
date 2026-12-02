@@ -1,0 +1,18 @@
+Geist Sans Regular and Geist Mono Regular are distributed unmodified.
+Copyright 2024 The Geist Project Authors.
+SIL Open Font License 1.1: see OFL.txt in this directory.
+
+Pinned upstream release: https://github.com/vercel/geist-font/releases/tag/v1.8.1
+Retrieved from the official Vercel repository on 2 December 2026:
+https://raw.githubusercontent.com/vercel/geist-font/v1.8.1/fonts/Geist/ttf/Geist-Regular.ttf
+https://raw.githubusercontent.com/vercel/geist-font/v1.8.1/fonts/GeistMono/ttf/GeistMono-Regular.ttf
+https://raw.githubusercontent.com/vercel/geist-font/v1.8.1/OFL.txt
+
+SHA-256:
+Geist-Regular.ttf 85a1c6b18a6b0a06dfe9fd4f6d6a5d4979f74ec861eaef4bc7868b5492b8a117
+GeistMono-Regular.ttf 5a0de4b3d54ab272f76a1d8c84b7fb24c67bbec6591d5300e61c7bc10094b6c8
+OFL.txt c683bfbcc7e087f5d37a54ef628f10387c451a83ddc459b151403a164ac46c90
+
+No system fonts or remote fonts are used when measuring or rendering previews.
+Font shaping uses the fontkit implementation already bundled in the pinned
+Next.js dependency. Sharp rasterises its glyph outlines directly.
