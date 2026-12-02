@@ -1620,6 +1620,60 @@ Verification: `npm run lint`, `npm run typecheck`, `npm test` and the final-sour
 
 The production Next/Chrome journey passed **22 checks**, including **11 viewport checks** at 360px and 1280px. Ten screenshots were captured and six were visually inspected. It exercised dashboard identity, product-based creation, URL filters through refresh/Clear/Back, saved copy and price overrides, hero-first private images, unsaved-form exclusion, source/sibling isolation, destination replacement, Reviewer restrictions, a revoked open form and keyboard navigation. There were no browser errors, overlapping-query warnings or private-credential/signed-URL logs. Etsy and PrintShrimp clients were blocked throughout. All disposable database, server, browser and fixture-storage services were cleaned up; no live marketplace verification was needed for this local-only workflow.
 
+## PP-025: Reusable listing profiles
+
+**Listing profiles** is available in the seller navigation at `/listing-profiles` and in each authorised workspace at `/workspaces/[workspaceId]/listing-profiles`. Owners and current Operators can create named profiles, save immutable revisions, inspect their history and see the drafts to which their fields were applied. Profiles reuse PP-024's canonical listing records and draft permissions. Reviewers, unrelated sellers and platform Admins without a workspace grant cannot use these routes or APIs.
+
+The author explicitly chooses which of **description, tags, channel, market and currency** the profile contains. Omitted fields remain absent from the snapshot. Included empty strings and empty tag lists remain visible as blank values but are always skipped during application; they cannot clear a draft. Titles, product/shop links, SKUs, variants, prices, images, ownership and status are protected and are not profile fields. Tags use an explicit whole-list replacement in the exact displayed order, rather than an implicit merge.
+
+Every editable listing has **Compare and apply a listing profile**. This opens `/workspaces/[workspaceId]/listings/[listingId]/profiles`, showing the latest saved draft beside the exact current profile version. No changes are selected by default. The seller chooses individual changed, nonblank fields and confirms them. Opening a comparison or cancelling it writes nothing. The server accepts only the selected field names and resolves their values from the immutable version; proposed values or protected fields submitted directly are rejected. Saving or applying profiles makes no marketplace API calls.
+
+Profile detail also offers **Start draft and compare this profile**. It creates the usual PP-024 draft first, then opens a comparison without applying anything automatically. Existing and legacy title-only drafts use the same preview/application path. Selecting channel, market or currency can make retained prices or media ineligible; the editor identifies those gaps, and the original price/media references remain intact. Description-only application does not pin newly effective prices, change variants or synchronise catalogue links.
+
+Revising a profile never updates its users automatically. **Drafts using this profile** records the latest applied version separately for each field. Reapplying only tags from version 2 still shows a description applied from version 1. These records describe applications, not a live binding: local draft edits stay intact until the seller compares the latest saved values and confirms a replacement. Each application retains its selected fields, exact before/after values, version, actor and server timestamp. Previous profile snapshots and application evidence are immutable. Stale draft/profile comparisons are rejected, and repeated or concurrent identical confirmations retain one application.
+
+### Migration and local walkthrough
+
+The additive migration is already named `20261202210000_listing_profiles`. It adds `listing_profiles`, immutable `listing_profile_versions` and append-only `listing_profile_applications`, with workspace-scoped references and database guards. Existing PP-024 rows are retained unchanged. A narrow guard update allows selective copy/settings updates on a sparse legacy editor that subsequently gained a PP-020 catalogue link, while keeping its unselected raw product/variant/media state unchanged. Earlier migration files are untouched.
+
+With the intended local database configured:
+
+```bash
+npm run db:migrate:deploy
+npm run db:generate
+npm run dev
+```
+
+No new environment variables or worker are required. Implementation checks use disposable PostgreSQL and fixture private storage; the persistent development database was not migrated or reset. The focused regression command is:
+
+```bash
+node --conditions=react-server --import tsx --test --test-concurrency=1 tests/listing-profiles-logging.test.ts tests/listing-profiles-migration.test.ts tests/listing-profiles.integration.test.ts
+```
+
+Shortest local journey:
+
+1. Open **Listing profiles**, choose **Create listing profile** and name it **Botanical wall prints**. Check **Include description** and **Include tags**, enter the reusable values, then choose **Create profile**.
+2. Open the existing **Kingfisher** draft through **Your listings** and choose **Compare and apply a listing profile**. Select Botanical wall prints, compare it, check only **Apply description** and confirm. Refresh: the description changes while the draft ID, tags, SKU, price and gallery remain intact.
+3. Reopen the comparison and select tags to inspect the exact resulting list. Choose **Cancel** to leave the saved draft unchanged. Alternatively, start a new draft from the profile and confirm selected fields only after reviewing its comparison.
+4. Edit Kingfisher's description locally in PP-024. Revise the profile and save a new version. Its affected-drafts view identifies Kingfisher and its earlier applied fields. Open **Compare latest profile with this draft**: the locally edited wording appears as the current value. Confirm only the replacements wanted; other drafts remain unchanged. An included blank value is visibly disabled and skipped.
+
+Changed-file map:
+
+| Area | Files |
+| --- | --- |
+| Schema and named migration | `prisma/schema.prisma`, `prisma/migrations/20261202210000_listing_profiles/migration.sql` |
+| Profile validation, versioning, comparison and application | `lib/listing-profiles/{policy,service,runtime,http}.ts` |
+| Canonical legacy-state reuse | `lib/listings/service.ts` transaction/state helper exports |
+| Seller pages | `app/(seller)/listing-profiles/page.tsx`, `app/(seller)/workspaces/[workspaceId]/listing-profiles/**`, `app/(seller)/workspaces/[workspaceId]/listings/[listingId]/profiles/page.tsx` |
+| Authenticated APIs | `app/api/workspaces/[workspaceId]/listing-profiles/**`, `app/api/workspaces/[workspaceId]/listing-library/[listingId]/profiles/**` |
+| Profile forms and history | `components/listing-profiles/{forms,presentation}.tsx` |
+| Entry points and private logging | existing listing creation page/forms/links, seller header/navigation/picker, `next.config.ts` |
+| Regression coverage | `tests/listing-profiles*.test.ts`, `tests/helpers/listing-profile-*` |
+
+Verification: `npm run lint`, `npm run typecheck` and the final-source `npm run build` all passed. The relevant Node test run passed **87 tests**, with zero failures, cancellations or skips: PP-025's **19 new focused checks**, PP-024's 30 checks, and the related seller API, workspace-access, title-approval and workspace-migration regressions. The full repository suite was not rerun for this slice. Genuine PP-024 draft rows, overrides, approved prices and private media survive the additive migration, replay and Prisma schema comparison.
+
+The production Next/Chrome journey passed **20 checks**, including **8 viewport checks** at 360px and 1280px. Eight screenshots were captured and six were visually inspected. It covered description-only application with protected references retained, cancellation, profile-to-new-draft comparison without automatic application, legacy drafts, skipped blank values, exact tag replacement, per-field version tracking, latest local wording, explicit reapplication, sibling isolation, direct-request boundaries and a revoked open form. No browser errors, provider calls, credential/signed-URL logs or overlapping-query warnings occurred. Disposable database, server, browser and private-storage fixtures were cleaned up. No live marketplace verification was required for this local workflow.
+
 ## Environment settings
 
 Use different databases **and different auth secrets** for local development, Railway development, and production. Keep each environment's secret stable across its own deployments/replicas. Do not copy `.env.local` or its example database credentials to Railway. Real environment files, generated Prisma Client, and database dumps are ignored by Git; `.env.example` contains placeholders/local examples only.

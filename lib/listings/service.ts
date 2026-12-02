@@ -32,6 +32,9 @@ function state(row: StoredListing): ListingEditorRecord {
   return { ...result, productId, shopId: result.shopId ?? destination?.shopId ?? null, channel: result.channel ?? (destination?.channel === "etsy" ? "etsy" : null), variants: result.variants.length ? result.variants : variantIds.map((variantId) => ({ variantId, enabled: true, pricingVersionId: null, priceOverrideMinor: null })) };
 }
 function assessmentInput(row: StoredListing, editor = state(row)): ListingAssessmentInput { return { workspaceId: row.workspaceId, listingId: row.id, title: row.title, ...editor }; }
+// Local selective transformations reuse legacy inference without running the
+// editor's pricing/materialisation or changing unrelated draft fields.
+export { listing as readListingEditorInTransaction, state as listingEditorStateFromRow };
 function publicEditor(editor: ListingEditorRecord, access: WorkspaceAccess): ListingEditorRecord {
   if (access.role !== "reviewer") return editor;
   return { ...editor, variants: editor.variants.filter((variant) => variant.enabled).map((variant) => ({ ...variant, pricingVersionId: null, priceOverrideMinor: null })), mediaPackVersionId: null };
