@@ -1478,6 +1478,95 @@ Changed-file map:
 | Authenticated APIs | `app/api/workspaces/[workspaceId]/pricing/**` |
 | Verification and migration fixtures | `tests/pricing*.test.ts`, `tests/helpers/pricing*`, historical collection fixture compatibility, `README.md` |
 
+## PP-064: Supplier connection and fulfilment ownership
+
+**Connections** opens `/connections` for the personal workspace or `/workspaces/{workspaceId}/connections` for an explicit workspace. Open a saved shop's **PrintShrimp connection and fulfilment** page; the existing shop Connections screen links there too. One encrypted PrintShrimp account is reused across shops in that workspace. Assignment, submission responsibility, payment responsibility, payment mode, observed Etsy forwarding and manual fallback are saved separately for each shop.
+
+This feature reuses the existing `manage` permission: the verified workspace Owner manages credentials, routing and payment evidence. Operator/Reviewer membership and platform Admin status alone do not grant account access, spending authority or permission to clear release holds. Naming an Operator as fallback records responsibility; it grants no credential or payment access. An inactive fallback produces a reassignment hold and its historical name remains readable to the Owner.
+
+### Documented supplier capabilities and limits
+
+The official [API reference](https://printshrimp.com/blogs/ai-agents/api-reference), [access guide](https://printshrimp.com/blogs/ai-agents/get-access) and [Etsy guide](https://printshrimp.com/blogs/ai-agents/sell-on-etsy) were checked on 2 December 2026 (reference updated 19 October 2026). The adapter verifies a key only with `GET https://api.printshrimp.com/functions/v1/api-get-pricing?country=GB` and its documented JSON response. A successful check proves pricing-read access. Order creation is recorded separately as a documented full-account-key permission; no order call is used to exercise it.
+
+The documented API exposes no account-identity, permission-introspection, wallet-balance, payment-setting or integration-routing endpoint. The supplier identifier is therefore explicitly **merchant recorded**, and provider funding remains **Unverified**. Manual funding/routing evidence is labelled separately with actor, external-check time, server-recorded time, reference and expiry. PrintShrimp has no sandbox. Automated verification uses fixtures; live credential verification needs the merchant's real key. This ticket makes no order, wallet top-up or payment request.
+
+PrintShrimp's wallet auto-pay is account-wide. Per-shop responsibilities stay independent, while the newest external auto-pay observation applies to every shop sharing that account. Opposite observations at the same check time produce a conflict hold. A newer observation is never erased by unassigning a shop, changing its settings or allowing that observation to expire; expiry requires a fresh check instead of falling back to an older favourable report.
+
+### Release decision and evidence
+
+`createSupplierConnectionService(...).release(actor, workspaceId, shopId)` is the authorised, fresh server operation used by the page/API and available to future order-release code. It resolves the current actor and workspace grant, assignment, readable encrypted credential, latest connection outcome, check age, required permission evidence, responsibilities, active fallback, exact routing confirmation, payment mode, shared auto-pay observation and funding proof. `evaluateSupplierRelease` contains the shared hold composition; it is a policy function, not an authorisation bypass. Future order execution must call the fresh operation at release time rather than cache an earlier eligible result.
+
+The response includes `eligible`, every active hold/reason/link, the fallback owner, funding evidence source and account auto-pay observation. Credential, routing, funding and fallback holds are independent. There is no generic clear-hold endpoint. Resolving one condition leaves every other active condition in place.
+
+Direct Etsy forwarding always blocks PeppyPress submission. Unknown or conflicting routing also blocks it. Saving **PeppyPress submits** alone cannot authorise submission: the Owner must save the actual external observation and separately confirm that exact saved routing with evidence. Settings and proof revisions prevent stale forms or duplicate retries from replacing a later failure. Replacing or disconnecting the credential advances its generation and invalidates previous shop confirmations; append-only events retain the history.
+
+A credential check lasts at most 24 hours. Every attempted check is retained beside the last successful check; any unsuccessful latest check blocks submission, including a transient failure. Missing or unreadable deployment encryption also adds a hold. An expired 90-second operation claim cannot commit a late successful response after newer activity.
+
+For the live API, wallet or payment readiness is resolved manually. The Owner checks Settings > Payment and Settings > Order Automation externally, supplies a non-sensitive reference and a confirmation valid for at most 24 hours after the external check. Wallet mode requires observed wallet auto-pay **on**; manual mode requires it **off** and a confirmed manual payment process. A known provider funding failure outranks a manual note. Provider-verified wallet funding, when supplied by an explicitly injected test/future-capability adapter, still does not prove auto-pay or authorise the manual process.
+
+Holds are recomputed from retained facts rather than represented as fabricated draft-listing tasks. PP-004 currently requires a valid draft/approval/brief record; this shop/account decision has its own responsibility and evidence record. The named fallback and each hold's **Resolve this hold** link identify the manual next action.
+
+### Storage, migration and environment
+
+The additive migration is already named `20261202190000_supplier_fulfilment_ownership`. It adds workspace-scoped `supplier_account_connections`, shop-scoped `supplier_shop_fulfilment` and append-only `supplier_connection_events`. Composite foreign keys prevent cross-workspace assignment; revision and credential-generation guards preserve ownership and history. Existing PP-023 approved prices/sale figures, PP-022 set purchases, PP-021 sample evidence and PP-011 shop settings remain unchanged.
+
+Set a separate, stable 32-byte base64 `PRINTSHRIMP_CREDENTIAL_ENCRYPTION_KEY` in the intended server environment. `.env.example` documents it. Credentials are AES-256-GCM encrypted with a separate envelope and authenticated context binding workspace, account and credential generation. They never appear in DTOs, events or status text. Secret-looking values in public evidence/reference fields are rejected. There is no `NEXT_PUBLIC_` key or production fixture switch.
+
+Apply the committed migration to the intended local database, then start:
+
+```powershell
+npm run db:up
+npm run db:migrate:deploy
+npm run dev
+```
+
+`db:migrate:deploy` uses the configured `DATABASE_URL` and needs no migration-name prompt. Verification never migrates or resets the persistent development database. Reproduce the fixture checks without live supplier credentials:
+
+```powershell
+node --conditions=react-server --import tsx --test --test-concurrency=1 tests/supplier-connections*.test.ts
+npm run lint
+npm run typecheck
+npm test
+npm run build
+```
+
+### Disposable browser demo without merchant credentials
+
+```powershell
+npm run build
+npm run demo:supplier-connections -- --port 3100
+```
+
+Open the printed loopback URL in a private browser window. Sign in with the public fixture login `supplier-demo-owner@example.test` / `PeppyPressDemo123!`. The private-key input accepts the deliberately fake value `psk_live_FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF` (32 uppercase F characters after the prefix). It is fixture data, not a supplier credential. No real API key is needed or accepted by this fixture.
+
+The demo creates two shops in a disposable local database and captures authentication emails. Its child-only preload intercepts the fixed documented supplier read, blocks every supplier write/other endpoint, and clears live email/Google/Etsy/R2 settings. Production code has no fixture switch. In the demo terminal, enter `credentials-failed`, `permission-failed`, `unavailable`, `rate-limited` or `healthy` to change the next check; use the page to record a separate failed funding resolution. Enter `quit` or press Ctrl+C to stop the web server and remove the temporary database/state. The existing local database is not used. Reproduce the automatic two-shop smoke journey with `npm run demo:supplier-connections -- --smoke`.
+
+### Shortest two-shop walkthrough
+
+1. Save two local Etsy shops, then open **Connections** and shop A's **PrintShrimp connection and fulfilment** page. Connect the account once. Review its merchant-recorded identifier, checked pricing permission, documented full-key permission and last successful check. Connecting alone assigns neither shop.
+2. Assign that account to shop A. Record who submits/pays, select wallet, name the fallback and record **Etsy forwards directly** with direct forwarding **active**. Save, confirm the external routing and add current funding evidence. PeppyPress remains blocked for duplicate-routing prevention.
+3. Open shop B through **Connections and other shops**. Assign the same account, choose **PeppyPress submits**, record direct forwarding **inactive** only after checking externally, save and confirm the exact route. Add short-lived wallet/auto-pay evidence. Only shop B becomes eligible.
+4. Record a failed funding resolution for shop B. In the fixtures, also make the credential check fail. Both holds and the fallback are visible. Restore a successful credential check: the funding hold remains. Record fresh external funding evidence: shop B becomes eligible; shop A still uses direct fulfilment. Refresh both shops to verify their independent routing records.
+5. To inspect manual mode, save that mode for shop B, check that account auto-pay is off externally, reconfirm routing and record its manual payment process. The changed shared auto-pay observation can block a wallet-mode shop; it does not rewrite that other shop's saved settings.
+
+Verification passed: `npm run lint`, `npm run typecheck`, `npm test` and `npm run build`. The full suite passes **484 tests**, with zero failures, cancellations or skips; focused PP-064 checks pass **24/24**, including the final historical replay assertions. The initial broad logging matcher was narrowed so the existing Etsy screen keeps its earlier logging behaviour while the new private supplier routes remain excluded.
+
+The final production Next/Chrome journey passed **15 checks** (nine functional/runtime and six viewport checks), with five screenshots inspected. It drove one account shared by two shops; direct Etsy versus PeppyPress ownership; unknown/conflicting routing; external funding evidence while provider status stays Unverified; independent credential/funding holds; retained last-success time; refresh; direct-request isolation; revoked fallback; native keyboard operation; and 360px/desktop layout. No browser exceptions, production errors, overlapping-query warnings or supplier/vault-key logs occurred. The committed `--smoke` demo also passed through authenticated HTML/API routes, checked for key/envelope leakage and asserted zero orders and marketplace-connection records. All disposable services, profiles and data were cleaned up. The persistent development database was not migrated or reset.
+
+Live supplier verification was not run because no merchant API key was supplied. Account identity, wallet balance, payment configuration and forwarding cannot be verified through the published endpoints; the UI preserves those limitations rather than fabricating supplier confirmation. The live adapter makes only the documented read-only pricing call.
+
+Changed-file map:
+
+| Area | Files |
+| --- | --- |
+| Schema and named migration | `prisma/schema.prisma`, `prisma/migrations/20261202190000_supplier_fulfilment_ownership/migration.sql` |
+| Provider, encryption and release policy | `lib/supplier-connections/{provider,config,crypto,policy,holds,service,runtime,commands,http}.ts` |
+| Seller routes and forms | `app/(seller)/connections/**`, `app/(seller)/workspaces/[workspaceId]/connections/**`, `app/(seller)/workspaces/[workspaceId]/shops/[shopId]/connections/**`, `components/supplier-connections/**` |
+| Authenticated APIs | `app/api/workspaces/[workspaceId]/shops/[shopId]/supplier-connection/**` |
+| Navigation and deployment settings | seller header/navigation/picker, `next.config.ts`, `.env.example` |
+| Disposable UI demo | `scripts/demo-supplier-connections.mjs`, `scripts/helpers/printshrimp-demo-preload.mjs`, `package.json` |
+| Regression fixtures and documentation | `tests/supplier-connections*.test.ts`, `tests/helpers/supplier-connection-*`, `README.md` |
+
 ## Environment settings
 
 Use different databases **and different auth secrets** for local development, Railway development, and production. Keep each environment's secret stable across its own deployments/replicas. Do not copy `.env.local` or its example database credentials to Railway. Real environment files, generated Prisma Client, and database dumps are ignored by Git; `.env.example` contains placeholders/local examples only.

@@ -150,6 +150,7 @@ model Workspace {
   productSets            ProductSet[]
   catalogueSkus          CatalogueSku[]
   pricingProfiles        PricingProfile[]
+  supplierAccounts       SupplierAccountConnection[]
 
   // Retaining the legacy owner on resources also proves workspace assignment.
   @@unique([id, ownerId])
@@ -434,6 +435,8 @@ model Shop {
   etsyConnection EtsyShopConnection?
   etsyAttempts EtsyOAuthAttempt[]
   etsyEvents EtsyConnectionEvent[]
+  supplierFulfilment SupplierShopFulfilment?
+  supplierConnectionEvents SupplierConnectionEvent[]
   mediaPacks MediaPack[]
   productLinks ProductListingLink[]
 
@@ -2592,4 +2595,77 @@ model PricingSaleSnapshot {
   @@unique([workspaceId, requestKey], map: "pricing_sale_snapshots_request_key")
   @@index([workspaceId, purchaseAt], map: "pricing_sale_snapshots_purchase_idx")
   @@map("pricing_sale_snapshots")
+}
+
+
+// PP-064 uses one private supplier credential per workspace and independent shop ownership.
+model SupplierAccountConnection {
+  id String @id @default(uuid()) @db.Uuid
+  workspaceId String @map("workspace_id")
+  provider String @default("printshrimp") @db.VarChar(20)
+  accountReference String @map("account_reference") @db.VarChar(200)
+  encryptedCredential String? @map("encrypted_credential")
+  generation Int @default(1)
+  status String @default("pending") @db.VarChar(24)
+  permissions Json @default("[]") @db.JsonB
+  capabilities Json? @db.JsonB
+  providerFunding Json @default("{\"status\":\"unverified\",\"reason\":\"unsupported\"}") @map("provider_funding") @db.JsonB
+  lastSuccessfulCheck DateTime? @map("last_successful_check") @db.Timestamptz(6)
+  lastCheckAt DateTime? @map("last_check_at") @db.Timestamptz(6)
+  checkOutcome String? @map("check_outcome") @db.VarChar(32)
+  operationId String? @map("operation_id") @db.Uuid
+  operationExpiresAt DateTime? @map("operation_expires_at") @db.Timestamptz(6)
+  lastConnectRequestKey String? @map("last_connect_request_key") @db.Uuid
+  lastConnectFingerprint String? @map("last_connect_fingerprint") @db.VarChar(64)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  shops SupplierShopFulfilment[]
+  events SupplierConnectionEvent[]
+
+  @@unique([workspaceId, provider], map: "supplier_accounts_workspace_provider_key")
+  @@unique([id, workspaceId], map: "supplier_accounts_scope_key")
+  @@map("supplier_account_connections")
+}
+
+model SupplierShopFulfilment {
+  shopId String @id @map("shop_id")
+  workspaceId String @map("workspace_id")
+  connectionId String? @map("connection_id") @db.Uuid
+  version Int @default(1)
+  settingsVersion Int @default(1) @map("settings_version")
+  submissionOwner String @default("") @map("submission_owner") @db.VarChar(200)
+  paymentOwner String @default("") @map("payment_owner") @db.VarChar(200)
+  paymentMode String @default("unconfigured") @map("payment_mode") @db.VarChar(20)
+  fallbackOwnerId String? @map("fallback_owner_id")
+  submissionRoute String @default("unknown") @map("submission_route") @db.VarChar(20)
+  directForwarding String @default("unknown") @map("direct_forwarding") @db.VarChar(20)
+  routingConfirmation Json? @map("routing_confirmation") @db.JsonB
+  fundingResolution Json? @map("funding_resolution") @db.JsonB
+  lastMutationHash String @map("last_mutation_hash") @db.VarChar(64)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  shop Shop @relation(fields: [shopId, workspaceId], references: [id, workspaceId], onDelete: NoAction, onUpdate: NoAction)
+  connection SupplierAccountConnection? @relation(fields: [connectionId, workspaceId], references: [id, workspaceId], onDelete: NoAction, onUpdate: NoAction)
+
+  @@unique([shopId, workspaceId], map: "supplier_shop_fulfilment_scope_key")
+  @@index([workspaceId, connectionId], map: "supplier_shop_fulfilment_account_idx")
+  @@map("supplier_shop_fulfilment")
+}
+
+model SupplierConnectionEvent {
+  id String @id @default(uuid()) @db.Uuid
+  workspaceId String @map("workspace_id")
+  shopId String? @map("shop_id")
+  connectionId String? @map("connection_id") @db.Uuid
+  actorId String @map("actor_id")
+  actorName String @map("actor_name")
+  event String @db.VarChar(40)
+  details Json @db.JsonB
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  shop Shop? @relation(fields: [shopId, workspaceId], references: [id, workspaceId], onDelete: NoAction, onUpdate: NoAction)
+  connection SupplierAccountConnection? @relation(fields: [connectionId, workspaceId], references: [id, workspaceId], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([workspaceId, createdAt], map: "supplier_connection_events_workspace_created_idx")
+  @@map("supplier_connection_events")
 }
