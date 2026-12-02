@@ -140,6 +140,7 @@ model Workspace {
   renderJobs             RenderJob[]
   artworkRenders         ArtworkRender[]
   printPreparations      PrintPreparation[]
+  mockupTemplates        MockupTemplate[]
 
   // Retaining the legacy owner on resources also proves workspace assignment.
   @@unique([id, ownerId])
@@ -1239,6 +1240,7 @@ model ArtworkVersion {
   rightsRevisions ArtworkRightsRevision[]
   renders ArtworkRender[]
   printRevisions PrintRevision[]
+  mockupTests MockupTestArtwork[]
 
   @@unique([artworkId, number], map: "artwork_versions_number_key")
   @@unique([uploadId, artworkId, workspaceId], map: "artwork_versions_upload_scope_key")
@@ -1452,4 +1454,143 @@ model PrintApproval {
 
   @@unique([revisionId, workspaceId], map: "print_approvals_scope_key")
   @@map("print_approvals")
+}
+
+
+// Private room sources and tested immutable template versions are independent
+// of artwork masters. Archiving stops new selections without removing history.
+model MockupTemplate {
+  id String @id @default(uuid()) @db.Uuid
+  workspaceId String @map("workspace_id")
+  name String @db.VarChar(200)
+  revision Int @default(1)
+  baseAssetId String? @map("base_asset_id") @db.Uuid
+  overlayAssetId String? @map("overlay_asset_id") @db.Uuid
+  openings Json @default("[]") @db.JsonB
+  requestKey String @map("request_key") @db.Uuid
+  creatorId String @map("creator_id")
+  creatorName String @map("creator_name")
+  archivedAt DateTime? @map("archived_at") @db.Timestamptz(6)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  assets MockupAsset[]
+  tests MockupTest[]
+  versions MockupTemplateVersion[]
+
+  @@unique([id, workspaceId], map: "mockup_templates_scope_key")
+  @@unique([workspaceId, requestKey], map: "mockup_templates_request_key")
+  @@index([workspaceId, archivedAt, createdAt], map: "mockup_templates_library_idx")
+  @@map("mockup_templates")
+}
+
+model MockupAsset {
+  id String @id @default(uuid()) @db.Uuid
+  templateId String @map("template_id") @db.Uuid
+  workspaceId String @map("workspace_id")
+  requestKey String @map("request_key") @db.Uuid
+  kind String @db.VarChar(16)
+  baseAssetId String? @map("base_asset_id") @db.Uuid
+  stagingKey String @unique @map("staging_key") @db.VarChar(500)
+  objectKey String @unique @map("object_key") @db.VarChar(500)
+  filename String @db.VarChar(240)
+  contentType String @map("content_type") @db.VarChar(32)
+  byteSize Int @map("byte_size")
+  width Int?
+  height Int?
+  sha256 String? @db.VarChar(64)
+  hasAlpha Boolean? @map("has_alpha")
+  orientation Int?
+  status String @default("pending") @db.VarChar(16)
+  failureReason String? @map("failure_reason") @db.VarChar(40)
+  operationId String? @map("operation_id") @db.Uuid
+  operationExpiresAt DateTime? @map("operation_expires_at") @db.Timestamptz(6)
+  uploaderId String @map("uploader_id")
+  uploaderName String @map("uploader_name")
+  expiresAt DateTime @map("expires_at") @db.Timestamptz(6)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  completedAt DateTime? @map("completed_at") @db.Timestamptz(6)
+  template MockupTemplate @relation(fields: [templateId, workspaceId], references: [id, workspaceId], onDelete: NoAction, onUpdate: NoAction)
+  expectedBase MockupAsset? @relation("MockupOverlayBase", fields: [baseAssetId, templateId, workspaceId], references: [id, templateId, workspaceId], onDelete: NoAction, onUpdate: NoAction)
+  overlays MockupAsset[] @relation("MockupOverlayBase")
+  baseTests MockupTest[] @relation("MockupTestBase")
+  overlayTests MockupTest[] @relation("MockupTestOverlay")
+
+  @@unique([id, templateId, workspaceId], map: "mockup_assets_scope_key")
+  @@unique([workspaceId, requestKey], map: "mockup_assets_request_key")
+  @@index([templateId, createdAt], map: "mockup_assets_template_created_idx")
+  @@map("mockup_assets")
+}
+
+model MockupTest {
+  id String @id @default(uuid()) @db.Uuid
+  templateId String @map("template_id") @db.Uuid
+  workspaceId String @map("workspace_id")
+  draftRevision Int @map("draft_revision")
+  fingerprint String @db.VarChar(64)
+  rendererVersion String @map("renderer_version") @db.VarChar(100)
+  requestKey String @map("request_key") @db.Uuid
+  baseAssetId String @map("base_asset_id") @db.Uuid
+  overlayAssetId String? @map("overlay_asset_id") @db.Uuid
+  snapshot Json @db.JsonB
+  objectKey String @unique @map("object_key") @db.VarChar(500)
+  status String @default("processing") @db.VarChar(16)
+  operationId String? @map("operation_id") @db.Uuid
+  operationExpiresAt DateTime? @map("operation_expires_at") @db.Timestamptz(6)
+  failureReason String? @map("failure_reason") @db.VarChar(40)
+  width Int?
+  height Int?
+  byteSize Int? @map("byte_size")
+  sha256 String? @db.VarChar(64)
+  actorId String @map("actor_id")
+  actorName String @map("actor_name")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  completedAt DateTime? @map("completed_at") @db.Timestamptz(6)
+  template MockupTemplate @relation(fields: [templateId, workspaceId], references: [id, workspaceId], onDelete: NoAction, onUpdate: NoAction)
+  baseAsset MockupAsset @relation("MockupTestBase", fields: [baseAssetId, templateId, workspaceId], references: [id, templateId, workspaceId], onDelete: NoAction, onUpdate: NoAction)
+  overlayAsset MockupAsset? @relation("MockupTestOverlay", fields: [overlayAssetId, templateId, workspaceId], references: [id, templateId, workspaceId], onDelete: NoAction, onUpdate: NoAction)
+  artworkInputs MockupTestArtwork[]
+  version MockupTemplateVersion?
+
+  @@unique([id, templateId, workspaceId], map: "mockup_tests_scope_key")
+  @@unique([templateId, fingerprint, rendererVersion], map: "mockup_tests_logical_key")
+  @@unique([workspaceId, requestKey], map: "mockup_tests_request_key")
+  @@index([templateId, draftRevision, createdAt], map: "mockup_tests_template_revision_idx")
+  @@map("mockup_tests")
+}
+
+model MockupTestArtwork {
+  testId String @map("test_id") @db.Uuid
+  templateId String @map("template_id") @db.Uuid
+  workspaceId String @map("workspace_id")
+  versionId String @map("version_id") @db.Uuid
+  artworkId String @map("artwork_id")
+  test MockupTest @relation(fields: [testId, templateId, workspaceId], references: [id, templateId, workspaceId], onDelete: NoAction, onUpdate: NoAction)
+  version ArtworkVersion @relation(fields: [versionId, artworkId, workspaceId], references: [id, artworkId, workspaceId], onDelete: NoAction, onUpdate: NoAction)
+
+  @@id([testId, versionId])
+  @@map("mockup_test_artworks")
+}
+
+model MockupTemplateVersion {
+  id String @id @default(uuid()) @db.Uuid
+  templateId String @map("template_id") @db.Uuid
+  workspaceId String @map("workspace_id")
+  number Int
+  draftRevision Int @map("draft_revision")
+  testId String @unique @map("test_id") @db.Uuid
+  name String @db.VarChar(200)
+  baseAssetId String @map("base_asset_id") @db.Uuid
+  overlayAssetId String? @map("overlay_asset_id") @db.Uuid
+  openings Json @db.JsonB
+  rendererVersion String @map("renderer_version") @db.VarChar(100)
+  actorId String @map("actor_id")
+  actorName String @map("actor_name")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  template MockupTemplate @relation(fields: [templateId, workspaceId], references: [id, workspaceId], onDelete: NoAction, onUpdate: NoAction)
+  test MockupTest @relation(fields: [testId, templateId, workspaceId], references: [id, templateId, workspaceId], onDelete: NoAction, onUpdate: NoAction)
+
+  @@unique([templateId, number], map: "mockup_template_versions_number_key")
+  @@unique([testId, templateId, workspaceId], map: "mockup_template_versions_test_scope_key")
+  @@map("mockup_template_versions")
 }

@@ -9,7 +9,7 @@ const nextConfig: NextConfig = {
   logging: {
     serverFunctions: false,
     incomingRequests: {
-      ignore: [/^\/invitations(?:\/|$)/, /^\/service-invitations(?:\/|$)/, /[?&]returnTo=/, /^\/api\/auth(?:\/|$)/, /^\/api\/etsy\/callback(?:[/?]|$)/, /^\/(?:api\/)?workspaces\/[^/?]+\/artworks?(?:[/?]|$)/, /^\/studio\/artwork(?:[/?]|$)/, /^\/(?:api\/)?workspaces\/[^/?]+\/jobs(?:[/?]|$)/, /^\/work\/jobs(?:[/?]|$)/, /^\/api\/workspaces\/[^/?]+\/prints(?:[/?]|$)/],
+      ignore: [/^\/invitations(?:\/|$)/, /^\/service-invitations(?:\/|$)/, /[?&]returnTo=/, /^\/api\/auth(?:\/|$)/, /^\/api\/etsy\/callback(?:[/?]|$)/, /^\/(?:api\/)?workspaces\/[^/?]+\/artworks?(?:[/?]|$)/, /^\/studio\/artwork(?:[/?]|$)/, /^\/(?:api\/)?workspaces\/[^/?]+\/jobs(?:[/?]|$)/, /^\/work\/jobs(?:[/?]|$)/, /^\/api\/workspaces\/[^/?]+\/prints(?:[/?]|$)/, /^\/(?:api\/)?workspaces\/[^/?]+\/mockup-templates(?:[/?]|$)/, /^\/studio\/mockup-templates(?:[/?]|$)/],
     },
   },
   turbopack: {

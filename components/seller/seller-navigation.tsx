@@ -24,6 +24,7 @@ const sellerLinks = [
   { label: "Create a draft", href: "/dashboard#create-draft", target: "create-draft", icon: FilePlus2 },
   { label: "Shops", href: "/shops", target: "shops", icon: Store },
   { label: "Studio · Artwork", href: "/studio/artwork", target: "artwork", icon: FileImage },
+  { label: "Mockup templates", href: "/studio/mockup-templates", target: "mockups", icon: FileImage },
   { label: "Work", href: "/work", target: "work", icon: ClipboardList },
   { label: "Jobs and alerts", href: "/work/jobs", target: "jobs", icon: ClipboardList },
   { label: "Brand and range", href: "/work/brand-range", target: "brand-range", icon: Palette },
@@ -36,17 +37,18 @@ const sellerLinks = [
 
 export type SellerTarget = (typeof sellerLinks)[number]["target"];
 type Destination = SellerTarget | "public-page";
-type NavigationDestinations = { homeHref?: string; workHref?: string; approvalsHref?: string; servicePlanHref?: string; brandRangeHref?: string; shopChecklistsHref?: string; shopsHref?: string; artworkHref?: string; jobsHref?: string };
+type NavigationDestinations = { homeHref?: string; workHref?: string; approvalsHref?: string; servicePlanHref?: string; brandRangeHref?: string; shopChecklistsHref?: string; shopsHref?: string; artworkHref?: string; jobsHref?: string; mockupsHref?: string };
 type SellerNavigationProps = NavigationDestinations & {
   activeTarget: SellerTarget | null; onSelect: (target: SellerTarget) => void; canCreateDraft?: boolean; canViewWork?: boolean; intakeAccess?: boolean;
 };
 
-function navigationHref(target: SellerTarget, fallback: string, { homeHref = "/dashboard", workHref = "/work", approvalsHref = "/approvals", servicePlanHref = "/work/service-plan", brandRangeHref = "/work/brand-range", shopChecklistsHref = "/work/shop-checklists", shopsHref = "/shops", artworkHref = "/studio/artwork", jobsHref = "/work/jobs" }: NavigationDestinations) {
+function navigationHref(target: SellerTarget, fallback: string, { homeHref = "/dashboard", workHref = "/work", approvalsHref = "/approvals", servicePlanHref = "/work/service-plan", brandRangeHref = "/work/brand-range", shopChecklistsHref = "/work/shop-checklists", shopsHref = "/shops", artworkHref = "/studio/artwork", jobsHref = "/work/jobs", mockupsHref = "/studio/mockup-templates" }: NavigationDestinations) {
   if (target === "main") return homeHref;
   if (target === "your-listings" || target === "create-draft") return `${homeHref}#${target}`;
   if (target === "shops") return shopsHref;
   if (target === "artwork") return artworkHref;
   if (target === "jobs") return jobsHref;
+  if (target === "mockups") return mockupsHref;
   if (target === "work") return workHref;
   if (target === "approvals") return approvalsHref;
   if (target === "service-plan") return servicePlanHref;
@@ -56,11 +58,11 @@ function navigationHref(target: SellerTarget, fallback: string, { homeHref = "/d
 }
 
 export function SellerDesktopNavigation({ activeTarget, onSelect, canCreateDraft = true, canViewWork = true, intakeAccess = false, ...destinations }: SellerNavigationProps) {
-  const links = sellerLinks.filter((link) => link.target === "create-draft" ? canCreateDraft : link.target === "work" ? canViewWork : link.target === "intake" ? intakeAccess : link.target === "service-plan" ? Boolean(destinations.servicePlanHref) : link.target === "brand-range" ? Boolean(destinations.brandRangeHref) : link.target === "shop-checklists" ? Boolean(destinations.shopChecklistsHref) : link.target === "shops" ? Boolean(destinations.shopsHref) : link.target === "artwork" ? Boolean(destinations.artworkHref) : link.target === "jobs" ? Boolean(destinations.jobsHref) : true);
+  const links = sellerLinks.filter((link) => link.target === "create-draft" ? canCreateDraft : link.target === "work" ? canViewWork : link.target === "intake" ? intakeAccess : link.target === "service-plan" ? Boolean(destinations.servicePlanHref) : link.target === "brand-range" ? Boolean(destinations.brandRangeHref) : link.target === "shop-checklists" ? Boolean(destinations.shopChecklistsHref) : link.target === "shops" ? Boolean(destinations.shopsHref) : link.target === "artwork" ? Boolean(destinations.artworkHref) : link.target === "jobs" ? Boolean(destinations.jobsHref) : link.target === "mockups" ? Boolean(destinations.mockupsHref) : true);
   return (
     <nav aria-label="Seller navigation" className="hidden flex-wrap items-center gap-2 pb-1 md:flex">
       {links.map(({ label, href, target, icon: Icon }) => (
-        <Link key={href} href={navigationHref(target, href, destinations)} prefetch={target === "work" || target === "approvals" || target === "intake" || target === "service-plan" || target === "brand-range" || target === "shop-checklists" || target === "shops" || target === "artwork" || target === "jobs" ? false : undefined} onNavigate={() => onSelect(target)} aria-current={activeTarget === target ? (target === "main" || target === "people" || target === "work" || target === "approvals" || target === "intake" || target === "service-plan" || target === "brand-range" || target === "shop-checklists" || target === "shops" || target === "artwork" || target === "jobs" ? "page" : "location") : undefined} className="inline-flex min-h-12 items-center gap-2 rounded-t-lg border-b-2 border-transparent px-4 py-3 text-sm font-medium hover:bg-accent hover:text-primary aria-[current]:border-secondary aria-[current]:text-secondary">
+        <Link key={href} href={navigationHref(target, href, destinations)} prefetch={target === "work" || target === "approvals" || target === "intake" || target === "service-plan" || target === "brand-range" || target === "shop-checklists" || target === "shops" || target === "artwork" || target === "jobs" || target === "mockups" ? false : undefined} onNavigate={() => onSelect(target)} aria-current={activeTarget === target ? (target === "main" || target === "people" || target === "work" || target === "approvals" || target === "intake" || target === "service-plan" || target === "brand-range" || target === "shop-checklists" || target === "shops" || target === "artwork" || target === "jobs" || target === "mockups" ? "page" : "location") : undefined} className="inline-flex min-h-12 items-center gap-2 rounded-t-lg border-b-2 border-transparent px-4 py-3 text-sm font-medium hover:bg-accent hover:text-primary aria-[current]:border-secondary aria-[current]:text-secondary">
           <Icon className="size-4 shrink-0" aria-hidden="true" />
           {label}
         </Link>
@@ -70,7 +72,7 @@ export function SellerDesktopNavigation({ activeTarget, onSelect, canCreateDraft
 }
 
 export function SellerMobileNavigation({ activeTarget, onSelect, canCreateDraft = true, canViewWork = true, intakeAccess = false, ...destinations }: SellerNavigationProps) {
-  const links = sellerLinks.filter((link) => link.target === "create-draft" ? canCreateDraft : link.target === "work" ? canViewWork : link.target === "intake" ? intakeAccess : link.target === "service-plan" ? Boolean(destinations.servicePlanHref) : link.target === "brand-range" ? Boolean(destinations.brandRangeHref) : link.target === "shop-checklists" ? Boolean(destinations.shopChecklistsHref) : link.target === "shops" ? Boolean(destinations.shopsHref) : link.target === "artwork" ? Boolean(destinations.artworkHref) : link.target === "jobs" ? Boolean(destinations.jobsHref) : true);
+  const links = sellerLinks.filter((link) => link.target === "create-draft" ? canCreateDraft : link.target === "work" ? canViewWork : link.target === "intake" ? intakeAccess : link.target === "service-plan" ? Boolean(destinations.servicePlanHref) : link.target === "brand-range" ? Boolean(destinations.brandRangeHref) : link.target === "shop-checklists" ? Boolean(destinations.shopChecklistsHref) : link.target === "shops" ? Boolean(destinations.shopsHref) : link.target === "artwork" ? Boolean(destinations.artworkHref) : link.target === "jobs" ? Boolean(destinations.jobsHref) : link.target === "mockups" ? Boolean(destinations.mockupsHref) : true);
   const [open, setOpen] = useState(false);
   const destination = useRef<Destination | null>(null);
 
@@ -117,7 +119,7 @@ export function SellerMobileNavigation({ activeTarget, onSelect, canCreateDraft 
           event.preventDefault();
           if (target === "public-page") return;
           requestAnimationFrame(() => {
-            const section = target === "main" || target === "people" || target === "work" || target === "approvals" || target === "intake" || target === "service-plan" || target === "brand-range" || target === "shop-checklists" || target === "shops" || target === "artwork" || target === "jobs"
+            const section = target === "main" || target === "people" || target === "work" || target === "approvals" || target === "intake" || target === "service-plan" || target === "brand-range" || target === "shop-checklists" || target === "shops" || target === "artwork" || target === "jobs" || target === "mockups"
               ? document.querySelector<HTMLElement>("main")
               : document.getElementById(target);
             section?.focus({ preventScroll: true });
@@ -140,7 +142,7 @@ export function SellerMobileNavigation({ activeTarget, onSelect, canCreateDraft 
 
         <nav aria-label="Seller mobile navigation" className="flex-1 space-y-2 px-5 py-5">
           {links.map(({ label, href, target, icon: Icon }) => (
-            <Link key={href} href={navigationHref(target, href, destinations)} prefetch={target === "work" || target === "approvals" || target === "intake" || target === "service-plan" || target === "brand-range" || target === "shop-checklists" || target === "shops" || target === "artwork" || target === "jobs" ? false : undefined} onNavigate={() => navigate(target)} aria-current={activeTarget === target ? (target === "main" || target === "people" || target === "work" || target === "approvals" || target === "intake" || target === "service-plan" || target === "brand-range" || target === "shop-checklists" || target === "shops" || target === "artwork" || target === "jobs" ? "page" : "location") : undefined} className="flex min-h-12 items-center gap-3 rounded-t-lg border-b-2 border-transparent px-3 py-3 text-base font-medium hover:bg-accent hover:text-primary aria-[current]:border-secondary aria-[current]:text-secondary">
+            <Link key={href} href={navigationHref(target, href, destinations)} prefetch={target === "work" || target === "approvals" || target === "intake" || target === "service-plan" || target === "brand-range" || target === "shop-checklists" || target === "shops" || target === "artwork" || target === "jobs" || target === "mockups" ? false : undefined} onNavigate={() => navigate(target)} aria-current={activeTarget === target ? (target === "main" || target === "people" || target === "work" || target === "approvals" || target === "intake" || target === "service-plan" || target === "brand-range" || target === "shop-checklists" || target === "shops" || target === "artwork" || target === "jobs" || target === "mockups" ? "page" : "location") : undefined} className="flex min-h-12 items-center gap-3 rounded-t-lg border-b-2 border-transparent px-3 py-3 text-base font-medium hover:bg-accent hover:text-primary aria-[current]:border-secondary aria-[current]:text-secondary">
               <Icon className="size-5 shrink-0" aria-hidden="true" />
               {label}
             </Link>

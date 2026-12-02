@@ -13,7 +13,7 @@ export type WorkspaceActor = {
 
 export type WorkspaceMemberRole = "operator" | "reviewer";
 export type WorkspaceRole = "owner" | WorkspaceMemberRole;
-export type WorkspacePermission = "read" | "edit" | "manage" | "tasks:read" | "tasks:manage" | "approvals:read" | "approvals:request" | "approvals:authorize" | "briefs:read" | "briefs:edit" | "briefs:work" | "briefs:submit" | "briefs:authorize" | "shop-checklists:read" | "shop-checklists:manage" | "artwork:read" | "artwork:upload" | "artwork:rights" | "artwork:review";
+export type WorkspacePermission = "read" | "edit" | "manage" | "tasks:read" | "tasks:manage" | "approvals:read" | "approvals:request" | "approvals:authorize" | "briefs:read" | "briefs:edit" | "briefs:work" | "briefs:submit" | "briefs:authorize" | "shop-checklists:read" | "shop-checklists:manage" | "artwork:read" | "artwork:upload" | "artwork:rights" | "artwork:review" | "mockups:read" | "mockups:edit";
 export type WorkspaceAccess = { id: string; name: string; ownerId: string; role: WorkspaceRole };
 type AccessDatabase = Pick<Prisma.TransactionClient, "user" | "workspace" | "workspaceMembership">;
 
@@ -115,6 +115,8 @@ export function assertWorkspacePermission(access: WorkspaceAccess, permission: W
     "artwork:upload": ["owner", "operator"],
     "artwork:rights": ["owner", "operator"],
     "artwork:review": ["owner"],
+    "mockups:read": ["owner", "operator"],
+    "mockups:edit": ["owner", "operator"],
   };
   if (!permitted[permission]?.includes(access.role)) {
     throw new WorkspaceAccessError(403, "You do not have permission to perform this action.");

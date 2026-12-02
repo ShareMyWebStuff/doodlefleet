@@ -845,6 +845,69 @@ Changed-file map:
 | API and job presentation | `app/api/workspaces/[workspaceId]/prints/**`, `components/render-jobs/progress.tsx`, job pages, `next.config.ts` |
 | Verification | `tests/print*.test.ts`, `tests/helpers/print-*`, `README.md` |
 
+## PP-016: Room mockup template editor
+
+Open **Studio → Mockup templates** in a personal or shared workspace. The library lists newest-created templates first, with private tested thumbnails, draft opening counts and Create, Edit and Archive actions. The personal entry is `/studio/mockup-templates`; explicit workspace routes are `/workspaces/[workspaceId]/mockup-templates` and `/workspaces/[workspaceId]/mockup-templates/[templateId]`. Switching workspaces keeps that destination. Verified owners and active Operators have explicit `mockups:read` and `mockups:edit` permissions. Reviewer membership or platform Admin status alone grants neither permission. Pages, mutations, source reads and preview downloads recheck current workspace access.
+
+Create a named template, upload a PNG/JPEG room photograph and optionally upload a genuinely transparent PNG overlay. Sources are separate private records; they do not create artificial artwork entries. Original bytes and checksums are retained. Image orientation is applied before measuring the editor canvas and checking overlay alignment. If the dimensions differ, the error identifies both sizes: orient the room image, re-export the overlay at that exact canvas size and upload it again. A fully opaque PNG is not an overlay.
+
+### Corners, ratios and tested placement
+
+Add and name each opening, then click its inside corners in order: **1 top left, 2 top right, 3 bottom right, 4 bottom left**. Drag numbered handles, use arrow keys (Shift moves ten pixels), or enter numeric coordinates. Coordinates are stored in the oriented source-image pixel grid, independent of browser width and editor zoom. Openings can be reordered. Named validation errors identify crossed, coincident, outside-image or unusable corners, and reject positive-area overlap or containment between openings.
+
+The approximate paper-ratio suggestion uses opposite-edge measurements; perspective makes it a guide rather than a measurement of the physical paper. Choose ISO A-series, 2:3, 3:4, 4:5, 11:14 or 5:7 in portrait or landscape. An explicit override persists when corners move. Each opening can use a portrait/landscape sample with coloured edges and labelled corner glyphs, or an exact accessible PP-013 artwork version. The crop guide shows retained source pixels and what is trimmed; reposition it before testing.
+
+**Test placement** first crops each artwork to its chosen paper ratio, then applies a projective four-corner transform and clips it to that opening. Composition order is room photograph, ordered artwork placements, transparent overlay. Hide editing handles to inspect the actual finished preview. Saving a template version requires a successful test of the exact current name, sources, openings, ratios and crops. Changed settings invalidate that proof. Duplicate/concurrent saves retain one immutable version with its actor, timestamp, renderer identity, source references, placements and preview checksum. Earlier versions retain their original private previews and sources after further edits or archiving. Archive removes a template from active selections; the Archived library and version history remain accessible.
+
+### Storage, limits and recovery
+
+Reuse the PP-013 R2 settings, bucket permissions and browser-upload CORS above; there are no new environment variables. Browser upload signatures still cover server-generated `artwork-staging/` keys only and expire after ten minutes. Validated originals use server-only immutable `mockup-sources/` keys; tested previews use `mockup-previews/`. Keep both prefixes private and outside staging lifecycle expiry. Keep staging expiry at least two days for the 24-hour completion recovery window. Download endpoints proxy bytes through fresh authentication, verify retained checksums and return private/no-store responses rather than signed download URLs. App logging excludes private mockup routes and query values; retain the existing infrastructure guidance for upload-signature and body logging.
+
+Each source is limited to **100 MiB and 100 million pixels**. A template supports **ten openings**. Combined distinct test inputs are limited to **256 MiB**, and previews to a **1600-pixel longest edge / 16 MiB**. These editor limits are independent of Etsy listing limits. One placement test runs per web process at a time; a busy response can be retried. Sharp decoding is bounded and image/storage work runs outside database transactions. [Sharp orientation](https://sharp.pixelplumbing.com/api-operation/#autoorient), [input](https://sharp.pixelplumbing.com/api-input/) and [output](https://sharp.pixelplumbing.com/api-output/) documentation was checked on 2 December 2026.
+
+Source uploads remain visibly incomplete after interruption or validation failure. The original uploader can retry completion for 24 hours. If the upload URL expired before the file arrived, or the recovery window has expired, choose the file again for a fresh upload. Completion uses a six-minute claim and validates the exact retained bytes. Placement tests are bounded synchronous editor requests with persisted results and a fifteen-minute recovery claim. Refresh after a lost response to retrieve the saved proof; retry an abandoned test after its claim expires. A failed replacement/test does not remove earlier saved versions. Batch scene jobs belong to PP-017; this editor does not add another worker command.
+
+### Migration, verification and walkthrough
+
+The additive, already-named migration is `prisma/migrations/20261202110000_mockup_template_editor/migration.sql`. It adds templates, source assets, placement tests, exact artwork references and immutable versions, including database context/immutability guards. Existing artwork originals, print files and approvals are preserved. Stop the dev server before applying it:
+
+```powershell
+npm run db:up
+npm run db:migrate
+npm run dev
+```
+
+Releases use `npm run db:migrate:deploy`. No migration name needs to be entered for the committed migration. This implementation's verification did not migrate or reset the persistent development database.
+
+1. Open Studio → Mockup templates, name a three-frame hallway template and create it. Upload the room photograph, then an aligned transparent shadow/frame overlay if available.
+2. Add three named openings and mark each inside corner in the indicated order. Choose a portrait T-Rex artwork version for one and the landscape sample for another. Adjust an angled opening's paper-ratio override and crop position; use numeric coordinates or keyboard nudging for precision.
+3. Choose Test placement. Inspect the crop and completed scene with handles hidden, including sample edges and overlay shadows, then Save tested template version. Refresh to retrieve version 1.
+4. Edit the crop or geometry, retest and save version 2. Reopen at another viewport width and inspect both immutable versions: the original version 1 preview remains unchanged. Try crossed corners or overlapping openings to see the named validation error.
+5. A template without an overlay uses the same workflow. Archive a finished template from its editor or library; find its retained versions under Archived. Another workspace, or a revoked Operator's already-open editor, cannot fetch or save it.
+
+The reproducible fixture path needs no live R2 credentials:
+
+```powershell
+npm run db:generate
+node --conditions=react-server --import tsx --test --test-concurrency=1 tests/mockup*.test.ts
+```
+
+Verification on 2 December 2026: `npm run lint`, `npm run typecheck`, `npm test` (**323 passed**, none failed or skipped) and `npm run build` passed. Tests use disposable PostgreSQL, real migrations and verified sessions, captured local emails and fixture private storage. The focused suite passed **23 checks**, covering migration preservation, EXIF alignment, true perspective, crop/overlay order, invalid geometry, upload recovery, duplicate/concurrent saves, stale tests, immutable history beyond the recent-upload limit, archiving, isolation and revocation during rendering or after opening an editor.
+
+A production Next/Chrome walkthrough passed **13 checks**, including native uploads, pointer/keyboard/numeric corner editing, three-frame T-Rex/landscape composition, EXIF6 alignment and mismatch correction, retained version 1 after crop changes, an overlay-free version, archive/history, revoked and cross-workspace requests, mobile navigation, and 1280px/360px layouts. There were no browser/runtime errors, horizontal overflow or overlapping PostgreSQL query warnings. Disposable browser, web, storage and database resources were cleaned up. R2 transport was mocked; a live bucket/CORS smoke test still requires deployment credentials.
+
+Changed-file map:
+
+| Area | Files |
+| --- | --- |
+| Data and permissions | `prisma/schema.prisma`, `prisma/migrations/20261202110000_mockup_template_editor/migration.sql`, `lib/workspaces/access.ts` |
+| Geometry, rendering and workflow | `lib/mockups/{geometry,renderer,policy,service,runtime}.ts` |
+| Private source/proof storage | `lib/artwork/storage.ts` |
+| Library and editor | `app/(seller)/studio/mockup-templates/**`, `app/(seller)/workspaces/[workspaceId]/mockup-templates/**`, `components/mockups/**` |
+| APIs | `app/api/workspaces/[workspaceId]/mockup-templates/**` |
+| Navigation and logging | `components/seller/{seller-header,seller-navigation,workspace-picker}.tsx`, `next.config.ts` |
+| Verification | `tests/mockup*.test.ts`, `tests/helpers/mockup-*`, `README.md` |
+
 ## Environment settings
 
 Use different databases **and different auth secrets** for local development, Railway development, and production. Keep each environment's secret stable across its own deployments/replicas. Do not copy `.env.local` or its example database credentials to Railway. Real environment files, generated Prisma Client, and database dumps are ignored by Git; `.env.example` contains placeholders/local examples only.
