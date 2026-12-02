@@ -1,6 +1,6 @@
 import { Suspense } from "react";
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { ApprovalDecisionForm, AuthoriseApproverForm } from "@/components/seller/approval-forms";
 import { PricingApprovalReview } from "@/components/pricing/approval-review";
 import { getPricingService } from "@/lib/pricing/runtime";
@@ -36,6 +36,7 @@ async function Review({ params, searchParams }: Props) {
     }
   })();
   const { access, request, options, view } = data;
+  if (request.subjectKind === "listing_publication" && request.listingId) redirect(`/workspaces/${workspaceId}/listings/${request.listingId}/publication/history/${request.id}`);
   if (request.pricing) return <PricingApprovalReview workspaceId={workspaceId} request={request} access={access} view={view} approvers={options?.approvers ?? []} />;
   if (request.supplier) return <SupplierApprovalReview workspaceId={workspaceId} request={request} access={access} view={view} approvers={options?.approvers ?? []} />;
   if (request.subjectKind === "personalisation" && request.personalisation) return <PersonalisationApprovalReview workspaceId={workspaceId} userId={user.id} access={access} request={request} view={view} approvers={options?.approvers ?? []} />;

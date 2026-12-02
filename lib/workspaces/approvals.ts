@@ -24,7 +24,7 @@ type Person = { id: string; name: string };
 type ApprovalEventName = "requested" | "approver_authorized" | "approved" | "changes_requested" | "superseded";
 export type ApprovalRecord = {
   id: string; workspaceId: string; listingId: string | null; titleVersion: number;
-  subjectKind: "title" | "personalisation" | "supplier_spend" | "supplier_quality" | "pricing";
+  subjectKind: "title" | "personalisation" | "supplier_spend" | "supplier_quality" | "pricing" | "listing_publication";
   personalisation: { templateId: string; revisionId: string; revision: number; currentRevision: number; snapshot: PersonalisationSnapshot } | null;
   supplier: { optionId: string; sampleId: string; inspectionId: string | null; revision: number; currentRevision: number; snapshot: SupplierApprovalSnapshot } | null;
   pricing: { profileId: string; revisionId: string; revision: number; currentRevision: number; snapshot: PricingSnapshot } | null;
@@ -58,7 +58,7 @@ function approvalDate(value: unknown): Date {
   }
 }
 function canAct(request: StoredApproval, access: WorkspaceAccess, actor: WorkspaceActor): boolean {
-  if (request.approverId !== actor.id) return false;
+  if (request.subjectKind === "listing_publication" || request.approverId !== actor.id) return false;
   if (access.role === "owner") return request.approverId === access.ownerId;
   return access.role === "reviewer" && request.authorizedById === access.ownerId && request.authorizedAt !== null;
 }
@@ -80,7 +80,7 @@ function record(request: StoredApproval, access: WorkspaceAccess, actor: Workspa
     authorizedById: request.authorizedById, authorizedAt: request.authorizedAt, createdAt: request.createdAt, events: request.events,
   };
 }
-function currentSubject(request: StoredApproval) { if (request.subjectKind === "pricing") return Boolean(request.pricingRevision && request.pricingRevision.number === request.pricingRevision.profile.currentRevision && request.pricingRevision.profile.variant.status !== "archived"); if (request.subjectKind === "supplier_spend" || request.subjectKind === "supplier_quality") return Boolean(request.supplierSample && !request.supplierSample.option.withdrawnAt && (request.subjectKind === "supplier_spend" || request.supplierInspection?.number === request.supplierSample.currentInspection)); return request.subjectKind === "personalisation" ? Boolean(request.personalisationRevision && request.personalisationRevision.number === request.personalisationRevision.template.currentRevision) : Boolean(request.listing && request.listing.status === "draft" && request.listing.titleVersion === request.titleVersion && request.listing.title === request.submittedTitle); }
+function currentSubject(request: StoredApproval) { if (request.subjectKind === "listing_publication") return false; if (request.subjectKind === "pricing") return Boolean(request.pricingRevision && request.pricingRevision.number === request.pricingRevision.profile.currentRevision && request.pricingRevision.profile.variant.status !== "archived"); if (request.subjectKind === "supplier_spend" || request.subjectKind === "supplier_quality") return Boolean(request.supplierSample && !request.supplierSample.option.withdrawnAt && (request.subjectKind === "supplier_spend" || request.supplierInspection?.number === request.supplierSample.currentInspection)); return request.subjectKind === "personalisation" ? Boolean(request.personalisationRevision && request.personalisationRevision.number === request.personalisationRevision.template.currentRevision) : Boolean(request.listing && request.listing.status === "draft" && request.listing.titleVersion === request.titleVersion && request.listing.title === request.submittedTitle); }
 async function findRequest(transaction: Prisma.TransactionClient, access: WorkspaceAccess, actor: WorkspaceActor, id: string): Promise<StoredApproval> {
   if (typeof id !== "string" || !id || id.length > 200) throw new WorkspaceAccessError(404, "Approval request not found.");
   const request = await transaction.approvalRequest.findFirst({
@@ -360,6 +360,7 @@ export function createApprovalRepository(database: PrismaClient, config: { now?:
         const data = fields(input, ["titleVersion", "personalisationRevision", "supplierRevision", "pricingRevision", "decision", "reason"]);
         const expectedVersion = titleVersion(data.titleVersion);
         const request = await findRequest(transaction, access, actor, id);
+        if (request.subjectKind === "listing_publication") throw new WorkspaceAccessError(403, "Listing publication sign-off requires the owner to revalidate its exact saved listing in Review for publication.");
         // Authority is rechecked even for retries of a terminal decision.
         if (!canAct(request, access, actor)) throw new WorkspaceAccessError(403, "Only the named, currently authorised merchant approver can decide this request.");
         if (expectedVersion !== request.titleVersion || !currentSubject(request) || (request.subjectKind === "personalisation" && personalisationRevision(data.personalisationRevision) !== request.personalisationRevision?.number) || (request.supplierSample && supplierInteger(data.supplierRevision, "supplierRevision", 2_147_483_647, 1) !== (request.supplierInspection?.number ?? 1)) || (request.pricingRevision && pricingInteger(data.pricingRevision, "pricingRevision") !== request.pricingRevision.number)) {
@@ -434,4 +435,20 @@ export function createApprovalRepository(database: PrismaClient, config: { now?:
       }));
     },
   };
+}
+
+// PP026 reuses the same immutable request, events, task evidence and notification
+// records. This is called only after its dedicated server-side revalidation.
+export async function recordListingPublicationApprovalInTransaction(transaction: Prisma.TransactionClient, actor: WorkspaceActor, access: WorkspaceAccess, input: { listing: { id: string; title: string; titleVersion: number }; revision: number; fingerprint: string; snapshot: Prisma.InputJsonObject; ruleSetVersion: string; note: string; at: Date }) {
+  if (access.role !== "owner" || actor.id !== access.ownerId) throw new WorkspaceAccessError(403, "Only the workspace owner may sign off a listing for publication.");
+  const person = await getVerifiedWorkspaceActor(transaction, actor), listing = await draft(transaction, access.id, input.listing.id);
+  await recordInitialListingVersion(transaction, actor, listing);
+  const task = await transaction.workspaceTask.create({ data: { workspaceId: access.id, listingId: listing.id, creatorId: person.id, assigneeId: access.ownerId, kind: "approval", checklistSourceId: "PP005", title: `Listing publication sign-off ${input.revision}: ${listing.title}`.slice(0,200), expectedEvidence: "The workspace owner validates and approves the exact saved listing, destination and versioned channel rules in Review for publication.", evidenceRequired: true, dueDate: new Date(input.at.toISOString().slice(0,10)+"T00:00:00.000Z"), status: "open", createdAt: input.at, updatedAt: input.at } });
+  const request = await transaction.approvalRequest.create({ data: { workspaceId: access.id, listingId: listing.id, titleVersion: listing.titleVersion, subjectKind: "listing_publication", subjectSnapshot: input.snapshot, submittedTitle: listing.title, requesterId: person.id, requesterName: person.name, approverId: person.id, approverName: person.name, dueDate: task.dueDate!, changeSummary: `Owner sign-off of saved listing revision ${input.revision} against ${input.ruleSetVersion}. This records local consent and makes no marketplace publication call.`, status: "approved", decisionActorId: person.id, decisionActorName: person.name, decisionAt: input.at, decisionReason: input.note, taskId: task.id, createdAt: input.at, updatedAt: input.at } });
+  await appendApprovalEvent(transaction, request.id, person, "requested", { subjectKind: "listing_publication", revision: input.revision, fingerprint: input.fingerprint, ruleSetVersion: input.ruleSetVersion, approverId: person.id }, input.at);
+  await taskEvent(transaction, task.id, person, "created", { source: "approval", approvalRequestId: request.id, subjectKind: "listing_publication", revision: input.revision }, input.at);
+  await appendApprovalEvent(transaction, request.id, person, "approved", { subjectKind: "listing_publication", revision: input.revision, fingerprint: input.fingerprint, ruleSetVersion: input.ruleSetVersion, reason: input.note }, input.at);
+  await closeApprovalTask(transaction, task.id, person, `Owner approved only listing publication revision ${input.revision} for its exact destination, rendered values and rule set ${input.ruleSetVersion}. No marketplace call was made. ${input.note}`, input.at);
+  await transaction.approvalNotification.create({ data: { approvalRequestId: request.id, recipientId: access.ownerId, event: "approved", message: `Listing publication revision ${input.revision} of "${listing.title}" was signed off locally for its recorded shop and channel.`, createdAt: input.at } });
+  return request;
 }

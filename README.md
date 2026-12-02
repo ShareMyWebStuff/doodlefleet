@@ -1674,6 +1674,76 @@ Verification: `npm run lint`, `npm run typecheck` and the final-source `npm run 
 
 The production Next/Chrome journey passed **20 checks**, including **8 viewport checks** at 360px and 1280px. Eight screenshots were captured and six were visually inspected. It covered description-only application with protected references retained, cancellation, profile-to-new-draft comparison without automatic application, legacy drafts, skipped blank values, exact tag replacement, per-field version tracking, latest local wording, explicit reapplication, sibling isolation, direct-request boundaries and a revoked open form. No browser errors, provider calls, credential/signed-URL logs or overlapping-query warnings occurred. Disposable database, server, browser and private-storage fixtures were cleaned up. No live marketplace verification was required for this local workflow.
 
+## PP-026: Channel validation and listing sign-off
+
+An editable draft now offers **Review for publication** at `/workspaces/[workspaceId]/listings/[listingId]/publication`. The review reuses PP-024's saved effective copy, destination, selected variants, approved prices, listing-specific overrides and approved media. The shop and channel appear above the buyer-facing preview. Unsaved form values are excluded. Incomplete drafts remain saveable; **Channel review details** in the Details tab stores the additional category, provenance, stock and delivery references separately from the canonical PP-024 editor state.
+
+Blocking results name the affected field, explain the correction and open the exact editor tab/control with keyboard focus. Missing shop delivery/processing values link to the selected shop's authoritative PP-011 setup controls, which the owner manages. The focus helper scopes itself to the active page so Next's retained hidden routes cannot receive focus. Channel requirements, PeppyPress conventions and advisory SEO suggestions are labelled separately. Optional tags and image-resolution suggestions do not become blocking errors merely because PP-024's generic local-completeness view recommends them.
+
+### Versioned rule sources and scope
+
+The first supported rule set is **`etsy-listing-review`, version `2026-12-02.1`**, checked on 2 December 2026. This is PeppyPress's version of the saved rules, not an invented Etsy release number. Each sign-off retains the complete rule-set metadata, source links, validation result and rendered snapshot. Unsupported channels remain blocked for sign-off.
+
+| Official source | Checks or recorded requirement |
+| --- | --- |
+| [Etsy: How to Create a Listing](https://help.etsy.com/hc/en-us/articles/115015628707-How-to-Create-a-Listing) | Title length, current 20-photo limit, product type and listing fields; title clarity is advisory. |
+| [Etsy: Tags](https://help.etsy.com/hc/en-us/articles/360000336307-How-to-Use-Tags-to-Get-Found-in-Search) and [Open API reference](https://developers.etsy.com/documentation/reference/#operation/createDraftListing) | At most 13 tags, 20 characters per tag, documented title/tag character constraints and required provenance/quantity fields. |
+| [Etsy Listings Tutorial](https://developers.etsy.com/documentation/tutorials/listings/) | Physical shipping and processing/readiness references; active listings need images; digital file handling differs from physical shipping. |
+| [Etsy: Attributes](https://help.etsy.com/hc/en-us/articles/115014502508-How-to-Use-Attributes-When-Listing-an-Item) and [taxonomy properties](https://developers.etsy.com/documentation/reference/#operation/getPropertiesByTaxonomyId) | Category-dependent required properties; their actual values require current keyed taxonomy data. |
+| [Etsy Listing Image Requirements](https://www.etsy.com/legal/policy/listing-image-requirements/253962679005) | Seller records the basis/evidence for actual product photographs, authorised stock-photo POD mockups or digital previews. |
+| [Etsy image recommendations](https://help.etsy.com/hc/en-us/articles/115015663347-Requirements-and-Best-Practices-for-Images-in-Your-Etsy-Shop) | Recommended 2000-pixel image dimensions are advisory. |
+| [Etsy variations](https://help.etsy.com/hc/en-us/articles/115015664047-How-to-Add-Variations-to-Your-Listings) and [third-variation tutorial](https://developers.etsy.com/documentation/tutorials/third-variation/) | Current variation limits and the prohibition on digital variations. |
+| [Open API updateListing](https://developers.etsy.com/documentation/reference/#operation/updateListing) | Conditional physical return-policy requirements and digital delivery-file requirements, including made-to-order handling. |
+
+The validator does **not** invent a Prints category ID or claim to have fetched category-specific required attributes. Category/profile IDs are checked for positive numeric format, not live existence or ownership. The seller records the category name, applicable attribute values, check reference and confirmation. Image-policy evidence and any return-policy exemption are also explicitly seller-reported; the sales market is never treated as proof of the shop's location. These checks and their limits remain visible on the review and in the retained snapshot. Instant-download listings stay blocked because this editor has no approved delivery-file association; made-to-order digital handling follows the documented exception. No provider credentials are needed for this local workflow, and review/sign-off make zero marketplace calls.
+
+PeppyPress conventions require eligible local product/media/pricing sources, a positive effective sale price, completed seller evidence and recorded physical-shop delivery/processing details. They are identified as local conventions rather than attributed to Etsy. Current Etsy taxonomy metadata, profile ownership/validity and merchant evidence still require verification before an actual publishing workflow.
+
+### Exact owner consent and retained history
+
+Only the workspace owner may confirm sign-off. Operators may prepare and validate drafts; Reviewer and platform Admin status alone grants no sign-off authority. Confirmation rechecks the current grant, applicable rules and effective saved listing. A stale price/copy/media/destination preview returns a conflict naming what changed and requires the updated preview to be reviewed and confirmed. Client-submitted snapshots are used only to explain differences; approval always uses fresh server values.
+
+The atomic decision reuses PP-005's approval, event, linked task and owner-notification records, with subject `listing_publication`. Generic title/approval endpoints cannot bypass this validation. The retained snapshot pins the reviewed shop/channel, rule-set version, copy, prices, variants, hero and gallery versions/checksums. Material changes require fresh sign-off; unchanged saves and bookkeeping revision increments do not invalidate consent. Earlier decisions and their private image bytes remain retrievable through **Publication sign-off history** and Work → Approvals. Approval records local consent and leaves the listing's draft status and marketplace connection unchanged.
+
+### Migration and local walkthrough
+
+The additive migration is already named `20261202220000_listing_publication_signoff`. It adds separate `listing_publication_settings` and immutable `listing_publication_signoffs`, and extends the existing PP-005 subject guards. Prior Listing/editor/approval scalar shapes and earlier migration files are retained. The migration regression starts from genuine PP-025 records and checks row preservation, replay and Prisma schema agreement.
+
+```bash
+npm run db:migrate:deploy
+npm run db:generate
+npm run dev
+```
+
+The persistent development database was not migrated or reset during implementation. For focused disposable verification:
+
+```bash
+node --conditions=react-server --import tsx --test --test-concurrency=1 tests/listing-publication-logging.test.ts tests/listing-publication-migration.test.ts tests/listing-publication.integration.test.ts
+```
+
+1. Open a physical **Kingfisher** draft with its product, destination, approved prices and media selected. Record the shop's delivery destinations and processing estimate in Shop setup.
+2. In Details → **Channel review details**, enter the actual category/provenance/evidence, quantity, processing and return-policy references, and image-policy basis. Leave **Who made it?** and **Etsy shipping profile reference** unanswered; save and choose **Review for publication**.
+3. Activate each error's **Fix** link. It opens Details and focuses the relevant control. Fill the two values, save, return to review and revalidate. Advisory SEO suggestions remain visible without preventing sign-off.
+4. As owner, inspect the saved preview and destination, check the review confirmation and choose **Sign off this listing**. Refresh and open the exact approved snapshot.
+5. In another tab, change a listing price. The older preview cannot approve it and identifies **Variants or prices** as changed. Review the updated listing before confirming. Select a newly approved media version with another hero: the current draft needs fresh sign-off while the earlier snapshot still retrieves its original images.
+
+Changed-file map:
+
+| Area | Files |
+| --- | --- |
+| Schema and migration | `prisma/schema.prisma`, `prisma/migrations/20261202220000_listing_publication_signoff/migration.sql` |
+| Rules, snapshots, validation and private history | `lib/listing-publication/{rules,policy,service,runtime,http}.ts` |
+| Canonical preview and PP-005 reuse | `lib/listings/service.ts`, `lib/workspaces/approvals.ts` |
+| Review and retained snapshot pages | `app/(seller)/workspaces/[workspaceId]/listings/[listingId]/publication/**` |
+| Authenticated APIs | `app/api/workspaces/[workspaceId]/listing-library/[listingId]/publication/**` |
+| Editor controls, focus and forms | `components/listing-publication/**`, `components/listings/{forms,presentation,field-focus}.tsx`, existing listing detail page |
+| Existing navigation destinations | approval history/review pages, selected-shop setup page |
+| Regression coverage | `tests/listing-publication*.test.ts`, `tests/helpers/listing-publication-*` |
+
+Verification: `npm run lint`, `npm run typecheck` and the final-source `npm run build` all passed. The relevant Node test run passed **153 tests**, with zero failures, cancellations or skips. It covers PP-026's **14 new focused checks**, PP-024/PP-025, shop setup, seller/workspace access and the related title, pricing, personalisation and supplier approval flows. The final publication integration run also passed **12/12** after the advancing-clock and field-focus assertions were added. The full repository suite was not rerun for this slice. Migration preservation, replay and Prisma schema comparison passed against genuine PP-025 data.
+
+Production Next/Chrome verification passed **26 checks**, including **10 viewport checks** at 360px and 1280px. Ten screenshots were captured and six were visually inspected. It verified keyboard focus through both missing-field links, advisory-compatible owner sign-off and refresh, the reviewed destination, hero replacement with retained original image checksums, stale price-tab rejection and updated confirmation, destination isolation, non-owner denial, direct foreign/Reviewer/Admin boundaries and a revoked open settings form. No browser errors, marketplace calls, credential/signed-URL logs or overlapping-query warnings occurred. All disposable database, web, browser and private-storage services were cleaned up. Live keyed-taxonomy/profile validation was not run; its absence is explicit in the rule-set scope and seller evidence, and no guessed provider metadata is presented as verified.
+
 ## Environment settings
 
 Use different databases **and different auth secrets** for local development, Railway development, and production. Keep each environment's secret stable across its own deployments/replicas. Do not copy `.env.local` or its example database credentials to Railway. Real environment files, generated Prisma Client, and database dumps are ignored by Git; `.env.example` contains placeholders/local examples only.
