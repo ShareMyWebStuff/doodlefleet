@@ -157,6 +157,7 @@ model Workspace {
   listingProfiles        ListingProfile[]
   publicationSettings ListingPublicationSettings[]
   publicationSignoffs ListingPublicationSignoff[]
+  etsyPublishJobs EtsyPublishJob[]
 
   // Retaining the legacy owner on resources also proves workspace assignment.
   @@unique([id, ownerId])
@@ -317,6 +318,7 @@ model Listing {
   productLinks ProductListingLink[]
   editorState ListingEditorState?
   etsyExternalListings EtsyExternalListing[]
+  etsyPublishJobs EtsyPublishJob[]
   profileApplications ListingProfileApplication[]
 
   @@unique([id, ownerId])
@@ -456,6 +458,7 @@ model Shop {
   listingEditors ListingEditorState[]
   etsyImportBatches EtsyImportBatch[]
   etsyExternalListings EtsyExternalListing[]
+  etsyPublishJobs EtsyPublishJob[]
 
   @@unique([id, ownerId])
   @@unique([id, workspaceId])
@@ -2840,12 +2843,103 @@ model ListingPublicationSignoff {
   listing Listing @relation(fields: [listingId, workspaceId], references: [id, workspaceId], onDelete: NoAction, onUpdate: NoAction)
   shop Shop @relation(fields: [shopId, workspaceId], references: [id, workspaceId], onDelete: NoAction, onUpdate: NoAction)
   approvalRequest ApprovalRequest @relation(fields: [approvalRequestId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  etsyPublishJobs EtsyPublishJob[]
 
   @@unique([workspaceId, listingId, fingerprint], map: "listing_publication_signoffs_material_key")
   @@unique([workspaceId, requestKey], map: "listing_publication_signoffs_request_key")
   @@unique([listingId, revision], map: "listing_publication_signoffs_revision_key")
   @@index([workspaceId, listingId, createdAt], map: "listing_publication_signoffs_listing_created_idx")
   @@map("listing_publication_signoffs")
+}
+
+model EtsyPublishJob {
+  id String @id @default(uuid()) @db.Uuid
+  workspaceId String @map("workspace_id")
+  listingId String @map("listing_id")
+  shopId String @map("shop_id")
+  signoffId String @map("signoff_id") @db.Uuid
+  approvalRevision Int @map("approval_revision")
+  fingerprint String @db.VarChar(64)
+  snapshot Json @db.JsonB
+  writePlan Json @map("write_plan") @db.JsonB
+  translatorVersion String @map("translator_version") @db.VarChar(100)
+  connectionId String @map("connection_id")
+  connectionGeneration Int @map("connection_generation")
+  externalShopId String @map("external_shop_id") @db.VarChar(80)
+  externalShopName String @map("external_shop_name") @db.VarChar(200)
+  externalListingId String? @map("external_listing_id") @db.VarChar(80)
+  externalListingUrl String? @map("external_listing_url") @db.VarChar(1000)
+  remoteState String? @map("remote_state") @db.VarChar(30)
+  status String @default("queued") @db.VarChar(24)
+  phase String @default("queued") @db.VarChar(30)
+  createAttemptedAt DateTime? @map("create_attempted_at") @db.Timestamptz(6)
+  createBaseline Json? @map("create_baseline") @db.JsonB
+  reconciliation Json? @db.JsonB
+  reconcileListingId String? @map("reconcile_listing_id") @db.VarChar(80)
+  lastRetryKey String? @map("last_retry_key") @db.Uuid
+  draftConfiguredAt DateTime? @map("draft_configured_at") @db.Timestamptz(6)
+  inventoryConfiguredAt DateTime? @map("inventory_configured_at") @db.Timestamptz(6)
+  activationAttemptedAt DateTime? @map("activation_attempted_at") @db.Timestamptz(6)
+  verifiedAt DateTime? @map("verified_at") @db.Timestamptz(6)
+  attemptCount Int @default(0) @map("attempt_count")
+  retryAttempt Int @default(0) @map("retry_attempt")
+  nextAttemptAt DateTime @default(now()) @map("next_attempt_at") @db.Timestamptz(6)
+  leaseId String? @map("lease_id") @db.Uuid
+  leaseExpiresAt DateTime? @map("lease_expires_at") @db.Timestamptz(6)
+  lastError String? @map("last_error") @db.VarChar(2000)
+  errorKind String? @map("error_kind") @db.VarChar(40)
+  requestKey String @map("request_key") @db.Uuid
+  requesterId String @map("requester_id")
+  requesterName String @map("requester_name")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  workspace Workspace @relation(fields:[workspaceId],references:[id],onDelete:NoAction,onUpdate:NoAction)
+  listing Listing @relation(fields:[listingId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+  shop Shop @relation(fields:[shopId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+  signoff ListingPublicationSignoff @relation(fields:[signoffId],references:[id],onDelete:NoAction,onUpdate:NoAction)
+  images EtsyPublishImage[]
+  events EtsyPublishEvent[]
+
+  @@unique([id,workspaceId],map:"etsy_publish_jobs_scope_key")
+  @@unique([workspaceId,listingId,shopId,signoffId],map:"etsy_publish_jobs_revision_key")
+  @@unique([workspaceId,requestKey],map:"etsy_publish_jobs_request_key")
+  @@index([status,nextAttemptAt,createdAt],map:"etsy_publish_jobs_claim_idx")
+  @@index([workspaceId,listingId,createdAt],map:"etsy_publish_jobs_listing_created_idx")
+  @@map("etsy_publish_jobs")
+}
+
+model EtsyPublishImage {
+  id String @id @default(uuid()) @db.Uuid
+  workspaceId String @map("workspace_id")
+  jobId String @map("job_id") @db.Uuid
+  itemId String @map("item_id") @db.Uuid
+  position Int
+  checksum String @db.VarChar(64)
+  altText String @map("alt_text") @db.VarChar(1000)
+  status String @default("queued") @db.VarChar(20)
+  uploadAttemptedAt DateTime? @map("upload_attempted_at") @db.Timestamptz(6)
+  externalImageId String? @map("external_image_id") @db.VarChar(80)
+  verifiedAt DateTime? @map("verified_at") @db.Timestamptz(6)
+  job EtsyPublishJob @relation(fields:[jobId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+
+  @@unique([jobId,itemId],map:"etsy_publish_images_item_key")
+  @@unique([jobId,position],map:"etsy_publish_images_position_key")
+  @@map("etsy_publish_images")
+}
+
+model EtsyPublishEvent {
+  id String @id @default(uuid()) @db.Uuid
+  workspaceId String @map("workspace_id")
+  jobId String @map("job_id") @db.Uuid
+  event String @db.VarChar(40)
+  actorId String @map("actor_id")
+  actorName String @map("actor_name")
+  details Json @db.JsonB
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  job EtsyPublishJob @relation(fields:[jobId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+
+  @@index([jobId,createdAt],map:"etsy_publish_events_job_created_idx")
+  @@map("etsy_publish_events")
 }
 
 

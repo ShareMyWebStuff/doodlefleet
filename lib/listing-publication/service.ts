@@ -25,7 +25,7 @@ async function settings(tx: Prisma.TransactionClient, listingId: string): Promis
   const row = await tx.listingPublicationSettings.findUnique({ where: { listingId } });
   return row ? { version: row.version, content: publicationContent(row.content), updatedAt: row.updatedAt } : { version: 0, content: { ...emptyListingPublicationContent }, updatedAt: null };
 }
-async function review(tx: Prisma.TransactionClient, access: WorkspaceAccess, listingId: string, at: Date): Promise<ListingPublicationReview> {
+export async function reviewListingPublicationInTransaction(tx: Prisma.TransactionClient, access: WorkspaceAccess, listingId: string, at: Date): Promise<ListingPublicationReview> {
   const detail = await readListingDetailInTransaction(tx, access, listingId, at), saved = await settings(tx, listingId);
   const shop = detail.editor.shopId ? await tx.shopConfiguration.findFirst({ where: { workspaceId: access.id, shopId: detail.editor.shopId } }) : null;
   const delivery = shop ? normalizeShopSetupContent(shop.content).delivery : { destinations: null, processingEstimate: null };
@@ -58,7 +58,7 @@ async function historyRow(tx: Prisma.TransactionClient, access: WorkspaceAccess,
   if (!row) throw new WorkspaceAccessError(404, "Listing sign-off not found in this workspace.");
   return row;
 }
-async function historicalFile(tx: Prisma.TransactionClient, row: StoredSignoff, itemId: string) {
+export async function historicalListingPublicationFile(tx: Prisma.TransactionClient, row: StoredSignoff, itemId: string) {
   const snapshot = record(row, "").snapshot, item = snapshot.media.items.find((candidate) => candidate.id === itemId);
   if (!item || !snapshot.media.versionId) throw new WorkspaceAccessError(404, "Image not found in this exact signed-off listing revision.");
   const version = await tx.mediaPackVersion.findFirst({ where: { id: snapshot.media.versionId, workspaceId: row.workspaceId, pack: { listingId: row.listingId, shopId: row.shopId, channel: row.channel } }, select: { revisionId: true } });
@@ -68,6 +68,9 @@ async function historicalFile(tx: Prisma.TransactionClient, row: StoredSignoff, 
   if (!source || !objectKey || sha256 !== item.checksum || !byteSize || !contentType || source.scene && (source.scene.render.status !== "completed" || source.scene.decision?.decision !== "approved" || source.scene.decision.outputChecksum !== item.checksum || source.scene.decision.settingsHash !== source.scene.settingsHash || source.scene.render.outputWidth !== item.width || source.scene.render.outputHeight !== item.height) || source.asset && (source.asset.status !== "completed" || source.asset.width !== item.width || source.asset.height !== item.height)) throw new WorkspaceAccessError(503, "The exact signed-off image failed its stored proof check.");
   return { objectKey, sha256: item.checksum, byteSize, contentType, filename: `listing-signoff-${row.revision}-${item.position + 1}.${contentType === "image/jpeg" ? "jpg" : "png"}` };
 }
+
+const review = reviewListingPublicationInTransaction;
+const historicalFile = historicalListingPublicationFile;
 
 export function createListingPublicationService(configuration: { database: PrismaClient; storage?: ArtworkStorage; now?: () => Date }) {
   const { database, storage } = configuration;

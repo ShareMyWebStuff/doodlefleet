@@ -39,7 +39,7 @@ export function SellerHeader({ workspaceRoles = {}, platformRole, intakeAccess =
   const shopsRoute = pathname.match(/^\/workspaces\/([a-zA-Z0-9_-]+)\/shops(?:\/setup|\/[a-zA-Z0-9_-]+\/(?:setup|connections))?$/);
   const connectionsRoute = pathname.match(/^\/workspaces\/([a-zA-Z0-9_-]+)\/(?:connections(?:\/|$)|shops\/[a-zA-Z0-9_-]+\/connections(?:\/|$))/);
   const artworkRoute = pathname.match(/^\/workspaces\/([a-zA-Z0-9_-]+)\/artwork(?:\/[a-zA-Z0-9_-]+(?:\/prints\/[a-zA-Z0-9_-]+)?)?$/);
-  const jobsRoute = pathname.match(/^\/workspaces\/([a-zA-Z0-9_-]+)\/jobs(?:\/[a-zA-Z0-9_-]+)?$/);
+  const jobsRoute = pathname.match(/^\/workspaces\/([a-zA-Z0-9_-]+)\/(?:jobs|publishing)(?:\/[a-zA-Z0-9_-]+)?$/);
   const mockupRoute = pathname.match(/^\/workspaces\/([a-zA-Z0-9_-]+)\/mockup-templates(?:\/[a-zA-Z0-9_-]+)?$/);
   const scenesRoute = pathname.match(/^\/workspaces\/([a-zA-Z0-9_-]+)\/scene-images(?:\/|$)/);
   const mediaPackRoute = pathname.match(/^\/workspaces\/([a-zA-Z0-9_-]+)\/media-packs(?:\/|$)/);

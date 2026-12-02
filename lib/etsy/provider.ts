@@ -1,7 +1,7 @@
 import "server-only";
 
 import { createHash } from "node:crypto";
-import { assertEtsyConfigured, etsyConsentScopes, ETSY_IMPORT_SCOPES, ETSY_SCOPES, type EtsyConfiguration } from "@/lib/etsy/config";
+import { assertEtsyConfigured, etsyConsentScopes, ETSY_PUBLISH_SCOPES, ETSY_SCOPES, type EtsyConfiguration } from "@/lib/etsy/config";
 
 export const ETSY_AUTHORIZE_URL = "https://www.etsy.com/oauth/connect";
 export const ETSY_TOKEN_URL = "https://api.etsy.com/v3/public/oauth/token";
@@ -93,7 +93,7 @@ export function createEtsyProvider(config: EtsyConfiguration, options: { fetch?:
   }
   function scopeList(value: readonly string[]) {
     const result = [...new Set(value)];
-    if (!ETSY_SCOPES.every((scope) => result.includes(scope)) || result.some((scope) => !(ETSY_IMPORT_SCOPES as readonly string[]).includes(scope))) throw new EtsyProviderError("forbidden");
+    if (!ETSY_SCOPES.every((scope) => result.includes(scope)) || result.some((scope) => !(ETSY_PUBLISH_SCOPES as readonly string[]).includes(scope))) throw new EtsyProviderError("forbidden");
     return result;
   }
   async function obtain(parameters: URLSearchParams, context: "exchange" | "refresh", knownScopes?: readonly string[]): Promise<EtsyTokens> {

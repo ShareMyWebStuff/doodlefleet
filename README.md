@@ -1810,6 +1810,85 @@ Verification: final-source `npm run lint`, `npm run typecheck` and `npm run buil
 
 Production Next/Chrome verification passed **22 checks** with seven screenshots, keyboard operation and 360px/1280px layouts. It exercised paginated preview without catalogue mutation, preserved draft edits, explicit conflict/skip, partial resume, legacy holds, repeat imports, revoked/foreign access, a new fetch after browser Back and a transient retry retaining its original request key. Import verification recorded **61 GET requests and zero POST/PUT/PATCH/DELETE requests** to the fixture provider. There were no browser errors. Disposable database, browser, server and private-storage services were cleaned up. Live Etsy verification remains unrun and requires actual merchant consent and app approval.
 
+## PP-028 — Publish one approved Etsy listing
+
+Open a listing with current PP-026 owner sign-off and choose **Publish to Etsy**, from either the editor or its sign-off page. The confirmation screen shows the local and verified Etsy shop, exact approved revision, retained hero/gallery, each SKU's effective price and currency, and the allocation of the approved total quantity. Opening it performs no publishing operation. Explicit confirmation queues a durable job; Work → Jobs and alerts → **Etsy publishing queue** reconstructs progress after refresh or browser closure.
+
+Only the current verified workspace owner can confirm, inspect or resume a publication. The server rechecks current owner authority, destination, PP-012 connection and the exact current sign-off when queuing and before each worker operation. Operator, Reviewer, platform Admin and foreign-workspace access do not confer publication authority. Changed prices, copy, variants, media or destination require fresh sign-off. Ordinary task completion grants no publication permission.
+
+### Provider sequence and supported content
+
+API sources were checked on 2 December 2026. The implementation follows Etsy's official [listing tutorial](https://developers.etsy.com/documentation/tutorials/listings/) and API reference: [createDraftListing](https://developers.etsy.com/documentation/reference/#operation/createDraftListing), [updateListing](https://developers.etsy.com/documentation/reference/#operation/updateListing), [updateListingInventory](https://developers.etsy.com/documentation/reference/#operation/updateListingInventory) and [uploadListingImage](https://developers.etsy.com/documentation/reference/#operation/uploadListingImage). It checks the authorised shop/currency and current category properties, creates or reuses a remote **draft**, saves its ID, writes reviewed copy/properties, exact SKU inventory/prices and private approved image bytes, then activates the draft. Readback must confirm the approved content, inventory, gallery identities/order/alt text and Etsy state `active` before local publication becomes successful. Etsy's image API does not expose the checksum of original uploaded bytes: the worker verifies the private source checksum locally and verifies Etsy image IDs/order after upload, without claiming a provider checksum proof.
+
+This slice publishes physical prints. Size and combined frame/finish become Etsy's two custom variation axes (513/514). Only explicitly offered combinations are sent. The approved quantity is a listing total: divide it across the approved SKU order, distributing any remainder to the first SKUs; the screen shows each resulting quantity before confirmation. Fewer units than offered variants is blocked. The translator version and exact write plan are pinned to the job. Automatic renewal is disabled. Currency must match the authorised shop.
+
+Category notes remain evidence. Publishing category values needs a reviewed JSON array in **Channel review details → Category-specific values**, for example `[{"propertyId":"123","values":["Example"],"valueIds":["456"]}]`, using actual Etsy taxonomy identifiers and applicable scale IDs. Use `[]` only when the verified category has no required attributes. The worker checks required properties against current Etsy taxonomy; missing/unsupported values stop before creation. Existing prose notes are not silently sent or discarded as provider attributes. Change the saved values and obtain fresh sign-off. Numeric shipping, readiness and applicable return-policy references must be valid for the shop; provider rejection is retained in the job. Digital delivery files and the current Etsy personalisation contract are not modeled by this publishing slice, so those listings receive explicit blockers rather than incomplete publication.
+
+Final attribute readback permits the exact approved static values and any returned modeled variation values only when they match the verified approved inventory. An extra unreviewed category attribute holds the draft before activation. Etsy's [official support guidance](https://github.com/etsy/open-api/discussions/1378) explains that listing properties can also include variation-linked IDs; those are checked against the complete approved custom-value union rather than mistaken for unrelated static attributes.
+
+Etsy documents a standard USD $0.20 listing fee when publishing; the exact account charge is unknown here and may depend on tax, conversion and account arrangements. The owner acknowledges this before confirming. See [Etsy Fee Basics](https://help.etsy.com/hc/en-us/articles/360035902374-Etsy-Fee-Basics?segment=selling). All automated checks below use fixtures and cannot incur a fee.
+
+Publishing additionally needs `listings_w`, alongside `shops_r` and `listings_r`. Record it in `ETSY_APP_APPROVED_SCOPES` only when covered by the deployment's actual Etsy app approval, then reconnect the merchant's exact shop for explicit consent. Existing read-only tokens and earlier PKCE attempts cannot inherit write access from an environment change. Credentials stay encrypted/server-side. The PP-012 owned operation lease serialises credential use and rechecks authority before each request.
+
+### Durable outcomes and safe recovery
+
+Each listing/destination/sign-off has one durable job. Concurrent confirmations recover it. Per-image receipts, phase, external ID/URL, events and successful sync time survive restarts. A saved remote draft is distinct from a local draft and from an Etsy-confirmed live listing. A PP-027 external link is reused. A remote listing already active or otherwise outside draft state is shown and held for the separate PP-029 update workflow; this feature does not overwrite a live listing.
+
+The worker records a create attempt and remote baseline **before** sending creation. It saves the returned Etsy ID immediately. After an interrupted response or uncertain creation, it performs read-only reconciliation and never sends a second create request. Exact reviewed create fields, shop, time and the baseline narrow candidate evidence; a similar title is insufficient. Etsy supplies no create idempotency key, so a single exact candidate still requires the owner to inspect it and choose **Use this existing Etsy draft**. Multiple candidates, incomplete evidence or no confirmed identity stay on hold with an explanation. The seller can choose **Check remote outcome again** without creating another listing.
+
+Known remote drafts resume inventory/media/activation against the saved ID. Definitive rejections and transient errors retain useful state, with bounded automatic attempts and explicit retry. For an uncertain image response, explicit owner retry overwrites only that approved gallery rank and retains completed sibling receipts. An owner can reconfirm a renewed connection only for the same verified Etsy shop; the retained remote ID is preserved. Leases prevent two workers from owning the same step; abandoned claims recover after expiry. Final activation is followed by read-only verification, and an uncertain activation resumes by checking the same remote listing first. Drafts, approved source media and earlier approvals remain retained. Publication does not clear any supplier-production hold.
+
+### Migration, worker and fixture walkthrough
+
+The additive migration is already named `20261203000000_etsy_listing_publishing`. It adds publication jobs, image receipts and events and extends external-identity guards for verified publication. No interactive migration name is needed. The persistent development database was not migrated or reset during implementation.
+
+```bash
+npm run db:migrate:deploy
+npm run db:generate
+npm run dev
+```
+
+In a separate terminal or Railway worker service, use the existing durable worker command:
+
+```bash
+npm run render:worker
+# One render/publication polling cycle:
+npm run render:worker -- --once
+```
+
+The same database and private-storage configuration serve render and publication work. Etsy adapters are constructed lazily for actual publishing work, so deployments without Etsy credentials can continue rendering. Starting a real worker can execute already-confirmed publication jobs; use the following isolated fixture command for local verification instead of real shop credentials:
+
+```bash
+npm run demo:etsy-publishing -- --smoke
+```
+
+This command creates disposable PostgreSQL records, genuine local artwork/media/pricing approvals and encrypted fixture consent, with all live network access disabled. It demonstrates:
+
+1. Approve Kingfisher, open its publication review and double-confirm. One queued job becomes fixture-confirmed live with ID, URL and sync time.
+2. Fail media after the remote draft exists, construct a fresh worker and resume against the same ID with exactly one create for that job.
+3. Accept creation but lose its response. Read-only reconciliation finds one exact candidate; explicit owner identity confirmation resumes that draft without another create.
+4. Repeat with two candidate drafts. The job stays held, exposes the evidence and never creates a second listing. Another workspace is denied.
+
+The script reports each step and removes its temporary data. It does not start a fixture web server or read the configured development database. In the seller UI, the corresponding path is **Your listings → approved listing → Publish to Etsy → confirm → publishing queue**. Return to sign-off after material changes. Use **Resume existing publishing job**, **Check remote outcome again** or explicit candidate confirmation as appropriate to the saved state.
+
+Changed-file map:
+
+| Area | Files |
+| --- | --- |
+| Durable records and migration | `prisma/schema.prisma`, `prisma/migrations/20261203000000_etsy_listing_publishing/migration.sql` |
+| Publishing authority, translation and worker | `lib/etsy-publishing/{policy,service,worker,runtime,http}.ts`, `lib/listing-publication/service.ts` transactional exports |
+| Etsy provider and actual scope grants | `lib/etsy/publish-provider.ts`, `lib/etsy/{config,provider,connections}.ts`, `.env.example` |
+| Confirmation, queue and progress | `app/(seller)/workspaces/[workspaceId]/listings/[listingId]/publish/**`, `app/(seller)/workspaces/[workspaceId]/publishing/**`, `components/etsy-publishing/**` |
+| Authenticated APIs | `app/api/workspaces/[workspaceId]/listing-library/[listingId]/publish/**`, `app/api/workspaces/[workspaceId]/publishing/**` |
+| Existing navigation and worker | listing editor/sign-off pages, Jobs and alerts page, seller header/workspace picker, `scripts/render-worker.mjs`, `next.config.ts` |
+| Disposable verification | `scripts/demo-etsy-publishing.mjs`, `package.json`, `tests/etsy-publishing*.test.ts`, `tests/etsy-publish-provider.test.ts`, `tests/helpers/etsy-publishing-*` |
+
+Verification: final-source `npm run lint`, `npm run typecheck` and `npm run build` passed. The broader related regression run passed **137 tests**. Final PP-028 policy/integration verification passed **23/23** through the actual encrypted connection wrapper, with fixture HTTP operations; migration preservation/replay/schema comparison and private logging add **two passing focused checks**. Coverage includes concurrent confirmation, worker claims, hard restart with both leases abandoned, create-preflight failure before any POST, lost and malformed create responses, unique/ambiguous reconciliation, media/activation recovery, exact attributes, canonical PP-027 re-import, changed prices, lost authority and workspace isolation. The full repository suite was not rerun. `npm run demo:etsy-publishing -- --smoke` passed with the real connection wrapper and removed its disposable data.
+
+Production Next/Chrome verification passed **23 browser checks**, with ten screenshots, no browser errors, keyboard confirmation and 360px/1280px layouts. A genuinely terminated separate `render:worker` process recovered its saved remote ID after only disposable leases were expired. Read-only reconciliation stayed held until explicit owner confirmation, and ambiguous candidates stayed held. Four fixture creates represented four distinct publication intents; restart and lost-response recovery added no create. The browser, worker, database, HTTPS keys and fixture bridges were cleaned up. Final attribute-set checks were added after that browser run and passed the final full publishing integration run and production build.
+
+Live Etsy publishing was not exercised: it requires actual app approval, merchant write consent, current provider profile/taxonomy data and explicit acceptance of possible fees. Automated fixtures verify the sequence and recovery, not a live shop's listing eligibility or account charge. No live listing was published or fee incurred during verification.
+
 ## Environment settings
 
 Use different databases **and different auth secrets** for local development, Railway development, and production. Keep each environment's secret stable across its own deployments/replicas. Do not copy `.env.local` or its example database credentials to Railway. Real environment files, generated Prisma Client, and database dumps are ignored by Git; `.env.example` contains placeholders/local examples only.

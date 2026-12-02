@@ -2,9 +2,10 @@ import "server-only";
 
 export const ETSY_SCOPES = ["shops_r"] as const;
 export const ETSY_IMPORT_SCOPES = ["shops_r", "listings_r"] as const;
+export const ETSY_PUBLISH_SCOPES = ["shops_r", "listings_r", "listings_w"] as const;
 // Additional read consent is requested only when the deployment's recorded
 // app approval permits it. An existing token does not inherit that permission.
-export function etsyConsentScopes(config: EtsyConfiguration): string[] { return [...(config.deployment.approvedScopes.includes("listings_r") ? ETSY_IMPORT_SCOPES : ETSY_SCOPES)]; }
+export function etsyConsentScopes(config: EtsyConfiguration): string[] { return [...(ETSY_PUBLISH_SCOPES.every((scope) => config.deployment.approvedScopes.includes(scope)) ? ETSY_PUBLISH_SCOPES : config.deployment.approvedScopes.includes("listings_r") ? ETSY_IMPORT_SCOPES : ETSY_SCOPES)]; }
 export const ETSY_CALLBACK_PATH = "/api/etsy/callback";
 export type EtsyAppAccessLevel = "disabled" | "seller" | "personal" | "commercial";
 export type EtsyDeployment = {
