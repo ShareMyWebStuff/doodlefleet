@@ -2,6 +2,7 @@ import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { SupplierOrderReviewView } from "@/components/supplier-orders/review";
 import { getSupplierOrderService } from "@/lib/supplier-orders/runtime";
+import { getSupplierTrackingService } from "@/lib/supplier-tracking/runtime";
 import { WorkspaceAccessError } from "@/lib/workspaces/access";
 import { requireWorkspacePageSession } from "@/lib/workspaces/pages";
 export const metadata = { title: "Submit to PrintShrimp | PeppyPress", robots: { index: false, follow: false } };
@@ -9,6 +10,7 @@ type Props = { params: Promise<{ workspaceId: string; orderId: string }> };
 async function Review({ params }: Props) {
   const { user } = await requireWorkspacePageSession(); const { workspaceId, orderId } = await params;
   const data = await (async () => { try { return await getSupplierOrderService().review(user, workspaceId, orderId); } catch (error) { if (error instanceof WorkspaceAccessError && [400, 403, 404].includes(error.status)) notFound(); throw error; } })();
-  return <SupplierOrderReviewView data={data} />;
+  const tracking = data.intent?.supplierOrderId ? await getSupplierTrackingService().detail(user, workspaceId, orderId) : null;
+  return <SupplierOrderReviewView data={data} tracking={tracking} />;
 }
 export default function SubmitSupplierOrderPage(props: Props) { return <Suspense fallback={<p role="status" className="p-6">Checking supplier submission...</p>}><Review {...props} /></Suspense>; }

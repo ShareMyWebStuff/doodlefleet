@@ -38,7 +38,7 @@ export function SellerHeader({ workspaceRoles = {}, platformRole, intakeAccess =
   const brandRangeRoute = pathname.match(/^\/workspaces\/([a-zA-Z0-9_-]+)\/brand-range(?:\/[a-zA-Z0-9_-]+)?$/);
   const shopChecklistsRoute = pathname.match(/^\/workspaces\/([a-zA-Z0-9_-]+)\/(?:shop-checklists|shops\/[a-zA-Z0-9_-]+\/checklist(?:\/[a-zA-Z0-9_-]+)?)$/);
   const shopsRoute = pathname.match(/^\/workspaces\/([a-zA-Z0-9_-]+)\/shops(?:\/setup|\/[a-zA-Z0-9_-]+\/(?:setup|connections))?$/);
-  const supplierOrdersRoute = pathname.match(/^\/workspaces\/([a-zA-Z0-9_-]+)\/(?:supplier-orders(?:\/|$)|orders\/[a-zA-Z0-9_-]+\/submit(?:\/|$)|shops\/[a-zA-Z0-9_-]+\/fulfilment-access(?:\/|$))/);
+  const supplierOrdersRoute = pathname.match(/^\/workspaces\/([a-zA-Z0-9_-]+)\/(?:supplier-orders(?:\/|$)|orders\/[a-zA-Z0-9_-]+\/(?:submit|tracking)(?:\/|$)|shops\/[a-zA-Z0-9_-]+\/(?:fulfilment-access|dispatch-access)(?:\/|$))/);
   const proofsRoute = pathname.match(/^\/workspaces\/([a-zA-Z0-9_-]+)\/proofs(?:\/|$)/);
   const ordersRoute = pathname.match(/^\/workspaces\/([a-zA-Z0-9_-]+)\/orders(?:\/|$)/);
   const connectionsRoute = pathname.match(/^\/workspaces\/([a-zA-Z0-9_-]+)\/(?:connections(?:\/|$)|shops\/[a-zA-Z0-9_-]+\/connections(?:\/|$))/);

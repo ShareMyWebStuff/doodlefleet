@@ -2239,6 +2239,83 @@ The production-build native browser run passed **14 checks**, including six resp
 
 Changed-file map: `lib/supplier-orders/` contains access, review, provider, exact-file capabilities and the durable worker; `components/supplier-orders/`, the workspace submission/access pages and their APIs provide the flow; seller layout/navigation and order/connection links expose it; `lib/order-readiness/data.ts` reads the separate supplier state; `scripts/orders-worker.mjs` services persisted intents; Prisma schema/migration, `next.config.ts`, focused fixtures/tests, `scripts/demo-supplier-orders.mjs`, its npm command and this documentation complete the change.
 
+## PP-035: Production tracking and confirmed Etsy dispatch
+
+From **Supplier submissions**, open a confirmed supplier order and choose **Production and tracking**. The same shipment summary appears on the owner's order detail and the scoped Operator release view. The workspace, local shop, Etsy receipt, saved supplier ID and PP-034 external reference stay visible. Each parcel shows its physical line quantities, carrier, tracking, inspected evidence, dispatch/delivery dates and separate Etsy update status.
+
+The existing `npm run orders:worker` polls confirmed PrintShrimp IDs every 30 minutes. **Check production and tracking** queues the same bounded read; it does not bypass the polling interval. The durable queue survives a closed browser or worker restart. Paid, In production and Label created remain distinct from confirmed dispatch. A failed check records its own time and safe error while retaining the last confirmed facts. Delayed lower-stage observations cannot erase dispatch history. A supplier cancellation, reshipping, changed tracking or failed current check holds new Etsy updates for resolution.
+
+### Confirm parcel contents and handle split shipments
+
+PrintShrimp's documented API returns order-level `tracking` and `tracking_courier`, without parcel IDs or item/quantity allocation. PeppyPress shows those facts as order-level evidence and does not invent a parcel mapping. An authorised person records the actual package reference, exact transaction-line quantities, check time and supporting supplier/carrier reference. Select **Outstanding / label created** when dispatch or tracking is incomplete. Confirming **Dispatched** requires an explicit evidence action. Quantities must be whole numbers, within the exact submitted physical lines, without overlapping allocations. Digital downloads are excluded. A repeated request retains the same parcel; an unfenced correction creates a recorded revision under its stable reference.
+
+For two parcels, record the first dispatched quantity and the second outstanding quantity. Both remain visible with their own next action. Etsy's tracking endpoint marks the whole receipt shipped and cannot select a subset of transaction quantities. Therefore every physical quantity must have confirmed dispatched coverage before any new tracking notification. Once the complete split has shipped, each distinct parcel can have one update. Duplicate canonical carrier/tracking references are rejected; updates for one receipt are serialized, and an uncertain sibling outcome holds further updates.
+
+Delivery requires its own **Record explicit delivery evidence** action with a dated carrier confirmation. PrintShrimp's `completed` tick, payment, label creation, dispatch and an Etsy tracking record never count as delivery. Earlier parcel revisions and decisions remain in the production/tracking history.
+
+### Authority, consent and one notification per shipment
+
+An owner or an Operator with a current PP-034 shop grant can inspect and poll its tracking. To confirm parcels or notify buyers, the Operator also needs a separate owner-issued **tracking-update grant** for that shop, with expiry and a recorded responsibility reference. Manage it under **Connections → Authorised tracking updates**. Membership, both grants and expiry are rechecked on writes and queued execution. Ordinary workspace membership or a platform Admin role alone grants no order access.
+
+The merchant owner must separately choose **Authorise Etsy tracking updates** on that shop's Connections screen. This requests `transactions_w`, retaining existing authorised scopes. It uses the existing single-use consent, verified Etsy identity, shop confirmation, token encryption and refresh flow. A failed/cancelled consent leaves the working connection intact. No shop automatically inherits write consent from order reads or supplier submission permission.
+
+The deployment must also have Etsy's actual approval for the restricted `createReceiptShipment` endpoint. Configure `ETSY_APP_APPROVED_SCOPES` to include the genuinely approved `shops_r transactions_r transactions_w`, and record both `ETSY_SHIPMENT_ENDPOINT_APPROVAL_REFERENCE` and `ETSY_SHIPMENT_ENDPOINT_APPROVED_AT` (YYYY-MM-DD). Blank endpoint approval is disabled. Existing `ETSY_CLIENT_ID`, `ETSY_SHARED_SECRET`, stable `ETSY_TOKEN_ENCRYPTION_KEY`, registered HTTPS callback and app-access restrictions remain required. These settings record external approval; setting them cannot obtain it. A real endpoint `403 Unauthorized` remains an explicit hold and preserves available read access.
+
+After all blockers are resolved, choose **Confirm tracking on Etsy** for the parcel and explicitly acknowledge the buyer notification. The server pins the reviewed parcel revision, exact carrier/tracking, receipt, shop connection and actor grants in one durable outbound intent. The worker first reads Etsy's current receipt and complete physical transaction identities/quantities. An existing matching tracking record is confirmed with zero POSTs. Unrelated or ambiguous remote tracking is held for review. Direct Etsy fulfilment, changed/unknown routing, cancellation, missing tracking, partial coverage, stale evidence or lost authority blocks the update before sending.
+
+A reopened or changed personalised production proof also holds new notifications: it must still approve the exact version, render reference and hash pinned to the supplier order. New artwork cannot silently replace that already-sent file. Resolve the original supplier order externally with the recorded owner/fallback, using manual Etsy reconciliation when needed; retain its earlier shipping facts and approval history.
+
+A persisted send-start fence precedes the POST. A timeout or restart reads back that same receipt, carrier and tracking. One matching Etsy shipment records confirmation and its external shipment ID. An inconclusive result becomes **Needs reconciliation**; retry only reads and never blindly repeats the buyer notification. Unsent held work can be corrected and explicitly reconfirmed using the same intent. Fenced contents remain immutable. A confirmed shipment records Etsy's acceptance, not independent delivery of the notification email. Readback remains available after a later proof hold because it cannot send a replacement notification.
+
+### Verified provider capabilities
+
+Checked against current official documentation on 3 December 2026:
+
+- PrintShrimp [API Reference](https://printshrimp.com/blogs/ai-agents/api-reference), [Orders](https://printshrimp.com/blogs/ai-agents/orders) and [Sell Prints Anywhere](https://printshrimp.com/blogs/ai-agents/sell-prints-anywhere): exact saved-ID/reference lookup, order-level status/tracking, 30–60 minute polling and no webhooks. The documented API provides no parcel-to-line mapping. API-created orders need their own marketplace tracking update. Unknown status values are treated conservatively; the filed-away `completed` flag is not delivery evidence.
+- Etsy [Fulfillment Tutorial](https://developers.etsy.com/documentation/tutorials/fulfillment/) and [createReceiptShipment reference](https://developers.etsy.com/documentation/reference/#operation/createReceiptShipment): the restricted endpoint requires separate app approval plus merchant `transactions_w`. Each successful POST can notify the buyer and marks the receipt shipped. The current reference accepts JSON carrier/tracking; it documents no idempotency key or partial transaction-quantity selector. Exact receipt reads expose shipment IDs, carrier/tracking and notification timestamps for readback. Royal Mail's documented carrier value is `royal-mail`; a supported carrier name does not itself prove delivery or rich tracking updates.
+
+All implementation verification uses fixture clients. Live endpoint approval, real supplier tracking and actual buyer notifications require separate credentialed verification and were not exercised here.
+
+### Migration, worker and shortest local walkthrough
+
+The named additive migration is **`20261203120000_supplier_tracking_dispatch`**. It adds shop dispatch grants, durable tracking state, parcel evidence, append-only observations and outbound Etsy intents, with workspace/scope, allocation, immutability and send-fence guards. Existing PP-034 supplier IDs, approved production references, buyer decisions and receipts are preserved. Apply the checked-in migration without a migration-name prompt:
+
+```powershell
+npm run db:migrate:deploy
+npm run db:generate
+npm run dev
+```
+
+In a separate terminal, using the same server configuration:
+
+```powershell
+npm run orders:worker
+# One worker cycle:
+npm run orders:worker -- --once
+```
+
+Use that command for the existing separate Railway orders-worker service as well. Tracking polls need the existing encrypted PrintShrimp account and stable credential encryption key; Etsy updates use the existing encrypted shop connection and the approval/consent settings above. No new provider credential secret is introduced. Do not use a real shop to run the fixture walkthrough:
+
+```powershell
+npm run demo:supplier-tracking -- --smoke
+```
+
+The disposable walkthrough creates and removes its own PostgreSQL database and disables live networking. It follows a real fixture PP-034 order through paid/production/label with zero Etsy writes, confirmed parcel coverage and a single accepted update, restart recovery, a split held until both parcels ship, and an accepted-but-lost response recovered through readback without another notification. It creates no live order, charge or buyer email.
+
+For the browser flow with fixture data, open the order's tracking screen, queue a supplier check and inspect its saved status. Record the package reference, exact quantities and dated dispatch evidence. Confirm the Etsy update, run the orders worker and refresh to see the external shipment ID and confirmed outcome. Add a second outstanding parcel to demonstrate the partial-dispatch hold. In an Operator profile, repeat after the owner grants both shop fulfilment and tracking authority; revoke tracking authority while its form is open and verify the next save is denied.
+
+Focused checks, after client generation:
+
+```powershell
+node --conditions=react-server --import tsx --test --test-concurrency=1 tests/etsy-shipment-provider.test.ts tests/supplier-tracking-logging.test.ts tests/supplier-tracking-migration.test.ts tests/supplier-tracking.integration.test.ts
+```
+
+Automated verification for PP-035: final-source `npm run lint`, `npm run typecheck` and `npm run build` passed. **155 checks passed**: 17 focused integration/migration/logging checks, 22 new/retained provider checks and 116 predecessor regressions. Coverage includes genuine PP-034 migration preservation/replay/schema comparison, raw SQL writes denied without authenticated mutation context, exact new-versus-pre-existing notification audit evidence, duplicate/concurrent updates, split holds, delivery evidence, changed ownership, membership/grant revocation, proof corrections and readback after a later hold. The disposable four-stage demo also passed. All test databases were removed. Your working database was not migrated. The repository-wide suite and live supplier/Etsy verification were not run; no real buyers were notified.
+
+Native production-build verification passed **16 stage/split/recovery checks plus 7 targeted security checks**, including responsive layouts at 360px/1280px, real application merchant consent and the actual separate orders-worker command against local HTTP transports. Paid/production/label made zero Etsy shipment writes; complete parcel coverage enabled one update per parcel, duplicate confirmation and lost responses caused no duplicate notification, partial/missing tracking stayed held, and exhausted polling failures retained prior facts. The targeted run verified Owner keyboard revocation, an already-open Operator notification request denied with 403, foreign-workspace denial and surviving read-only reconciliation with zero additional shipment POSTs. Revoking a dispatch grant removes notification authority; a separate valid read grant can still reconcile an already-fenced outcome without sending anything. No browser errors were recorded. Browser, server, worker, HTTP fixtures and databases were cleaned up.
+
+Changed-file map: `lib/supplier-tracking/` holds scoped tracking, parcel evidence and the durable poll/dispatch worker; `lib/etsy/shipment-provider.ts`, Etsy config/connections/commands and `.env.example` add separately approved shipment consent and readback; `lib/supplier-orders/provider.ts` retains documented tracking evidence; `components/supplier-tracking/`, the order tracking and shop grant pages and their APIs provide the flow; order/release/connection links, seller navigation and log exclusions expose it; Prisma schema/migration, `scripts/orders-worker.mjs`, fixtures/tests, the disposable demo, npm command and this documentation complete the change.
+
 ## Environment settings
 
 Use different databases **and different auth secrets** for local development, Railway development, and production. Keep each environment's secret stable across its own deployments/replicas. Do not copy `.env.local` or its example database credentials to Railway. Real environment files, generated Prisma Client, and database dumps are ignored by Git; `.env.example` contains placeholders/local examples only.

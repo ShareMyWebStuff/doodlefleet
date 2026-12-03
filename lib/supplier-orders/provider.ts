@@ -34,6 +34,11 @@ export type PrintShrimpRemoteOrder = {
   status: "Pending" | "Paid" | "In Production" | "Shipped" | "Cancelled" | "Reshipping";
   payment: "paid" | "unpaid" | "unknown";
   createdAt: string | null;
+  sourceStatus: string;
+  tracking: { number: string; carrier: string } | null;
+  dispatch: "confirmed" | "not_confirmed" | "unknown";
+  deliveredAt: null;
+  parcelScope: "order_only";
   items: { id: string; sku: string | null; size: string; type: string; paperType: string | null; variant: string | null; fulfillable: boolean | null; reasonCode: string | null }[];
 };
 export type PrintShrimpOrderErrorKind = "unauthorized" | "forbidden" | "rate_limited" | "rejected" | "already_exists" | "transient" | "invalid_response" | "outcome_unknown";
@@ -124,7 +129,14 @@ function remoteOrder(value: unknown, expected: { externalReference: string; orde
     const item = object(value); if (item.fulfillable !== undefined && typeof item.fulfillable !== "boolean") invalid();
     return { id: identifier(item.id), sku: nullableText(item.sku, 150), size: safeText(item.size, 80), type: safeText(item.type, 80), paperType: nullableText(item.paper_type, 80), variant: nullableText(item.variant, 80), fulfillable: typeof item.fulfillable === "boolean" ? item.fulfillable : null, reasonCode: nullableText(item.reason_code, 120) };
   });
-  return { orderId, externalReference, status, payment, createdAt, items };
+  const trackingNumber = nullableText(row.tracking, 150), carrier = nullableText(row.tracking_courier, 150);
+  if (Boolean(trackingNumber) !== Boolean(carrier) || trackingNumber && !/^[A-Za-z0-9][A-Za-z0-9._-]*$/u.test(trackingNumber)) invalid();
+  const tracking = trackingNumber && carrier ? { number: trackingNumber, carrier } : null;
+  // PrintShrimp documents only an order-level tracking pair. A label, Paid,
+  // seller's `completed` tick or an unknown status cannot prove dispatch or
+  // delivery, and no parcel quantities are inferred from this response.
+  const dispatch = suppliedStatus === "Shipped" ? payment === "paid" && tracking ? "confirmed" : "unknown" : (statuses as readonly string[]).includes(suppliedStatus) ? "not_confirmed" : "unknown";
+  return { orderId, externalReference, status, sourceStatus: suppliedStatus, payment, createdAt, items, tracking, dispatch, deliveredAt: null, parcelScope: "order_only" };
 }
 async function discard(response: Response) { try { await response.body?.cancel(); } catch { /* Discard diagnostics that may contain private customer data. */ } }
 async function body(response: Response): Promise<unknown> {

@@ -4,7 +4,8 @@ export const ETSY_SCOPES = ["shops_r"] as const;
 export const ETSY_IMPORT_SCOPES = ["shops_r", "listings_r"] as const;
 export const ETSY_PUBLISH_SCOPES = ["shops_r", "listings_r", "listings_w"] as const;
 export const ETSY_RECEIPT_SCOPES = ["shops_r", "transactions_r"] as const;
-export const ETSY_SUPPORTED_SCOPES = ["shops_r", "listings_r", "listings_w", "transactions_r"] as const;
+export const ETSY_SHIPMENT_SCOPES = ["shops_r", "transactions_r", "transactions_w"] as const;
+export const ETSY_SUPPORTED_SCOPES = ["shops_r", "listings_r", "listings_w", "transactions_r", "transactions_w"] as const;
 // Additional read consent is requested only when the deployment's recorded
 // app approval permits it. An existing token does not inherit that permission.
 export function etsyConsentScopes(config: EtsyConfiguration): string[] { return [...(ETSY_PUBLISH_SCOPES.every((scope) => config.deployment.approvedScopes.includes(scope)) ? ETSY_PUBLISH_SCOPES : config.deployment.approvedScopes.includes("listings_r") ? ETSY_IMPORT_SCOPES : ETSY_SCOPES)]; }
@@ -13,6 +14,24 @@ export function etsyReceiptConsentScopes(config: EtsyConfiguration, previouslyGr
   const requested = [...new Set([...ETSY_RECEIPT_SCOPES, ...previouslyGranted])];
   if (requested.some((scope) => !(ETSY_SUPPORTED_SCOPES as readonly string[]).includes(scope) || !config.deployment.approvedScopes.includes(scope))) throw new EtsyConfigurationError("Record the deployment's actual approval for transactions_r and its retained connection permissions before requesting order-read consent.");
   return requested;
+}
+/** Shipment notifications require separate endpoint approval as well as an
+ * explicitly requested merchant order-write grant. Ordinary consent stays read
+ * only even when the deployment can use this endpoint. */
+export function etsyShipmentEndpointApproval(config: EtsyConfiguration) {
+  const reference = config.deployment.shipmentEndpointApproval?.reference ?? null, approvedAt = config.deployment.shipmentEndpointApproval?.approvedAt ?? null;
+  return { approved: Boolean(reference && reference.length <= 240 && !/[\u0000-\u001f\u007f]/u.test(reference) && validDate(approvedAt)), reference, approvedAt };
+}
+export function etsyDispatchConsentScopes(config: EtsyConfiguration, previouslyGranted: readonly string[] = []): string[] {
+  const requested = [...new Set([...ETSY_SHIPMENT_SCOPES, ...previouslyGranted])];
+  if (!etsyShipmentEndpointApproval(config).approved || requested.some((scope) => !(ETSY_SUPPORTED_SCOPES as readonly string[]).includes(scope) || !config.deployment.approvedScopes.includes(scope))) throw new EtsyConfigurationError("Record the actual createReceiptShipment endpoint approval and transactions_w scope approval before requesting shipment-notification consent.");
+  return requested;
+}
+export function etsyShipmentConfigurationIssue(config: EtsyConfiguration): string | null {
+  const issue = etsyConfigurationIssue(config); if (issue) return issue;
+  if (!ETSY_SHIPMENT_SCOPES.every((scope) => config.deployment.approvedScopes.includes(scope))) return "Record this deployment's actual approval for transactions_r and transactions_w before notifying Etsy of dispatch.";
+  if (!etsyShipmentEndpointApproval(config).approved) return "Etsy must separately approve this app for createReceiptShipment. Record that endpoint approval; commercial access and OAuth scopes alone are insufficient.";
+  return null;
 }
 export const ETSY_CALLBACK_PATH = "/api/etsy/callback";
 export type EtsyAppAccessLevel = "disabled" | "seller" | "personal" | "commercial";
@@ -23,6 +42,7 @@ export type EtsyDeployment = {
   approvedScopes: string[];
   allowedUserIds: string[];
   allowedEtsyUserIds: string[];
+  shipmentEndpointApproval?: { reference: string | null; approvedAt: string | null };
 };
 export type EtsyConfiguration = {
   clientId: string;
@@ -99,6 +119,7 @@ export function readEtsyConfiguration(environment: Record<string, string | undef
       approvalReference: environment.ETSY_APP_APPROVAL_REFERENCE?.trim() || null,
       approvedAt: environment.ETSY_APP_APPROVED_AT?.trim() || null,
       approvedScopes: values(environment.ETSY_APP_APPROVED_SCOPES),
+      shipmentEndpointApproval: { reference: environment.ETSY_SHIPMENT_ENDPOINT_APPROVAL_REFERENCE?.trim() || null, approvedAt: environment.ETSY_SHIPMENT_ENDPOINT_APPROVED_AT?.trim() || null },
       allowedUserIds: values(environment.ETSY_ALLOWED_USER_IDS),
       allowedEtsyUserIds: values(environment.ETSY_ALLOWED_ETSY_USER_IDS),
     },

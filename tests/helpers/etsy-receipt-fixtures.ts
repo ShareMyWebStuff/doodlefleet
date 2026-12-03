@@ -63,7 +63,7 @@ export function etsyRawReceipt(input: { id?: string; updated?: number; paid?: bo
 export async function etsyReceiptConnectionFixture(input: { database: PrismaClient; actor: WorkspaceActor; workspaceId: string; shopId: string; now?: () => Date }, retained: Awaited<ReturnType<typeof etsyImportConnectionFixture>>, initial: RawReceipt[] = [etsyRawReceipt()]) {
   const configuration = retained.configuration;
   configuration.deployment.approvedScopes = ["shops_r", "listings_r", "transactions_r"];
-  let rows = structuredClone(initial), challenge = "", code = "", serial = 0, revoked = false, granted = true;
+  let rows = structuredClone(initial), challenge = "", code = "", serial = 0, revoked = false, granted = true, dispatchGranted = false;
   const tokens = new Set<string>(), calls: { method: string; path: string; offset: number | null }[] = [];
   let failure: { offset: number | null; status: number; remaining: number } | null = null;
   let barrier: ((url: URL) => Promise<void>) | null = null;
@@ -74,7 +74,7 @@ export async function etsyReceiptConnectionFixture(input: { database: PrismaClie
       assert.equal(method, "POST"); const fields = new URLSearchParams(typeof init.body === "string" ? init.body : "");
       if (fields.get("grant_type") === "authorization_code") { assert.equal(fields.get("code"), code); assert.equal(createHash("sha256").update(fields.get("code_verifier") ?? "").digest("base64url"), challenge); code = ""; }
       if (revoked) return Response.json({ error: "invalid_grant" }, { status: 400 });
-      const access = "424242.fixture-receipt-access-" + (++serial); tokens.add(access); return Response.json({ access_token: access, refresh_token: "424242.fixture-receipt-refresh-" + serial, expires_in: 3600, token_type: "Bearer", scope: granted ? "shops_r listings_r transactions_r" : "shops_r listings_r" });
+      const access = "424242.fixture-receipt-access-" + (++serial); tokens.add(access); return Response.json({ access_token: access, refresh_token: "424242.fixture-receipt-refresh-" + serial, expires_in: 3600, token_type: "Bearer", scope: granted ? "shops_r listings_r transactions_r" + (dispatchGranted ? " transactions_w" : "") : "shops_r listings_r" });
     }
     assert.equal(method, "GET", "Receipt ingestion cannot write Etsy listings, orders or supplier submissions.");
     const access = new Headers(init.headers).get("authorization")?.replace(/^Bearer /u, ""); if (revoked || !access || !tokens.has(access)) return Response.json({ error: "fixture_access_revoked" }, { status: 401 });
@@ -98,6 +98,8 @@ export async function etsyReceiptConnectionFixture(input: { database: PrismaClie
   const withSession: typeof connection.withReceiptSession = (...args) => connection.withReceiptSession(...args);
   calls.length = 0;
   return { connection, configuration, context, transport, withSession, calls,
+    enableTrackingConsent() { dispatchGranted = true; if (!configuration.deployment.approvedScopes.includes("transactions_w")) configuration.deployment.approvedScopes.push("transactions_w"); configuration.deployment.shipmentEndpointApproval = { reference: "Local fixture approval; no live Etsy account or notification.", approvedAt: "2026-12-03" }; },
+    authorizeAttempt(started: { authorizationUrl: string }) { const consent = new URL(started.authorizationUrl); challenge = consent.searchParams.get("code_challenge")!; code = "fixture-explicit-tracking-code-" + randomUUID(); return { state: consent.searchParams.get("state")!, code }; },
     rows: () => structuredClone(rows), setRows(value: RawReceipt[]) { rows = structuredClone(value); }, setRevoked(value: boolean) { revoked = value; }, setGranted(value: boolean) { granted = value; },
     failPage(offset: number | null, status = 429, times = 1) { failure = { offset, status, remaining: times }; },
     async expireCredential() { const row = await input.database.etsyShopConnection.findUniqueOrThrow({ where: { shopId: input.shopId } }); assert.ok(row.encryptedTokens); const crypto = createEtsyCrypto(configuration.encryptionKey), aad = JSON.stringify(["etsy", "tokens", input.workspaceId, input.shopId]), value = JSON.parse(crypto.decrypt(row.encryptedTokens, aad)) as Record<string, unknown>; value.expiresAt = new Date((input.now?.() ?? new Date()).getTime() - 1000).toISOString(); await input.database.etsyShopConnection.update({ where: { shopId: input.shopId }, data: { encryptedTokens: crypto.encrypt(JSON.stringify(value), aad), credentialVersion: { increment: 1 } } }); },
