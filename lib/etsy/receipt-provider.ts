@@ -55,6 +55,12 @@ function optionalTimestamp(value: unknown): number | null { return value === und
 function money(value: unknown): EtsyReceiptMoney { const raw = object(value), amount = typeof raw.amount === "number" && Number.isSafeInteger(raw.amount) ? String(raw.amount) : raw.amount; if (typeof amount !== "string" || !/^-?\d{1,19}$/u.test(amount) || BigInt(amount) < -9_223_372_036_854_775_808n || BigInt(amount) > 9_223_372_036_854_775_807n || typeof raw.currency_code !== "string" || !/^[A-Z]{3}$/u.test(raw.currency_code)) invalid(); return { amount, divisor: integer(raw.divisor, 1_000_000_000, 1), currency: raw.currency_code }; }
 function optionalMoney(value: unknown) { return value === undefined || value === null ? null : money(value); }
 function values(value: unknown, maximum: number): unknown[] { if (!Array.isArray(value) || value.length > maximum) invalid(); return value; }
+/** Etsy's migration guide retains property 54 for personalization, including
+ * legacy answers without question IDs. Ordinary variations may carry sentinel
+ * question IDs; those do not turn Size/Frame data into private buyer wording. */
+export function isEtsyPersonalisationVariation(value: Record<string, unknown>): boolean {
+  return String(value.property_id) === "54" || /^[1-9]\d{0,18}$/u.test(String(value.question_id));
+}
 function header(value: unknown, context: EtsyReceiptContext): EtsyReceiptPageEntry {
   const raw = object(value), sellerUserId = id(raw.seller_user_id), createdTimestamp = timestamp(raw.created_timestamp ?? raw.create_timestamp), updatedTimestamp = timestamp(raw.updated_timestamp ?? raw.update_timestamp);
   if (sellerUserId !== context.etsyUserId || updatedTimestamp < createdTimestamp || raw.shop_id !== undefined && id(raw.shop_id) !== context.externalShopId) invalid();
@@ -65,8 +71,9 @@ function transaction(value: unknown, context: EtsyReceiptContext, receiptId: str
   const sku = raw.sku === undefined || raw.sku === null || raw.sku === "" ? null : text(raw.sku, 256, true);
   return {
     transactionId: id(raw.transaction_id), receiptId, listingId: optionalId(raw.listing_id), productId: optionalId(raw.product_id), sku, title: raw.title === null || raw.title === undefined ? null : text(raw.title, 2000, true), quantity: integer(raw.quantity, 1_000_000_000), isDigital: boolean(raw.is_digital), createdTimestamp: timestamp(raw.created_timestamp ?? raw.create_timestamp), paidTimestamp: optionalTimestamp(raw.paid_timestamp), price: money(raw.price), shippingCost: optionalMoney(raw.shipping_cost),
-    variations: values(raw.variations ?? [], 100).map((value) => { const option = object(value); return { propertyId: variationId(option.property_id), valueId: variationId(option.value_id), questionId: variationId(option.question_id), formattedName: text(option.formatted_name, 1000, true), formattedValue: text(option.formatted_value, 4000, true) }; }),
-    productData: values(raw.product_data ?? [], 100).map((value) => { const property = object(value); return { propertyId: id(property.property_id), propertyName: property.property_name === null || property.property_name === undefined ? null : text(property.property_name, 1000, true), scaleId: optionalId(property.scale_id), valueIds: values(property.value_ids ?? [], 100).map(id), values: values(property.values, 100).map((value) => text(value, 4000, true)) }; }),
+    // Explicit buyer personalization belongs only to PP032's private sidecar.
+    variations: values(raw.variations ?? [], 100).filter((value) => !isEtsyPersonalisationVariation(object(value))).map((value) => { const option = object(value); return { propertyId: variationId(option.property_id), valueId: variationId(option.value_id), questionId: variationId(option.question_id), formattedName: text(option.formatted_name, 1000, true), formattedValue: text(option.formatted_value, 4000, true) }; }),
+    productData: values(raw.product_data ?? [], 100).filter((value) => String(object(value).property_id) !== "54").map((value) => { const property = object(value); return { propertyId: id(property.property_id), propertyName: property.property_name === null || property.property_name === undefined ? null : text(property.property_name, 1000, true), scaleId: optionalId(property.scale_id), valueIds: values(property.value_ids ?? [], 100).map(id), values: values(property.values, 100).map((value) => text(value, 4000, true)) }; }),
   };
 }
 /** Node's source-aware JSON reviver retains integer lexemes before conversion
@@ -85,12 +92,11 @@ function retryAfter(response: Response): number | null {
 }
 async function discard(response: Response) { try { await response.body?.cancel(); } catch { /* Provider diagnostics and buyer details are never retained in errors. */ } }
 
-export function createEtsyReceiptProvider(configuration: EtsyConfiguration, options: { fetch?: typeof globalThis.fetch; timeoutMs?: number; maximumTransactions?: number; maximumResponseBytes?: number } = {}): EtsyReceiptProvider {
-  const fetcher = options.fetch ?? globalThis.fetch, timeoutMs = options.timeoutMs ?? 20_000, maximumTransactions = options.maximumTransactions ?? 10_000, maximumResponseBytes = options.maximumResponseBytes ?? 16_777_216;
-  if (!Number.isSafeInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 60_000 || !Number.isSafeInteger(maximumTransactions) || maximumTransactions < 1 || maximumTransactions > 100_000 || !Number.isSafeInteger(maximumResponseBytes) || maximumResponseBytes < 100 || maximumResponseBytes > 134_217_728) throw new Error("Use bounded Etsy receipt request settings.");
-  return { session(accessToken, supplied, hooks = {}): EtsyReceiptSession {
-    const context = { ...supplied, externalShopId: id(supplied.externalShopId), etsyUserId: id(supplied.etsyUserId) };
-    if (typeof accessToken !== "string" || accessToken.length < 3 || accessToken.length > 16_384 || /[\u0000-\u0020\u007f]/u.test(accessToken) || accessToken.split(".", 1)[0] !== context.etsyUserId) throw new EtsyProviderError("forbidden");
+/** Shared bounded GET transport. Sensitive order-detail parsing stays in its
+ * separate opt-in provider; PP031 never receives that private DTO. */
+export function createEtsyReceiptRequest(configuration: EtsyConfiguration, accessToken: string, hooks: { beforeRequest?: () => Promise<void>; grantedScopes?: readonly string[] }, options: { fetch?: typeof globalThis.fetch; timeoutMs?: number; maximumResponseBytes?: number } = {}) {
+  const fetcher = options.fetch ?? globalThis.fetch, timeoutMs = options.timeoutMs ?? 20_000, maximumResponseBytes = options.maximumResponseBytes ?? 16_777_216;
+  if (!Number.isSafeInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 60_000 || !Number.isSafeInteger(maximumResponseBytes) || maximumResponseBytes < 100 || maximumResponseBytes > 134_217_728) throw new Error("Use bounded Etsy receipt request settings.");
     async function request(path: string, missing = false): Promise<unknown> {
       assertEtsyConfigured(configuration);
       if (!ETSY_RECEIPT_SCOPES.every((scope) => configuration.deployment.approvedScopes.includes(scope) && hooks.grantedScopes?.includes(scope))) throw new EtsyProviderError("forbidden");
@@ -107,6 +113,16 @@ export function createEtsyReceiptProvider(configuration: EtsyConfiguration, opti
         return parseEtsyReceiptJson(new TextDecoder().decode(Buffer.concat(chunks)));
       })(), new Promise<never>((_, reject) => { timer = setTimeout(() => { controller.abort(); reject(new EtsyProviderError("transient")); }, timeoutMs); })]); } finally { if (timer) clearTimeout(timer); }
     }
+  return request;
+}
+
+export function createEtsyReceiptProvider(configuration: EtsyConfiguration, options: { fetch?: typeof globalThis.fetch; timeoutMs?: number; maximumTransactions?: number; maximumResponseBytes?: number } = {}): EtsyReceiptProvider {
+  const timeoutMs = options.timeoutMs ?? 20_000, maximumTransactions = options.maximumTransactions ?? 10_000, maximumResponseBytes = options.maximumResponseBytes ?? 16_777_216;
+  if (!Number.isSafeInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 60_000 || !Number.isSafeInteger(maximumTransactions) || maximumTransactions < 1 || maximumTransactions > 100_000 || !Number.isSafeInteger(maximumResponseBytes) || maximumResponseBytes < 100 || maximumResponseBytes > 134_217_728) throw new Error("Use bounded Etsy receipt request settings.");
+  return { session(accessToken, supplied, hooks = {}): EtsyReceiptSession {
+    const context = { ...supplied, externalShopId: id(supplied.externalShopId), etsyUserId: id(supplied.etsyUserId) };
+    if (typeof accessToken !== "string" || accessToken.length < 3 || accessToken.length > 16_384 || /[\u0000-\u0020\u007f]/u.test(accessToken) || accessToken.split(".", 1)[0] !== context.etsyUserId) throw new EtsyProviderError("forbidden");
+    const request = createEtsyReceiptRequest(configuration, accessToken, hooks, options);
     const receiptPath = (receiptId: string) => `/v3/application/shops/${context.externalShopId}/receipts/${id(receiptId)}`;
     return {
       context,

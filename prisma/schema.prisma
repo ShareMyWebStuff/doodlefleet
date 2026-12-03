@@ -490,6 +490,9 @@ model Order {
   listing   Listing? @relation(fields: [listingId, workspaceId], references: [id, workspaceId], onDelete: NoAction, onUpdate: NoAction)
   lines OrderLine[]
   etsyReceipt EtsyOrderReceipt?
+  buyerEvidence OrderBuyerEvidence[]
+  readinessHolds OrderReadinessHold[]
+  proofEvidence OrderProofEvidence[]
 
   @@unique([id, workspaceId], map: "orders_scope_key")
   @@index([ownerId], map: "orders_owner_idx")
@@ -3413,6 +3416,7 @@ model EtsyOrderReceipt {
   order Order @relation(fields:[orderId],references:[id],onDelete:NoAction,onUpdate:NoAction)
   transactions EtsyOrderTransaction[]
   observations EtsyReceiptObservation[]
+  buyerEvidence OrderBuyerEvidence[]
   @@unique([id,workspaceId],map:"etsy_order_receipts_scope_key")
   @@unique([workspaceId,externalShopId,receiptId],map:"etsy_order_receipts_external_key")
   @@index([workspaceId,shopId,purchaseAt],map:"etsy_order_receipts_shop_purchase_idx")
@@ -3455,9 +3459,102 @@ model EtsyOrderTransaction {
   variant ProductVariant? @relation(fields:[variantId,productId,workspaceId],references:[id,productId,workspaceId],onDelete:NoAction,onUpdate:NoAction)
   artwork Artwork? @relation(fields:[artworkId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
   artworkVersion ArtworkVersion? @relation(fields:[artworkVersionId,artworkId,workspaceId],references:[id,artworkId,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+  readinessHolds OrderReadinessHold[]
+  proofEvidence OrderProofEvidence[]
+  @@unique([id,workspaceId],map:"etsy_order_transactions_scope_key")
   @@unique([workspaceId,externalShopId,transactionId],map:"etsy_order_transactions_external_key")
   @@index([receiptId],map:"etsy_order_transactions_receipt_idx")
   @@map("etsy_order_transactions")
+}
+
+model OrderBuyerEvidence {
+  id String @id @default(uuid()) @db.Uuid
+  sequence BigInt @unique @default(autoincrement())
+  workspaceId String @map("workspace_id")
+  orderId String @map("order_id")
+  receiptId String @map("receipt_id") @db.Uuid
+  source String @db.VarChar(20)
+  sourceUpdatedAt DateTime? @map("source_updated_at") @db.Timestamptz(6)
+  payload Json @db.JsonB
+  fingerprint String @db.VarChar(64)
+  requestKey String @map("request_key") @db.Uuid
+  reference String @db.VarChar(2000)
+  actorId String @map("actor_id")
+  actorName String @map("actor_name")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  order Order @relation(fields:[orderId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+  receipt EtsyOrderReceipt @relation(fields:[receiptId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+  @@unique([workspaceId,requestKey],map:"order_buyer_evidence_request_key")
+  @@index([orderId,sequence],map:"order_buyer_evidence_history_idx")
+  @@map("order_buyer_evidence")
+}
+
+model OrderReadinessHold {
+  id String @id @default(uuid()) @db.Uuid
+  workspaceId String @map("workspace_id")
+  orderId String @map("order_id")
+  lineId String @map("line_id") @db.Uuid
+  code String @db.VarChar(80)
+  status String @default("open") @db.VarChar(20)
+  title String @db.VarChar(240)
+  message String @db.VarChar(4000)
+  nextAction String @map("next_action") @db.VarChar(4000)
+  href String @db.VarChar(1000)
+  assigneeId String? @map("assignee_id")
+  assigneeName String? @map("assignee_name")
+  team String? @db.VarChar(120)
+  taskId String? @unique @map("task_id") @db.Uuid
+  sourceFingerprint String @map("source_fingerprint") @db.VarChar(64)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @default(now()) @map("updated_at") @db.Timestamptz(6)
+  resolvedAt DateTime? @map("resolved_at") @db.Timestamptz(6)
+  order Order @relation(fields:[orderId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+  line EtsyOrderTransaction @relation(fields:[lineId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+  events OrderReadinessHoldEvent[]
+  @@unique([lineId,code],map:"order_readiness_holds_line_code_key")
+  @@unique([id,workspaceId],map:"order_readiness_holds_scope_key")
+  @@index([workspaceId,orderId,status],map:"order_readiness_holds_order_idx")
+  @@map("order_readiness_holds")
+}
+
+model OrderReadinessHoldEvent {
+  id String @id @default(uuid()) @db.Uuid
+  sequence BigInt @unique @default(autoincrement())
+  workspaceId String @map("workspace_id")
+  holdId String @map("hold_id") @db.Uuid
+  event String @db.VarChar(30)
+  data Json @db.JsonB
+  requestKey String? @map("request_key") @db.Uuid
+  requestFingerprint String? @map("request_fingerprint") @db.VarChar(64)
+  actorId String @map("actor_id")
+  actorName String @map("actor_name")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  hold OrderReadinessHold @relation(fields:[holdId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+  @@unique([workspaceId,requestKey],map:"order_readiness_hold_events_request_key")
+  @@index([holdId,sequence],map:"order_readiness_hold_events_history_idx")
+  @@map("order_readiness_hold_events")
+}
+
+model OrderProofEvidence {
+  id String @id @default(uuid()) @db.Uuid
+  workspaceId String @map("workspace_id")
+  orderId String @map("order_id")
+  lineId String @map("line_id") @db.Uuid
+  policyVersionId String @map("policy_version_id") @db.Uuid
+  inputFingerprint String @map("input_fingerprint") @db.VarChar(64)
+  evidence String @db.VarChar(4000)
+  approvedAt DateTime @map("approved_at") @db.Timestamptz(6)
+  requestKey String @map("request_key") @db.Uuid
+  requestFingerprint String @map("request_fingerprint") @db.VarChar(64)
+  actorId String @map("actor_id")
+  actorName String @map("actor_name")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  order Order @relation(fields:[orderId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+  line EtsyOrderTransaction @relation(fields:[lineId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+  @@unique([workspaceId,requestKey],map:"order_proof_evidence_request_key")
+  @@unique([lineId,policyVersionId,inputFingerprint],map:"order_proof_evidence_input_key")
+  @@index([lineId,createdAt],map:"order_proof_evidence_history_idx")
+  @@map("order_proof_evidence")
 }
 
 model EtsyReceiptObservation {

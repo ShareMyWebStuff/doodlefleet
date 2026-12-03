@@ -5,7 +5,7 @@ import {
   getVerifiedWorkspaceActor, withWorkspaceAccess, WorkspaceAccessError,
   type WorkspaceAccess, type WorkspaceActor,
 } from "@/lib/workspaces/access";
-import { LAUNCH_TASK_KIND, taskToday } from "@/lib/workspaces/task-policy";
+import { OWNER_ONLY_TASK_KINDS, isOwnerOnlyTaskKind, taskToday } from "@/lib/workspaces/task-policy";
 import { isLaunchApprovalSubject, LAUNCH_APPROVAL_SUBJECTS } from "@/lib/workspaces/approval-policy";
 
 export type HomeAttention = {
@@ -80,10 +80,10 @@ function approvalPredicate(access: WorkspaceAccess, actor: WorkspaceActor): Pris
 function assignedTaskWhere(workspaceId: string, actor: WorkspaceActor, owner: boolean): Prisma.WorkspaceTaskWhereInput {
   return {
     workspaceId, assigneeId: actor.id, status: { not: "completed" },
-    ...(!owner ? { AND: [{ kind: { not: LAUNCH_TASK_KIND } }, { OR: [{ approvalRequest: null }, { approvalRequest: { subjectKind: { notIn: [...LAUNCH_APPROVAL_SUBJECTS] } } }] }] } : {}),
+    ...(!owner ? { AND: [{ kind: { notIn: [...OWNER_ONLY_TASK_KINDS] } }, { OR: [{ approvalRequest: null }, { approvalRequest: { subjectKind: { notIn: [...LAUNCH_APPROVAL_SUBJECTS] } } }] }] } : {}),
     OR: [
       { kind: "checklist" },
-      ...(owner ? [{ kind: LAUNCH_TASK_KIND }] : []),
+      ...(owner ? [{ kind: { in: [...OWNER_ONLY_TASK_KINDS] } }] : []),
       // A pending review assigned to someone else still leaves the assignee a
       // custodial action: inspect the request or manage its named approver.
       // The named actor receives the approval row instead of a duplicate task.
@@ -129,7 +129,7 @@ export function createHomeRepository(database: PrismaClient, config: { now?: () 
           WHERE ${predicate} ORDER BY request.due_date ASC, request.id ASC LIMIT ${previewLimit.attention}
         `);
         const approvalHistory = await transaction.approvalRequest.count({ where: { workspaceId, ...(!owner ? { subjectKind: { notIn: [...LAUNCH_APPROVAL_SUBJECTS] } } : {}), ...(access.role === "reviewer" ? { approverId: actor.id } : {}) } });
-        const taskCount = work ? await transaction.workspaceTask.count({ where: { workspaceId, ...(!owner ? { kind: { not: LAUNCH_TASK_KIND }, OR: [{ approvalRequest: null }, { approvalRequest: { subjectKind: { notIn: [...LAUNCH_APPROVAL_SUBJECTS] } } }] } : {}) } }) : undefined;
+        const taskCount = work ? await transaction.workspaceTask.count({ where: { workspaceId, ...(!owner ? { kind: { notIn: [...OWNER_ONLY_TASK_KINDS] }, OR: [{ approvalRequest: null }, { approvalRequest: { subjectKind: { notIn: [...LAUNCH_APPROVAL_SUBJECTS] } } }] } : {}) } }) : undefined;
         const assignedTasks = work ? await transaction.workspaceTask.count({ where: taskWhere }) : 0;
         const taskRows = work ? await transaction.workspaceTask.findMany({ where: taskWhere, select: { id: true, title: true, status: true, dueDate: true, kind: true, approvalRequest: { select: { id: true, status: true } } }, orderBy: [{ dueDate: { sort: "asc", nulls: "last" } }, { id: "asc" }], take: previewLimit.attention }) : [];
         const shopCount = owner ? await transaction.shop.count({ where: { workspaceId } }) : undefined;
@@ -158,7 +158,7 @@ export function createHomeRepository(database: PrismaClient, config: { now?: () 
             listings, drafts, approvals, ...(work ? { tasks: taskCount! } : {}),
             ...(owner ? { shops: shopCount!, orders: orderCount!, connections: connectionCount! } : {}),
           },
-          recentDrafts, shops, attention, attentionCount: approvals + assignedTasks, milestone: milestoneRecord(workspaceId, !owner && selected && (selected.task.kind === LAUNCH_TASK_KIND || selected.task.approvalRequest && isLaunchApprovalSubject(selected.task.approvalRequest.subjectKind)) ? null : selected),
+          recentDrafts, shops, attention, attentionCount: approvals + assignedTasks, milestone: milestoneRecord(workspaceId, !owner && selected && (isOwnerOnlyTaskKind(selected.task.kind) || selected.task.approvalRequest && isLaunchApprovalSubject(selected.task.approvalRequest.subjectKind)) ? null : selected),
         };
       });
     },

@@ -2075,6 +2075,50 @@ Reproduce the focused checks after `npm run db:generate`:
 node --conditions=react-server --import tsx --test --test-concurrency=1 tests/etsy-order-provider.test.ts tests/etsy-receipt-policy.test.ts tests/etsy-receipt-logging.test.ts tests/etsy-receipt-migration.test.ts tests/etsy-receipt.integration.test.ts tests/etsy-receipt-recovery.test.ts
 ```
 
+## PP-032: Order detail and readiness checks
+
+All orders keeps its existing receipt links at `/workspaces/[workspaceId]/orders/[orderId]`. The detail page now separates **buyer payment**, **readiness for release**, **supplier progress** and **Etsy status**. A paid or Ready receipt is never described as dispatched. Existing local bundle orders and original PP-031 receipt observations remain readable.
+
+Each transaction shows the purchased SKU, exact variant, quantity, destination, purchase-time price/personalisation policy, buyer wording, gift instructions, proof evidence and current assigned holds. Only the verified workspace owner can read buyer details or change readiness evidence; an Operator assignment grants responsibility, not buyer-data access. Platform Admin and workspace membership alone grant no order access.
+
+The shared server operation is `createOrderReadinessService(...).releaseEligibility(actor, workspaceId, orderId)`, also exposed as authenticated `GET /api/workspaces/[workspaceId]/orders/[orderId]/readiness/eligibility`. It rechecks current authority and source records, returns a per-line decision with blocker links, and makes **no supplier submission**. A later fulfilment implementation must call it again at release time rather than trust a previous page result.
+
+- Physical lines use current PP-021 variant/market compatibility, approved sample and print checks, and PP-064 connection/routing/funding/fallback checks. Digital lines skip postal, printer-mapping and supplier funding/submission checks.
+- PP-019 wording and buyer-proof requirements resolve at the original purchase time, including later imports. Wording uses the same length, accent, multiline and rendered-fit checks as the template. Explicit buyer instructions without an approved policy effective at purchase create a hold, including when no template exists. Buyer approval evidence identifies the exact line, purchase policy and input fingerprint. This records the buyer's externally observed decision; it does not send a proof or approve on their behalf.
+- PP-023 price checks resolve approved revisions effective at purchase; receipt amounts remain separate from the catalogue price assessment. Missing inputs are holds, not zeroes.
+- Address validation is explicitly **completeness only**. It does not claim postal verification, deliverability or supplier acceptance. A changed provider address replaces the whole group rather than combining a new street with an old postcode. An explicitly merchant-confirmed address retained when Etsy withholds postal data is labelled as merchant evidence.
+- One persistent hold exists per transaction and blocker code. Evaluations close only resolved source conditions and retain assignment/events when a condition returns. New holds default to the workspace owner; an owner may assign an active Operator or responsible team. Revoked assignees remain visible for reassignment. Readiness work items reuse PP-004 records, but generic task completion cannot clear a hold or release an order; non-owners cannot see these private order tasks through task lists, Home counts or deep links.
+- Cancelling a receipt creates a release blocker for **every** retained transaction. PP-031's sticky cancellation and current-receipt reads prevent an older paid notification from reopening it. Supplier progress stays **Not submitted** throughout this ticket.
+
+Private buyer intake is opt-in through **Refresh buyer details from Etsy** or the owner's confirmed manual form. It uses the existing encrypted, shop-bound `transactions_r` grant and GET-only receipt/transaction requests. A restricted postal response remains unknown. Explicit personalisation answers (property ID 54 or a positive question ID) are isolated from ordinary inventory variations; general receipt snapshots, task messages and development request logs exclude these private answers. See the official [receipt endpoint](https://developers.etsy.com/documentation/reference/#operation/getShopReceipt) and [personalisation migration guide](https://developers.etsy.com/documentation/tutorials/personalization-migration/). The previous merchant correction survives an unchanged provider refresh; stale forms reject overwriting newer evidence. No buyer email, credentials, general conversation or arbitrary media URL is requested or fetched.
+
+### Migration and local verification
+
+The named additive migration is `20261203040000_order_readiness`. It adds private buyer evidence, unique line holds, append-only hold events and buyer-proof evidence; it extends the existing task source constraint without changing previous receipt, bundle, draft or listing data. Apply committed migrations without a name prompt:
+
+```powershell
+npm run db:migrate:deploy
+npm run db:generate
+```
+
+The smallest reproducible walkthrough creates and removes its own PostgreSQL database. All external transport is fixture-only; it does not read the configured merchant database or require Etsy, supplier or R2 credentials:
+
+```powershell
+npm run demo:order-readiness -- --smoke
+```
+
+It imports a real fixture receipt through the existing receipt worker, shows a Ready Kingfisher line and exactly two nursery holds, fixes the nursery mapping, refreshes twice, supplies accented wording, records exact buyer-proof evidence once, then cancels the receipt and verifies every line stays blocked and another seller is denied. It also proves no supplier submission occurs. For focused repeatable regression checks:
+
+```powershell
+node --conditions=react-server --import tsx --test --test-concurrency=1 tests/order-readiness-policy.test.ts tests/order-details-provider.test.ts tests/order-readiness-logging.test.ts tests/order-readiness-migration.test.ts tests/order-readiness.integration.test.ts
+```
+
+In the web app: sign in as the workspace owner, open **All orders**, choose the receipt and inspect **Readiness for release**. Open a line's exact mapping link, correct the mapping, return to the same workspace/order and select **Recheck readiness**. Open **Record or correct buyer details**, enter the buyer-confirmed wording and a short evidence reference, then save. Any purchase-time proof hold remains until the owner records the buyer's explicit approval evidence for that wording. Use a second seller profile to verify the private receipt URL is denied. The page is deliberately a preparation/review screen; there is no supplier release button.
+
+Verification for PP-032: **20** new core checks, **7** private-provider checks, **8** existing renderer checks and **95** related predecessor checks passed (**130** automated checks total). The production-build browser run passed **19** journey/security checks plus **8** viewport checks at 360px/1280px, with eight screenshots and no browser errors. It used 12 fixture GETs and made no provider write or supplier submission; its Chrome, Next server, bridge and private test database were removed. Repository lint, typecheck and production build passed. The four-stage disposable CLI walkthrough passed. The repository-wide test suite and live provider verification were not run; all receipt, buyer, funding and supplier outcomes used local fixtures. Your working database was not migrated as part of this verification.
+
+Changed-file map: the existing order page plus `components/orders/readiness*.tsx`; scoped readiness/buyer/assignment/proof API routes under the existing order URL; `lib/order-readiness/`; opt-in Etsy private details provider/session and sanitisation; transaction-safe PP-019/023/064 checks; private order-task guards in the task/Home paths; Prisma schema/migration; focused fixture, integration, policy, provider, logging and migration tests; and `scripts/demo-order-readiness.mjs`/its npm command.
+
 ## Environment settings
 
 Use different databases **and different auth secrets** for local development, Railway development, and production. Keep each environment's secret stable across its own deployments/replicas. Do not copy `.env.local` or its example database credentials to Railway. Real environment files, generated Prisma Client, and database dumps are ignored by Git; `.env.example` contains placeholders/local examples only.

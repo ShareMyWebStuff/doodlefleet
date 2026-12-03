@@ -130,6 +130,12 @@ export function createSupplierConnectionService(options: { database: PrismaClien
   return {
     get(actor: WorkspaceActor, workspaceId: string, shopId: string) { return withWorkspaceAccess(database, actor, workspaceId, "manage", (tx, access) => view(tx, access, shopId, now())); },
     options(actor: WorkspaceActor, workspaceId: string): Promise<SupplierConnectionOptions> { return withWorkspaceAccess(database, actor, workspaceId, "manage", async (tx, access) => ({ access, people: await people(tx, access), account: accountRecord(await account(tx, workspaceId), now()) })); },
+    /** DB-only reuse under the caller's existing workspace lock. No supplier request. */
+    releaseInTransaction(tx: Prisma.TransactionClient, access: WorkspaceAccess, shopId: string, at: Date): Promise<SupplierReleaseDecision> {
+      if (access.role !== "owner") throw new WorkspaceAccessError(403, "Only the workspace owner can inspect fulfilment release conditions.");
+      if (!Number.isFinite(at.getTime())) throw new SupplierConnectionValidationError("time", "Use a valid server time.");
+      return view(tx, access, shopId, at).then((current) => current.release);
+    },
     release(actor: WorkspaceActor, workspaceId: string, shopId: string) { return withWorkspaceAccess(database, actor, workspaceId, "manage", async (tx, access) => (await view(tx, access, shopId, now())).release); },
     async connect(actor: WorkspaceActor, workspaceId: string, shopId: string, value: unknown) {
       const input = fields(value, ["accountReference", "apiKey", "requestKey"]), accountReference = text(input.accountReference, "accountReference"), requestKey = uuid(input.requestKey, "requestKey"); assertPrintShrimpApiKey(input.apiKey);

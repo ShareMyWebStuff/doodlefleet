@@ -10,6 +10,7 @@ import { createEtsyImportProvider, type EtsyImportProvider, type EtsyImportReadR
 import { createEtsyPublishProvider, EtsyPublishError, type EtsyPublishContext, type EtsyPublishProvider, type EtsyPublishSession } from "@/lib/etsy/publish-provider";
 import { createEtsySyncProvider, type EtsySyncProvider, type EtsySyncSession } from "@/lib/etsy/sync-provider";
 import { createEtsyReceiptProvider, type EtsyReceiptContext, type EtsyReceiptProvider, type EtsyReceiptSession } from "@/lib/etsy/receipt-provider";
+import { createEtsyOrderDetailsProvider, type EtsyOrderDetailsProvider, type EtsyOrderDetailsSession } from "@/lib/etsy/order-details-provider";
 
 type Crypto = ReturnType<typeof createEtsyCrypto>;
 type StoredTokens = { accessToken: string; refreshToken: string; expiresAt: string; scopes: string[]; userId: string };
@@ -43,12 +44,13 @@ async function shop(tx: Prisma.TransactionClient, workspaceId: string, shopId: s
 }
 function callbackResult(attempt: EtsyOAuthAttempt, messageCode: FailureCode | "confirm_shop"): CallbackResult { return { workspaceId: attempt.workspaceId, shopId: attempt.shopId, attemptId: attempt.id, outcome: messageCode === "confirm_shop" ? "confirmation_required" : "failed", messageCode }; }
 
-export function createEtsyConnectionService(config: { database: PrismaClient; provider: EtsyProvider; crypto: Crypto; configuration: EtsyConfiguration; now?: () => Date; listingReader?: EtsyImportProvider; publishingProvider?: EtsyPublishProvider; syncProvider?: EtsySyncProvider; receiptProvider?: EtsyReceiptProvider }) {
+export function createEtsyConnectionService(config: { database: PrismaClient; provider: EtsyProvider; crypto: Crypto; configuration: EtsyConfiguration; now?: () => Date; listingReader?: EtsyImportProvider; publishingProvider?: EtsyPublishProvider; syncProvider?: EtsySyncProvider; receiptProvider?: EtsyReceiptProvider; orderDetailsProvider?: EtsyOrderDetailsProvider }) {
   const { database, provider, crypto, configuration } = config;
   const listingReader = config.listingReader ?? createEtsyImportProvider(configuration);
   const publishingProvider = config.publishingProvider ?? createEtsyPublishProvider(configuration);
   const syncProvider = config.syncProvider ?? createEtsySyncProvider(configuration);
   const receiptProvider = config.receiptProvider ?? createEtsyReceiptProvider(configuration);
+  const orderDetailsProvider = config.orderDetailsProvider ?? createEtsyOrderDetailsProvider(configuration);
   const clock = config.now ?? (() => new Date());
   const appFingerprint = hash(configuration.clientId);
   function now() { const value = new Date(clock().getTime()); if (!Number.isFinite(value.getTime())) throw new WorkspaceAccessError(400, "A valid server time is required."); return value; }
@@ -249,6 +251,9 @@ export function createEtsyConnectionService(config: { database: PrismaClient; pr
     },
     withReceiptSession<T>(actor: WorkspaceActor, workspaceId: string, shopId: string, expected: Pick<EtsyReceiptContext, "connectionId" | "generation" | "externalShopId">, work: (session: EtsyReceiptSession) => Promise<T>, guard?: () => Promise<void>): Promise<T> {
       return withListingSession("receipts", actor, workspaceId, shopId, expected, (token, context, hooks) => receiptProvider.session(token, { ...context, etsyUserId: token.split(".", 1)[0] }, hooks), work, guard);
+    },
+    withOrderDetailsSession<T>(actor: WorkspaceActor, workspaceId: string, shopId: string, expected: Pick<EtsyReceiptContext, "connectionId" | "generation" | "externalShopId">, work: (session: EtsyOrderDetailsSession) => Promise<T>, guard?: () => Promise<void>): Promise<T> {
+      return withListingSession("receipts", actor, workspaceId, shopId, expected, (token, context, hooks) => orderDetailsProvider.session(token, { ...context, etsyUserId: token.split(".", 1)[0] }, hooks), work, guard);
     },
     assertReadListingsAllowed(actor: WorkspaceActor, workspaceId: string, shopId: string) {
       return withWorkspaceAccess(database, actor, workspaceId, "manage", async (tx, access) => {

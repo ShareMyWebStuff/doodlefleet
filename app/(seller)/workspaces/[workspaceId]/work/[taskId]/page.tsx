@@ -32,6 +32,10 @@ async function WorkTask({ params, searchParams }: Props) {
   })();
   if (!data.ok) return <WorkFilterError workspaceId={workspaceId} message={data.error} />;
   const { options, task, query } = data;
+    if (task.kind === "order_hold") {
+      if (!task.orderHold) notFound();
+      redirect(task.orderHold.href);
+    }
     if (task.kind === "launch_checklist") {
       if (!task.launchChecklist) notFound();
       redirect(`${task.launchChecklist.href}${task.approvalRequest?.subjectKind === "launch_spend" ? "#spend" : task.approvalRequest?.subjectKind === "launch_signoff" ? "#sign-off" : "#defects"}`);

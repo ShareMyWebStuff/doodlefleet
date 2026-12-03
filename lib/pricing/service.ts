@@ -1,7 +1,8 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
 import type { Prisma, PrismaClient } from "@/generated/prisma/client";
-import { calcPricingLine, calculateBasket, type PricingBasketCalculation } from "@/lib/pricing/calculations";
+import { calcPricingLine, calculateBasket, checkLimits, type PricingBasketCalculation } from "@/lib/pricing/calculations";
+import type { EtsyReceiptMoney } from "@/lib/etsy/receipt-provider";
 import { normalizePricingInputs, pricingFields, pricingHash, pricingInteger, pricingText, pricingTime, pricingUuid, PricingValidationError, type PricingSnapshot, type PricingSource } from "@/lib/pricing/policy";
 import { normalizeMarket, supplierCurrency } from "@/lib/suppliers/policy";
 import { listApprovalApprovers, requestPricingApprovalInTransaction, supersedePricingApprovalsInTransaction } from "@/lib/workspaces/approvals";
@@ -147,6 +148,34 @@ function versionRecord(row: StoredVersion): PricingVersionRecord {
     if (pricingHash(row.snapshot) !== row.snapshotHash)
         throw new WorkspaceAccessError(503, "The approved pricing version failed its integrity check.");
     return { id: row.id, number: row.number, revision: row.revision.number, snapshot: row.snapshot as unknown as PricingSnapshot, approvalRequestId: row.approvalRequestId, effectiveAt: row.effectiveAt, actor: { id: row.actorId, name: row.actorName }, exceptionReason: row.exceptionReason, createdAt: row.createdAt };
+}
+
+/** Resolves the historical approval under the caller's workspace lock. The
+ * receipt price is a unit price; it is never rounded or replaced by today's
+ * supplier costs. A different sale proposal cannot borrow an old exception. */
+export async function pricingForPurchaseInTransaction(tx: Prisma.TransactionClient, access: WorkspaceAccess, input: { variantId: string; market: string; purchaseAt: Date; price: EtsyReceiptMoney; quantity: number }): Promise<{ versionId: string | null; version: number | null; effectiveAt: Date | null; currency: string | null; actualMinor: number | null; approvedMinor: number | null; valid: boolean; message: string | null }> {
+    const at = pricingTime(input.purchaseAt.toISOString(), "purchaseAt"), market = normalizeMarket(input.market);
+    const productVariant = await tx.productVariant.findFirst({ where: { id: input.variantId, workspaceId: access.id }, select: { id: true } });
+    if (!productVariant) throw new WorkspaceAccessError(404, "Variant not found in this workspace.");
+    const profileRow = await tx.pricingProfile.findFirst({ where: { variantId: input.variantId, market, workspaceId: access.id }, select: { id: true } });
+    const stored = profileRow ? await tx.pricingVersion.findFirst({ where: { profileId: profileRow.id, workspaceId: access.id, effectiveAt: { lte: at } }, include: versionInclude, orderBy: { effectiveAt: "desc" } }) : null;
+    const version = stored ? versionRecord(stored) : null;
+    let actualMinor: number | null = null;
+    if (/^\d{1,19}$/u.test(input.price.amount) && Number.isSafeInteger(input.price.divisor) && input.price.divisor > 0) {
+        const numerator = BigInt(input.price.amount) * 100n, divisor = BigInt(input.price.divisor), converted = numerator / divisor;
+        if (numerator % divisor === 0n && converted <= 1_000_000_000n) actualMinor = Number(converted);
+    }
+    const values = version?.snapshot.inputs, approvedMinor = values?.itemPriceMinor !== null && values?.itemPriceMinor !== undefined && values.discountMinor !== null ? values.itemPriceMinor - values.discountMinor : null;
+    const result = { versionId: version?.id ?? null, version: version?.number ?? null, effectiveAt: version?.effectiveAt ?? null, currency: values?.currency ?? null, actualMinor, approvedMinor };
+    if (!version || !values) return { ...result, valid: false, message: "No approved price was effective for this SKU and market at purchase." };
+    if (input.price.currency !== values.currency || actualMinor === null) return { ...result, valid: false, message: "The receipt currency or exact minor-unit price does not match the approved pricing currency." };
+    if (!Number.isSafeInteger(input.quantity) || input.quantity < 1) return { ...result, valid: false, message: "The purchased quantity needs review." };
+    const calculation = calcPricingLine(values, { sku: version.snapshot.variant.sku, type: version.snapshot.variant.type });
+    if (!calculation.complete || pricingHash(calculation) !== pricingHash(version.snapshot.calculation)) return { ...result, valid: false, message: "The approved price has incomplete or inconsistent retained cost assumptions." };
+    if (actualMinor !== approvedMinor) return { ...result, valid: false, message: "The purchased unit price differs from the exact price approved for this purchase time. Review the price and any required exception." };
+    const limits = checkLimits(values);
+    if (!limits.complete || limits.breaches.length > 0 && !version.exceptionReason?.trim()) return { ...result, valid: false, message: "The purchased price requires an exact approved floor or discount exception." };
+    return { ...result, valid: true, message: null };
 }
 function saleRecord(row: StoredSale): PricingSaleRecord {
     if (pricingHash(row.snapshot) !== row.snapshotHash)

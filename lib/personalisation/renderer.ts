@@ -79,6 +79,39 @@ function glyphPaths(field: PersonalisationField, runs: Run[], font: Font, fontSi
   return paths.join("");
 }
 
+async function layoutPersonalisationField(field: PersonalisationField, value = field.sampleText) {
+  let outlines = "";
+  const validated = validatePersonalisationText(field, value); const errors = [...validated.errors]; let effective = field.fontSize; let measuredWidth = 0; let measuredHeight = 0;
+  if (!errors.length && hasPersonalisationText(validated.text)) {
+    const font = await fontFor(field.fontId);
+    if ([...validated.text].some((character) => character !== "\n" && !font.hasGlyphForCodePoint(character.codePointAt(0)!))) errors.push({ code: "unsupported-glyph", message: `${field.label}: this font does not support every sample character. Choose another bundled font or change the sample; no system font is substituted.` });
+    else {
+      const runs = validated.text.split("\n").map((line) => font.layout(line));
+      const fits = (size: number) => { const measured = measure(runs, font, size, field.lineHeight); return measured.width <= field.bounds.width && measured.height <= field.bounds.height; };
+      if (!fits(effective) && field.overflow === "shrink") {
+        let low = field.minFontSize; let high = field.fontSize;
+        while (low < high) { const middle = Math.ceil((low + high) / 2); if (fits(middle)) low = middle; else high = middle - 1; }
+        effective = low;
+      }
+      const measured = measure(runs, font, effective, field.lineHeight); measuredWidth = measured.width; measuredHeight = measured.height;
+      if (!fits(effective)) errors.push({ code: "bounds-overflow", message: `${field.label}: the sample needs ${measuredWidth} × ${measuredHeight}px, but the field allows ${field.bounds.width} × ${field.bounds.height}px${field.overflow === "shrink" ? ` at the minimum ${field.minFontSize}px font size` : ""}. Shorten the wording, enlarge the field or change the agreed type settings.` });
+      else outlines = glyphPaths(field, runs, font, effective, measured.minimumY);
+    }
+  }
+  const result = { fieldId: field.id, valid: errors.length === 0, characterCount: validated.characterCount, fontSize: effective, requestedFontSize: field.fontSize, measuredWidth, measuredHeight, shrunk: effective < field.fontSize, errors };
+  return { result, text: validated.text, outlines };
+}
+
+/** Uses the same verified font outlines, wrapping and shrink rules as PP019's
+ * preview without loading or generating a production file. */
+export async function validatePersonalisationWording(snapshot: import("@/lib/personalisation/policy").PersonalisationSnapshot, value: string): Promise<{ valid: boolean; issues: string[] }> {
+  const field = normalizePersonalisationFields([snapshot.field], snapshot.print)[0];
+  const definition = PERSONALISATION_FONTS.find((font) => font.id === field.fontId);
+  if (!definition || snapshot.font.id !== definition.id || snapshot.font.sha256 !== definition.sha256) throw new PersonalisationRenderError("The agreed personalisation font could not be verified.");
+  const measured = await layoutPersonalisationField(field, value);
+  return { valid: measured.result.valid, issues: measured.result.errors.map((issue) => issue.message) };
+}
+
 export async function renderPersonalisationPreview(configuration: { base: Buffer; fields: PersonalisationField[] }): Promise<PersonalisationPreviewResult> {
   if (active) throw new PersonalisationBusyError(); active = true;
   try {
@@ -94,24 +127,8 @@ export async function renderPersonalisationPreview(configuration: { base: Buffer
     const width = Math.max(1, Math.round(metadata.width * scale)); const height = Math.max(1, Math.round(metadata.height * scale));
     const results: PersonalisationFieldResult[] = []; const outlines: string[] = [];
     for (const field of fields) {
-      const validated = validatePersonalisationText(field); const errors = [...validated.errors]; let effective = field.fontSize; let measuredWidth = 0; let measuredHeight = 0;
-      if (!errors.length && hasPersonalisationText(validated.text)) {
-        const font = await fontFor(field.fontId);
-        if ([...validated.text].some((character) => character !== "\n" && !font.hasGlyphForCodePoint(character.codePointAt(0)!))) errors.push({ code: "unsupported-glyph", message: `${field.label}: this font does not support every sample character. Choose another bundled font or change the sample; no system font is substituted.` });
-        else {
-          const runs = validated.text.split("\n").map((line) => font.layout(line));
-          const fits = (size: number) => { const measured = measure(runs, font, size, field.lineHeight); return measured.width <= field.bounds.width && measured.height <= field.bounds.height; };
-          if (!fits(effective) && field.overflow === "shrink") {
-            let low = field.minFontSize; let high = field.fontSize;
-            while (low < high) { const middle = Math.ceil((low + high) / 2); if (fits(middle)) low = middle; else high = middle - 1; }
-            effective = low;
-          }
-          const measured = measure(runs, font, effective, field.lineHeight); measuredWidth = measured.width; measuredHeight = measured.height;
-          if (!fits(effective)) errors.push({ code: "bounds-overflow", message: `${field.label}: the sample needs ${measuredWidth} × ${measuredHeight}px, but the field allows ${field.bounds.width} × ${field.bounds.height}px${field.overflow === "shrink" ? ` at the minimum ${field.minFontSize}px font size` : ""}. Shorten the wording, enlarge the field or change the agreed type settings.` });
-          else outlines.push(glyphPaths(field, runs, font, effective, measured.minimumY));
-        }
-      }
-      results.push({ fieldId: field.id, valid: errors.length === 0, characterCount: validated.characterCount, fontSize: effective, requestedFontSize: field.fontSize, measuredWidth, measuredHeight, shrunk: effective < field.fontSize, errors });
+      const layout = await layoutPersonalisationField(field);
+      results.push(layout.result); outlines.push(layout.outlines);
     }
     const result = { contentType: "image/png" as const, width, height, fits: results.every((field) => field.valid), fields: results, rendererVersion: PERSONALISATION_RENDERER_VERSION };
     if (!result.fits) return { ...result, bytes: null, byteSize: 0, sha256: null };

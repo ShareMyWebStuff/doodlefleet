@@ -102,6 +102,16 @@ export function isTaskOverdue(task: { dueDate: string | null; status: TaskStatus
 }
 // Launch evidence includes spend and order checks outside delegated task grants.
 export const LAUNCH_TASK_KIND = "launch_checklist";
+export const ORDER_HOLD_TASK_KIND = "order_hold";
+export const OWNER_ONLY_TASK_KINDS = [LAUNCH_TASK_KIND, ORDER_HOLD_TASK_KIND] as const;
+export function isOwnerOnlyTaskKind(kind: string) { return (OWNER_ONLY_TASK_KINDS as readonly string[]).includes(kind); }
+export type OrderHoldWorkContext = { orderId: string; lineId: string; holdId: string; href: string };
+export function readOrderHoldWorkContext(value: unknown, workspaceId: string): OrderHoldWorkContext | null {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const context = value as Record<string, unknown>;
+  if (![context.orderId, context.lineId, context.holdId].every((id) => typeof id === "string" && /^[a-zA-Z0-9_-]{1,200}$/u.test(id))) return null;
+  return { orderId: context.orderId as string, lineId: context.lineId as string, holdId: context.holdId as string, href: `/workspaces/${encodeURIComponent(workspaceId)}/orders/${encodeURIComponent(context.orderId as string)}#hold-${encodeURIComponent(context.holdId as string)}` };
+}
 export type LaunchWorkContext = { pilotId: string; shopId: string; checklistId: string; defectId: string | null; href: string };
 export function readLaunchWorkContext(value: unknown, workspaceId: string): LaunchWorkContext | null {
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;
