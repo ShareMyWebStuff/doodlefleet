@@ -2566,6 +2566,64 @@ Final production-build browser verification passed **15 checks** with four scree
 
 Changed-file map: `lib/transactions/report-policy.ts` owns calendar boundaries, row projection, exact totals and CSV; `report-service.ts` enforces financial scope and full-result retrieval; `report-http.ts` supplies authenticated private downloads and duplicate-filter rejection. Workspace report pages/APIs and `components/transactions/report.tsx` provide the view and trace links. Existing ledger policy/data/calculations/services/forms add separate movement categories. Prisma schema/migration, focused tests, fixture helpers, `scripts/demo-transaction-period.mjs`, its npm command and this documentation complete the change.
 
+## PP-042: Activity and retention
+
+PP-042 is an independently reviewable change on top of PP-039. It includes no PP-043 restore, export-package or offboarding implementation.
+
+Open **Activity and retention** from the signed-in seller menu. `/activity` opens an authorised workspace; `/workspaces/[workspaceId]/activity` keeps the explicit workspace context. Owners can view safe activity metadata, filter by subject type/outcome and open an individual event. An Owner may give a named active Operator an expiring **history-read** grant. Ordinary membership and platform Admin status alone grant no history access. Retention policies, holds, deletion and history-grant management remain Owner-only actions.
+
+The history queries existing canonical records with database counts and stable 100-row pagination. They show actor/principal, workspace, action, internal subject ID, exact version/reference where retained, server event time and outcome. Existing access, task, approval, proof, shop/connection, publication, sync, supplier submission/tracking, case, refund and financial records are reused. Related brief, service-plan, shop-checklist, catalogue, supplier and launch records are also included. Background writes retain the initiating actor from their pinned job/intent. A buyer decision identifies the proof-link principal and exact proof version, without copying the buyer's name or comment. Older records without a retained version are explicitly labelled as such.
+
+Outcomes distinguish **Requested**, **Confirmed success**, **Failed**, **Remote outcome unknown** and **Held or retained**. Queuing, authorising, attempting or sending a request does not imply remote success. A rejected supplier request now records a safe `create_rejected` event; the existing conservative reference reconciliation and no-second-create fence remain in place. A missing paid-only supplier lookup still cannot prove that no pending order exists.
+
+New append-only governance records capture history delegation/revocation, retention decisions and verified private artwork/case-evidence downloads. They accept safe identifiers and version/outcome metadata rather than payload JSON. The Activity DTO excludes buyer names/addresses, personalisation, approval notes, provider response bodies, credentials, private object keys and signed download URLs. Grant reasons and hold reasons are not copied into Activity events. Owner-only retention results retain the documented hold reason where needed to explain why disposal was prevented. Audit timestamps use transaction-local UTC so Date parameters remain exact across British Summer Time; reporting calendar zones elsewhere are unchanged.
+
+Application logging excludes workspace and private legacy routes and all query-bearing request URLs. Server Function arguments and browser-to-terminal forwarding are disabled; the Better Auth logger is explicitly disabled. Existing workers keep their fixed, non-sensitive status/error messages. These settings do not alter the underlying private business evidence or authorised provider payloads.
+
+Owners can configure four data classes and save a preview without deleting anything:
+
+| Data class | Preview and disposal behaviour |
+| --- | --- |
+| Abandoned artwork uploads | Expired, unreferenced **staging bytes** become eligible after the configured cutoff and a minimum 24-hour post-expiry recovery period. Active leases, completed masters and documented holds protect them. |
+| Completed artwork versions | Retained with a documented reference hold; immutable master/rights/downstream references require a separately reviewed disposal process. |
+| Customer case records | Retained with a documented evidence hold; this control does not delete case records or inspection evidence. |
+| Financial records | Retained with a documented history hold; original transaction/price/refund evidence is not deleted by this control. |
+
+Each preview records its cutoff in UTC, policy period, candidate IDs, eligible/protected record counts and referenced-file counts. A separate confirmation starts a durable per-file deletion record. The server rechecks current Owner authority, the policy, references, completion leases and holds immediately before removal under the workspace lock. A hold placed after the preview is honoured and its reason is retained. Each file becomes deleted, held or failed; failed items can be retried on the same run while terminal results are preserved. Repeated clicks and concurrent retries do not count a completed deletion twice. An idempotent staging delete also recovers a crash after storage removal but before its database checkpoint. Upload metadata and audit evidence remain retained; completed originals are never removed.
+
+Activity pages, direct event APIs and the actual private-file response all recheck current database authority. The private master and case-evidence download paths verify the retained bytes and recheck permission after storage returns. Revoking a workspace membership denies a previously issued workspace file URL on its next request and does not remove access to the person's other workspaces. Supplier-bound file capabilities also retain their existing exact-intent and current-authority checks.
+
+Apply the two named additive migrations without an interactive migration-name prompt:
+
+```powershell
+npm run db:migrate:deploy
+npm run db:generate
+```
+
+`20261204050000_audit_retention` adds history grants and append-only safe audit records. `20261204060000_governance_retention` adds retention policies, immutable previews, documented holds, deletion runs/items and retry receipts with workspace/Owner guards. No existing merchant row, credential or private master is deleted by migration. Verification uses disposable databases and leaves the working database unchanged.
+
+The shortest isolated walkthrough is:
+
+```powershell
+npm run demo:activity-retention -- --smoke
+```
+
+The demo creates genuine fixture artwork, proof consent and a rejected supplier request, grants a named Operator history access, then previews two expired staging files. It places a documented hold on the first after preview, confirms deletion and verifies only the second file was removed, once. It then revokes the Operator and verifies that history and the same private master URL are denied while another valid workspace remains usable. It removes its own temporary data and sends no buyer message, supplier order or payment.
+
+For a two-profile UI walkthrough on disposable data: the Owner opens **Activity and retention**, grants the Operator history access and opens an approval or supplier event. Open **Configure retention and preview deletion**, save an abandoned-upload period and choose **Preview retention**. Review the cutoff and two candidate IDs, place a hold on one, then explicitly confirm eligible deletion. Refresh to inspect the deleted/held results and hold reason. In the Operator profile keep an activity detail and private master link open; revoke the workspace member from Settings, then refresh/request both links. Switch to an independently authorised workspace to verify its access remains valid.
+
+Verification: final-source `npm run lint`, `npm run typecheck` and `npm run build` passed. **128 automated checks passed**: 79 workspace-access/title-approval/private-artwork/proof/customer-case/supplier-submission regressions (including two genuine migration-preservation/schema-drift checks), 31 privacy/logging checks, eight unique governance acceptance checks, four audit-guard/BST checks and six retention-boundary checks. The main acceptance run also includes the logging check already counted in the logging group. The five-stage `demo:activity-retention -- --smoke` passed. Coverage includes failed/unknown writes, post-preview holds, partial-storage failure, concurrent retry, append-only audit, April/BST precision, encoded Activity detail keys, direct file-link revocation and an independently active second shared-workspace grant. The full repository-wide suite and live-provider verification were not run.
+
+Final production-build browser verification passed **18 checks** with four screenshots at 1280px/360px. It covered keyboard filters and encoded detail links, refresh/URL persistence, actual Owner policy configuration, the exact UTC/Z cutoff, a two-file preview, a hold added afterwards, one deleted file, same-run confirmation replay with exactly one successful storage DELETE, read-only Operator delegation, direct event/file access and membership revocation. The same Operator retained a separately authorised second shared workspace and its private original. No horizontal overflow, browser errors or external requests were observed. Browser profiles, app/object servers and disposable databases were cleaned up. The working database was not migrated.
+
+Focused governance checks after client generation:
+
+```powershell
+node --conditions=react-server --import tsx --test --test-concurrency=1 tests/governance.integration.test.ts tests/governance-audit-guards.integration.test.ts tests/retention-boundaries.integration.test.ts tests/governance-logging.test.ts tests/auth-logging.test.ts
+```
+
+Changed-file map: `lib/governance/` contains current-authority checks, canonical history projection, safe audit appends, retention/retry services and HTTP/runtime adapters; `components/governance/` and the Activity pages/APIs provide the journey. Seller layout/header/navigation expose it. Private artwork/case download services add safe audit outcomes, the supplier worker adds a rejected-attempt event, and auth/Next logging suppress sensitive request data. Prisma schema/two migrations, focused fixtures/tests, `scripts/demo-activity-retention.mjs`, the npm command and this documentation complete PP-042.
+
 ## Environment settings
 
 Use different databases **and different auth secrets** for local development, Railway development, and production. Keep each environment's secret stable across its own deployments/replicas. Do not copy `.env.local` or its example database credentials to Railway. Real environment files, generated Prisma Client, and database dumps are ignored by Git; `.env.example` contains placeholders/local examples only.

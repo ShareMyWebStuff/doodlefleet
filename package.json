@@ -38,7 +38,8 @@
     "demo:etsy-imports": "node --conditions=react-server --import tsx scripts/demo-etsy-imports.mjs",
     "demo:etsy-publishing": "node --conditions=react-server --import tsx scripts/demo-etsy-publishing.mjs",
     "demo:launch-checklist": "node --conditions=react-server --import tsx scripts/demo-launch-checklist.mjs",
-    "demo:etsy-sync": "node --conditions=react-server --import tsx scripts/demo-etsy-sync.mjs"
+    "demo:etsy-sync": "node --conditions=react-server --import tsx scripts/demo-etsy-sync.mjs",
+    "demo:activity-retention": "node --conditions=react-server --import tsx scripts/demo-activity-retention.mjs"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "3.1183.0",

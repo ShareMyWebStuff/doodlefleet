@@ -9,6 +9,8 @@ import { inspectSupplierPhoto, SUPPLIER_PHOTO_MAX_BYTES, SUPPLIER_PHOTO_MAX_PIXE
 import { getVerifiedWorkspaceActor, lockWorkspace, WorkspaceAccessError, type WorkspaceActor } from "@/lib/workspaces/access";
 import { getCustomerCaseInTransaction, getCustomerReplacementReviewAccess } from "./access";
 import { customerCaseEvent, customerCaseMutationSource } from "./service";
+import { appendGovernanceAudit } from "@/lib/governance/audit";
+import type { ActivityOutcome } from "@/lib/governance/policy";
 
 export const CUSTOMER_CASE_EVIDENCE_MAX_BYTES = SUPPLIER_PHOTO_MAX_BYTES;
 export const CUSTOMER_CASE_EVIDENCE_MAX_PIXELS = SUPPLIER_PHOTO_MAX_PIXELS;
@@ -58,21 +60,27 @@ export function createCustomerCaseEvidenceService(configuration: { database: Pri
   }
   async function download(actor: WorkspaceActor, workspaceId: string, caseValue: string, evidenceValue: string, revisionValue?: string) {
     const caseId = artworkUuid(caseValue, "case ID"), evidenceId = artworkUuid(evidenceValue, "case evidence ID"), revisionId = revisionValue === undefined ? undefined : artworkUuid(revisionValue, "replacement revision ID");
-    async function select() {
-      if (revisionId === undefined) return scoped(actor, workspaceId, caseId, (tx) => ready(tx, workspaceId, caseId, evidenceId));
+    async function select(outcome?:ActivityOutcome) {
+      if (revisionId === undefined) return scoped(actor, workspaceId, caseId, async (tx) => {
+        const row=await ready(tx,workspaceId,caseId,evidenceId);
+        if(outcome){const person=await getVerifiedWorkspaceActor(tx,actor);await appendGovernanceAudit(tx,{workspaceId,actor:person,action:"private_case_evidence_download",subjectType:"case_evidence",subjectId:evidenceId,version:evidenceId,outcome,at:now()});}
+        return row;
+      });
       return database.$transaction(async (tx) => {
         await lockWorkspace(tx, workspaceId);
         const review = await getCustomerReplacementReviewAccess(tx, actor, workspaceId, caseId, revisionId, now());
         if (!review.evidenceIds.includes(evidenceId)) throw new WorkspaceAccessError(404, "This photo is not part of the exact replacement version you may review.");
-        return ready(tx, workspaceId, caseId, evidenceId);
+        const row=await ready(tx,workspaceId,caseId,evidenceId);
+        if(outcome){const person=await getVerifiedWorkspaceActor(tx,actor);await appendGovernanceAudit(tx,{workspaceId,actor:person,action:"private_case_evidence_download",subjectType:"case_evidence",subjectId:evidenceId,version:revisionId,outcome,at:now()});}
+        return row;
       });
     }
     const selected = await select(); let bytes: Buffer;
     try { bytes = await storage.read(selected.objectKey, CUSTOMER_CASE_EVIDENCE_MAX_BYTES); if (bytes.length !== selected.byteSize || sha(bytes) !== selected.sha256) throw new Error(); }
-    catch { throw new WorkspaceAccessError(503, "The private case photo could not be verified. Retry this download later."); }
+    catch { await select("failed");throw new WorkspaceAccessError(503, "The private case photo could not be verified. Retry this download later."); }
     // File I/O holds no database lock. A fresh grant/assignment check after the
     // read catches membership or exact-review revocation while it was in flight.
-    const current = await select();
+    const current = await select("confirmed");
     if (current.id !== selected.id || current.objectKey !== selected.objectKey || current.sha256 !== selected.sha256 || current.byteSize !== selected.byteSize) throw new WorkspaceAccessError(409, "The case photo reference changed. Reopen the exact evidence record.");
     return { bytes, filename: selected.filename, contentType: selected.contentType as ArtworkContentType, sha256: selected.sha256! };
   }

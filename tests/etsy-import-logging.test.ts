@@ -19,6 +19,6 @@ test("PP027 installed Next logging excludes private import previews, source IDs 
     "/api/workspaces/fixture/etsy-imports/links/private-link/eligibility?externalVariationId=123&market=GB",
   ]) assert.equal(ignoreLoggingIncomingRequests({ url }, nextConfig.logging), true, url.split("?")[0]);
   assert.equal(ignoreLoggingIncomingRequests({ url: "/dashboard" }, nextConfig.logging), false);
-  assert.equal(ignoreLoggingIncomingRequests({ url: "/api/workspaces/example/tasks" }, nextConfig.logging), false);
+  assert.equal(ignoreLoggingIncomingRequests({ url: "/api/workspaces/example/tasks" }, nextConfig.logging), true, "PP042 excludes private operational routes from request logs.");
   assert.equal(nextConfig.logging && nextConfig.logging.serverFunctions, false);
 });

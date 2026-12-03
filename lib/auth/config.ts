@@ -35,6 +35,9 @@ export function createPeppyPressAuth(config: AuthConfiguration) {
     baseURL: config.baseURL,
     secret: config.secret,
     trustedOrigins: [config.baseURL],
+    // Authentication errors may carry provider responses, email addresses or
+    // database parameters. Surface bounded API errors rather than raw SDK logs.
+    logger: { disabled: true },
     advanced: {
       ipAddress: {
         // Railway's public HTTP edge replaces X-Real-IP. Never accept an

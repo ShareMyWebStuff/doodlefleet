@@ -24,7 +24,7 @@ test("Next development logging excludes invitation tokens and auth callbacks", (
     `/api/auth/verify-email?token=verification-token&callbackURL=${encodeURIComponent(`/service-invitations/${token}`)}`,
   ]) assert.equal(ignoreLoggingIncomingRequests({ url }, nextConfig.logging), true);
   assert.equal(ignoreLoggingIncomingRequests({ url: "/dashboard" }, nextConfig.logging), false);
-  assert.equal(ignoreLoggingIncomingRequests({ url: "/service/enquiries" }, nextConfig.logging), false);
+  assert.equal(ignoreLoggingIncomingRequests({ url: "/service/enquiries" }, nextConfig.logging), true, "PP042 excludes private operational routes from request logs.");
   assert.equal(nextConfig.logging && nextConfig.logging.serverFunctions, false);
 });
 
@@ -35,6 +35,6 @@ test("Next development logging excludes Etsy state, authorisation codes and prov
     "/api/etsy/callback?state=fixture-state&error=access_denied&error_description=private-provider-message",
     "/api/etsy/callback?state=fixture-state&code=fixture-code&_rsc=example",
   ]) assert.equal(ignoreLoggingIncomingRequests({ url }, nextConfig.logging), true);
-  assert.equal(ignoreLoggingIncomingRequests({ url: "/workspaces/example/shops/example/connections" }, nextConfig.logging), false);
+  assert.equal(ignoreLoggingIncomingRequests({ url: "/workspaces/example/shops/example/connections" }, nextConfig.logging), true, "PP042 excludes private operational routes from request logs.");
   assert.equal(nextConfig.logging && nextConfig.logging.serverFunctions, false, "Server Function arguments must not log OAuth or credential material.");
 });

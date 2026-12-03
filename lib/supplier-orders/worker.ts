@@ -49,7 +49,20 @@ export function createSupplierOrderWorker(configuration:{database:PrismaClient;s
   if(reductions===0)await configuration.hooks?.beforeSend?.(claim);
   let remote:PrintShrimpRemoteOrder;
   try{remote=await withSession(initial.prepared!.scope.actor,initial.intent.workspaceId,initial.intent.shopId,{connectionId:initial.intent.connectionId,generation:initial.intent.connectionGeneration},(session)=>session.create(payload),async()=>{await transaction(claim,async(tx,intent)=>{if(intent.sendStartedAt)throw new SupplierOrderError("send_fence","A supplier create already began for this intent. Reconcile it instead.",409);const current=await fresh(tx,intent),at=now();if(hash(current.effective.snapshot)!==hash(snapshot))throw new SupplierQuantityReduction("Cancellation reduced the prepared supplier payload before send.");await supplierOrderMutationSource(tx,intent.workspaceId,current.scope.actor.id,at);await pinSupplierSendSnapshot(tx,intent,current.effective.snapshot,current.effective.fingerprint,at);await tx.supplierSubmissionIntent.update({where:{id:intent.id},data:{sendStartedAt:at,phase:"sending",updatedAt:at}});await supplierOrderEvent(tx,{workspaceId:intent.workspaceId,intentId:intent.id,event:"send_started",actorId:current.scope.actor.id,actorName:current.scope.actor.name,data:{externalReference:intent.externalReference,snapshotHash:intent.snapshotHash,physicalCopies:snapshot.lines.reduce((sum,line)=>sum+line.quantity,0)},at});});});}
-  catch(error){if(error instanceof SupplierOrderWorkerCrash)throw error;const started=await transaction(claim,async(_tx,intent)=>Boolean(intent.sendStartedAt));if(started)return reconcile(claim);throw error;}
+  catch(error){
+   if(error instanceof SupplierOrderWorkerCrash)throw error;
+   const started=await transaction(claim,async(_tx,intent)=>Boolean(intent.sendStartedAt));
+   if(started){
+    if(error instanceof PrintShrimpOrderError&&error.kind==="rejected")await transaction(claim,async(tx,intent)=>{
+     const person=await owner(tx,intent.workspaceId);
+     await supplierOrderEvent(tx,{workspaceId:intent.workspaceId,intentId:intent.id,event:"create_rejected",actorId:person.id,actorName:person.name,data:{reason:"rejected",snapshotHash:intent.snapshotHash,noSecondCreate:true},at:now()});
+    });
+    // A rejected request is a failed attempt. A missing paid-only lookup still
+    // cannot prove that no pending remote order exists, so keep reconciliation.
+    return reconcile(claim);
+   }
+   throw error;
+  }
   await configuration.hooks?.afterCreate?.(remote,claim);
   return await record(claim,remote);
  }catch(error){if(error instanceof SupplierOrderWorkerCrash)throw error;if(error instanceof SupplierQuantityReduction&&reductions<3)return process(claim,reductions+1);return fail(claim,error);}}

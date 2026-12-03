@@ -7,6 +7,7 @@ import { ArtworkImageError, validateArtworkImage } from "@/lib/artwork/image";
 import { ArtworkStorageError, type ArtworkStorage } from "@/lib/artwork/storage";
 import { artworkFields, artworkId, artworkInteger, artworkText, artworkUuid, missingArtworkRights, normalizeArtworkRights, type ArtworkRightsContent } from "@/lib/artwork/policy";
 import { getVerifiedWorkspaceActor, withWorkspaceAccess, WorkspaceAccessError, type WorkspaceActor } from "@/lib/workspaces/access";
+import { appendGovernanceAudit } from "@/lib/governance/audit";
 
 const rightsInclude = { brief: { select: { id: true, title: true } } } as const;
 const versionInclude = { rightsRevisions: { include: rightsInclude, orderBy: { revision: "desc" as const } } } as const;
@@ -167,8 +168,17 @@ export function createArtworkService(configuration: { database: PrismaClient; st
       try {
         bytes = await storage.read(selected.objectKey, ARTWORK_MAX_BYTES);
         if (bytes.length !== selected.byteSize || createHash("sha256").update(bytes).digest("hex") !== selected.sha256) throw new ArtworkStorageError("unavailable");
-      } catch { throw new WorkspaceAccessError(503, "The retained artwork version could not be verified. Retry its download later."); }
-      await withWorkspaceAccess(database, actor, workspaceId, "artwork:read", async () => undefined);
+      } catch {
+        await withWorkspaceAccess(database, actor, workspaceId, "artwork:read", async (tx) => {
+          const person=await getVerifiedWorkspaceActor(tx,actor);
+          await appendGovernanceAudit(tx,{workspaceId,actor:person,action:"private_artwork_download",subjectType:"artwork",subjectId:id,version:versionId,outcome:"failed",at:now()});
+        });
+        throw new WorkspaceAccessError(503, "The retained artwork version could not be verified. Retry its download later.");
+      }
+      await withWorkspaceAccess(database, actor, workspaceId, "artwork:read", async (tx) => {
+        const person=await getVerifiedWorkspaceActor(tx,actor);
+        await appendGovernanceAudit(tx,{workspaceId,actor:person,action:"private_artwork_download",subjectType:"artwork",subjectId:id,version:versionId,outcome:"confirmed",at:now()});
+      });
       return { bytes, filename: selected.filename, contentType: selected.contentType as ArtworkContentType, sha256: selected.sha256 };
     },
   };

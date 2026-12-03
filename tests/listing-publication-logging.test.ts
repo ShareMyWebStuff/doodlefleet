@@ -15,6 +15,6 @@ test("PP026 installed Next logging excludes private publication settings, exact 
     "/api/workspaces/fixture/listing-library/private-draft/publication/history/private-review",
   ]) assert.equal(ignoreLoggingIncomingRequests({ url }, nextConfig.logging), true, url.split("?")[0]);
   assert.equal(ignoreLoggingIncomingRequests({ url: "/dashboard" }, nextConfig.logging), false);
-  assert.equal(ignoreLoggingIncomingRequests({ url: "/api/workspaces/example/tasks" }, nextConfig.logging), false);
+  assert.equal(ignoreLoggingIncomingRequests({ url: "/api/workspaces/example/tasks" }, nextConfig.logging), true, "PP042 excludes private operational routes from request logs.");
   assert.equal(nextConfig.logging && nextConfig.logging.serverFunctions, false);
 });

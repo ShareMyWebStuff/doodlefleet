@@ -17,6 +17,6 @@ test("PP028 development logging omits private publication approvals, jobs and re
     "/api/workspaces/fixture/publishing/private-job/retry?reconcileListingId=12345",
   ]) assert.equal(ignoreLoggingIncomingRequests({ url }, nextConfig.logging), true, url.split("?")[0]);
   assert.equal(ignoreLoggingIncomingRequests({ url: "/dashboard" }, nextConfig.logging), false);
-  assert.equal(ignoreLoggingIncomingRequests({ url: "/api/workspaces/example/tasks" }, nextConfig.logging), false);
+  assert.equal(ignoreLoggingIncomingRequests({ url: "/api/workspaces/example/tasks" }, nextConfig.logging), true, "PP042 excludes private operational routes from request logs.");
   assert.equal(nextConfig.logging && nextConfig.logging.serverFunctions, false);
 });

@@ -31,6 +31,7 @@ model User {
   orders                Order[]
   marketplaceConnections MarketplaceConnection[]
   adminRoleAudits        AdminRoleAudit[]
+  governanceGrants      GovernanceGrant[]
   personalWorkspace      Workspace?
   workspaceMemberships   WorkspaceMembership[]
   createdWorkspaceTasks  WorkspaceTask[] @relation("WorkspaceTaskCreator")
@@ -116,6 +117,12 @@ model AdminRoleAudit {
 // The unique owner key preserves PP-002 personal workspace provisioning.
 // Delegated grants belong to a workspace, never to the platform role.
 model Workspace {
+  retentionPolicies GovernanceRetentionPolicy[]
+  retentionPreviews GovernanceRetentionPreview[]
+  retentionHolds GovernanceRetentionHold[]
+  retentionDeletions GovernanceRetentionDeletion[]
+  retentionItems GovernanceRetentionItem[]
+  retentionMutations GovernanceRetentionMutation[]
   id        String   @id @default(uuid())
   ownerId   String   @unique @map("owner_id")
   name      String   @default("Personal workspace") @db.VarChar(200)
@@ -132,6 +139,8 @@ model Workspace {
   memberships            WorkspaceMembership[]
   invitations            WorkspaceInvitation[]
   accessAudits           WorkspaceAccessAudit[]
+  governanceGrants       GovernanceGrant[]
+  governanceAudits       GovernanceAudit[]
   tasks                  WorkspaceTask[]
   approvalRequests       ApprovalRequest[]
   launchMilestone        WorkspaceLaunchMilestone?
@@ -4516,4 +4525,135 @@ model TransactionEvent {
  @@unique([workspaceId,requestKey],map:"transaction_events_request_key")
  @@index([workspaceId,shopId,sequence],map:"transaction_events_history_idx")
  @@map("transaction_events")
+}
+
+// PP-042 activity history and explicit read-only delegation.
+model GovernanceGrant {
+ id String @id @default(uuid()) @db.Uuid
+ workspaceId String @map("workspace_id")
+ userId String @map("user_id")
+ action String @default("activity_read") @db.VarChar(32)
+ expiresAt DateTime @map("expires_at") @db.Timestamptz(6)
+ grantedById String @map("granted_by_id")
+ grantedByName String @map("granted_by_name")
+ reason String @db.VarChar(2000)
+ revokedAt DateTime? @map("revoked_at") @db.Timestamptz(6)
+ revokedById String? @map("revoked_by_id")
+ requestKey String @map("request_key") @db.Uuid
+ createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+ workspace Workspace @relation(fields:[workspaceId],references:[id],onDelete:NoAction,onUpdate:NoAction)
+ user User @relation(fields:[userId],references:[id],onDelete:NoAction,onUpdate:NoAction)
+ @@unique([workspaceId,requestKey],map:"governance_grants_request_key")
+ @@index([workspaceId,userId,expiresAt],map:"governance_grants_access_idx")
+ @@map("governance_grants")
+}
+model GovernanceAudit {
+ id String @id @default(uuid()) @db.Uuid
+ sequence BigInt @unique @default(autoincrement())
+ workspaceId String @map("workspace_id")
+ actorId String @map("actor_id")
+ actorName String @map("actor_name")
+ action String @db.VarChar(80)
+ subjectType String @map("subject_type") @db.VarChar(48)
+ subjectId String @map("subject_id") @db.VarChar(200)
+ version String? @db.VarChar(160)
+ outcome String @db.VarChar(16)
+ requestKey String? @map("request_key") @db.Uuid
+ createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+ workspace Workspace @relation(fields:[workspaceId],references:[id],onDelete:NoAction,onUpdate:NoAction)
+ @@unique([workspaceId,requestKey],map:"governance_audits_request_key")
+ @@index([workspaceId,createdAt,id],map:"governance_audits_history_idx")
+ @@map("governance_audits")
+}
+
+
+// PP-042 retention decisions are separate from append-only sensitive history.
+model GovernanceRetentionPolicy {
+ id String @id @default(uuid()) @db.Uuid
+ workspaceId String @map("workspace_id")
+ dataClass String @map("data_class") @db.VarChar(40)
+ days Int
+ revision Int @default(1)
+ actorId String @map("actor_id")
+ actorName String @map("actor_name")
+ createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+ updatedAt DateTime @default(now()) @map("updated_at") @db.Timestamptz(6)
+ @@unique([workspaceId,dataClass],map:"governance_retention_policy_scope_key")
+ @@map("governance_retention_policies")
+ workspace Workspace @relation(fields:[workspaceId],references:[id],onDelete:NoAction,onUpdate:NoAction)
+}
+model GovernanceRetentionPreview {
+ id String @id @default(uuid()) @db.Uuid
+ workspaceId String @map("workspace_id")
+ dataClass String @map("data_class") @db.VarChar(40)
+ policyDays Int @map("policy_days")
+ cutoffAt DateTime @map("cutoff_at") @db.Timestamptz(6)
+ candidates Json @db.JsonB
+ actorId String @map("actor_id")
+ actorName String @map("actor_name")
+ createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+ @@unique([id,workspaceId],map:"governance_retention_previews_scope_key")
+ @@index([workspaceId,createdAt],map:"governance_retention_previews_history_idx")
+ @@map("governance_retention_previews")
+ workspace Workspace @relation(fields:[workspaceId],references:[id],onDelete:NoAction,onUpdate:NoAction)
+ deletion GovernanceRetentionDeletion?
+}
+model GovernanceRetentionHold {
+ id String @id @default(uuid()) @db.Uuid
+ workspaceId String @map("workspace_id")
+ dataClass String @map("data_class") @db.VarChar(40)
+ subjectId String @map("subject_id") @db.VarChar(200)
+ reason String @db.VarChar(2000)
+ actorId String @map("actor_id")
+ actorName String @map("actor_name")
+ releasedAt DateTime? @map("released_at") @db.Timestamptz(6)
+ releasedById String? @map("released_by_id")
+ releaseReason String? @map("release_reason") @db.VarChar(2000)
+ createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+ @@index([workspaceId,dataClass,subjectId],map:"governance_retention_holds_subject_idx")
+ @@map("governance_retention_holds")
+ workspace Workspace @relation(fields:[workspaceId],references:[id],onDelete:NoAction,onUpdate:NoAction)
+}
+model GovernanceRetentionDeletion {
+ id String @id @default(uuid()) @db.Uuid
+ workspaceId String @map("workspace_id")
+ previewId String @unique @map("preview_id") @db.Uuid
+ status String @default("pending") @db.VarChar(16)
+ actorId String @map("actor_id")
+ actorName String @map("actor_name")
+ createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+ completedAt DateTime? @map("completed_at") @db.Timestamptz(6)
+ @@unique([id,workspaceId],map:"governance_retention_deletions_scope_key")
+ @@unique([previewId,workspaceId],map:"governance_retention_deletions_preview_scope_key")
+ @@index([workspaceId,createdAt],map:"governance_retention_deletions_history_idx")
+ @@map("governance_retention_deletions")
+ workspace Workspace @relation(fields:[workspaceId],references:[id],onDelete:NoAction,onUpdate:NoAction)
+ preview GovernanceRetentionPreview @relation(fields:[previewId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction,map:"governance_retention_deletions_preview_fkey")
+ items GovernanceRetentionItem[]
+}
+model GovernanceRetentionItem {
+ id String @id @default(uuid()) @db.Uuid
+ workspaceId String @map("workspace_id")
+ deletionId String @map("deletion_id") @db.Uuid
+ subjectId String @map("subject_id") @db.VarChar(200)
+ status String @default("pending") @db.VarChar(16)
+ reason String @db.VarChar(2000)
+ attempts Int @default(0)
+ completedAt DateTime? @map("completed_at") @db.Timestamptz(6)
+ @@unique([deletionId,subjectId],map:"governance_retention_items_subject_key")
+ @@map("governance_retention_items")
+ workspace Workspace @relation(fields:[workspaceId],references:[id],onDelete:NoAction,onUpdate:NoAction)
+ deletion GovernanceRetentionDeletion @relation(fields:[deletionId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction,map:"governance_retention_items_deletion_fkey")
+}
+model GovernanceRetentionMutation {
+ id String @id @default(uuid()) @db.Uuid
+ workspaceId String @map("workspace_id")
+ requestKey String @map("request_key") @db.Uuid
+ action String @db.VarChar(40)
+ fingerprint String @db.VarChar(64)
+ resultId String? @map("result_id") @db.VarChar(200)
+ createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+ @@unique([workspaceId,requestKey],map:"governance_retention_mutations_request_key")
+ @@map("governance_retention_mutations")
+ workspace Workspace @relation(fields:[workspaceId],references:[id],onDelete:NoAction,onUpdate:NoAction)
 }

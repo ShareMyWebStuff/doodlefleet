@@ -6,6 +6,7 @@ import { requireWorkspacePageSession } from "@/lib/workspaces/pages";
 import { getDatabase } from "@/lib/db";
 import { listAccessibleWorkspaces } from "@/lib/workspaces/access";
 import { hasIntakePermission } from "@/lib/service-desk/access";
+import { getGovernanceService } from "@/lib/governance/runtime";
 import { getTransactionService } from "@/lib/transactions/runtime";
 import { getCustomerCaseService } from "@/lib/customer-cases/runtime";
 import { getSupplierOrderService } from "@/lib/supplier-orders/runtime";
@@ -16,6 +17,7 @@ async function SellerLayoutContent({ children }: { children: React.ReactNode }) 
   const workspaces = await listAccessibleWorkspaces(getDatabase(), user);
   const workspaceRoles = Object.fromEntries(workspaces.map(({ id, role }) => [id, role]));
   const intakeAccess = await hasIntakePermission(getDatabase(), user);
+  const governanceWorkspaceIds = await getGovernanceService().navigation(user);
   const transactionWorkspaceIds = await getTransactionService().navigation(user);
   const caseWorkspaceIds = await getCustomerCaseService().navigation(user);
   const fulfilmentWorkspaceIds = await getSupplierOrderService().navigation(user);
@@ -25,7 +27,7 @@ async function SellerLayoutContent({ children }: { children: React.ReactNode }) 
       <a href="#main-content" className="absolute top-2 left-4 z-50 -translate-y-24 rounded-lg bg-primary px-4 py-3 text-sm font-medium text-primary-foreground focus:translate-y-0">
         Skip to dashboard
       </a>
-      <SellerHeader workspaceRoles={workspaceRoles} platformRole={user.role} intakeAccess={intakeAccess} servicePlanAccess={servicePlanAccess} fulfilmentWorkspaceIds={fulfilmentWorkspaceIds} caseWorkspaceIds={caseWorkspaceIds} transactionWorkspaceIds={transactionWorkspaceIds} />
+      <SellerHeader workspaceRoles={workspaceRoles} platformRole={user.role} intakeAccess={intakeAccess} servicePlanAccess={servicePlanAccess} fulfilmentWorkspaceIds={fulfilmentWorkspaceIds} caseWorkspaceIds={caseWorkspaceIds} transactionWorkspaceIds={transactionWorkspaceIds} governanceWorkspaceIds={governanceWorkspaceIds} />
       <div className="flex flex-1 flex-col">{children}</div>
       <SellerFooter />
     </div>

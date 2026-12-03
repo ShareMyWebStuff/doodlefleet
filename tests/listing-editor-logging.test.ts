@@ -19,6 +19,6 @@ test("PP024 installed Next logging excludes private listing searches, destinatio
     "/api/workspaces/fixture/listing-library/fixture-listing/media/items/private-item/file?download=1&private=example",
   ]) assert.equal(ignoreLoggingIncomingRequests({ url }, nextConfig.logging), true, url.split("?")[0]);
   assert.equal(ignoreLoggingIncomingRequests({ url: "/dashboard" }, nextConfig.logging), false);
-  assert.equal(ignoreLoggingIncomingRequests({ url: "/api/workspaces/example/tasks" }, nextConfig.logging), false);
+  assert.equal(ignoreLoggingIncomingRequests({ url: "/api/workspaces/example/tasks" }, nextConfig.logging), true, "PP042 excludes private operational routes from request logs.");
   assert.equal(nextConfig.logging && nextConfig.logging.serverFunctions, false);
 });
