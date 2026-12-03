@@ -1,0 +1,428 @@
+{
+  "format": "peppypress-pp063-local-verification-v1",
+  "scope": "Disposable local fixtures; pilot environment and live provider latency not verified",
+  "checks": {
+    "lint": "passed",
+    "typecheck": "passed",
+    "productionBuild": "passed",
+    "existingRegressionTests": 78,
+    "focusedMeasurementTests": 10,
+    "keyboardBrowserChecks": 23,
+    "workingDatabaseMigrated": false
+  },
+  "journeys": {
+    "command": "npm run verify:journeys -- --smoke",
+    "results": [
+      {
+        "widthCssPixels": 360,
+        "signInToSavedReopenedDraft": "passed",
+        "mappingHoldResolutionWithUnrelatedHoldPreserved": "passed",
+        "allFourPersistedJobStatesAfterRefresh": "passed"
+      },
+      {
+        "widthCssPixels": 1280,
+        "signInToSavedReopenedDraft": "passed",
+        "mappingHoldResolutionWithUnrelatedHoldPreserved": "passed",
+        "allFourPersistedJobStatesAfterRefresh": "passed"
+      }
+    ],
+    "method": "Chrome keyboard events on normal seller routes; no injected DOM click/focus. Accessibility-tree labels/required/invalid metadata, associated field errors, visible focus/in-viewport checks and allowlisted live-region mutations.",
+    "focusChecks": 57,
+    "accessibilitySnapshots": 8,
+    "safeLiveRegionObservations": 14,
+    "screenshotNames": [
+      "draft-validation-360.png",
+      "draft-reopened-360.png",
+      "mapping-hold-360.png",
+      "mapping-resolved-360.png",
+      "jobs-persisted-360.png",
+      "draft-validation-1280.png",
+      "draft-reopened-1280.png",
+      "mapping-hold-1280.png",
+      "mapping-resolved-1280.png",
+      "jobs-persisted-1280.png"
+    ],
+    "browserErrors": 0,
+    "externalRequests": 0,
+    "checks": [
+      {
+        "name": "Keyboard sign-in reaches seller Home at 360 CSS pixels"
+      },
+      {
+        "name": "Mobile menu closes with Escape and restores its keyboard trigger"
+      },
+      {
+        "name": "draft-validation-360 has no horizontal overflow",
+        "width": 360,
+        "document": 360,
+        "body": 360
+      },
+      {
+        "name": "draft-reopened-360 has no horizontal overflow",
+        "width": 360,
+        "document": 345,
+        "body": 345
+      },
+      {
+        "name": "Draft validation, live save progress, saved identity and keyboard reopen pass at 360 CSS pixels",
+        "workspaceId": "91a66c5e-f06c-424e-9bda-7ff972670303",
+        "listingId": "1ac81ff9-6596-4b19-a270-6acf9e351aac"
+      },
+      {
+        "name": "Mobile menu closes with Escape and restores its keyboard trigger"
+      },
+      {
+        "name": "Contextual hold actions have separate, spaced 44-pixel targets at 360 CSS pixels"
+      },
+      {
+        "name": "mapping-hold-360 has no horizontal overflow",
+        "width": 360,
+        "document": 345,
+        "body": 345
+      },
+      {
+        "name": "mapping-resolved-360 has no horizontal overflow",
+        "width": 360,
+        "document": 345,
+        "body": 345
+      },
+      {
+        "name": "Keyboard mapping correction survives refresh; resolved/open text and independent holds remain correct at 360 CSS pixels",
+        "workspaceId": "91a66c5e-f06c-424e-9bda-7ff972670303",
+        "orderId": "b184302a-a7a8-4ddd-b07f-8548a7738185",
+        "lineId": "5dec3158-ad07-4e34-8629-589785601e86",
+        "resolvedHoldId": "6fdf4783-7c27-4c2b-8642-df84cf6b02aa",
+        "retainedHoldId": "6b20d383-9aa1-461c-bd7d-c1a0292e5a78"
+      },
+      {
+        "name": "Mobile menu closes with Escape and restores its keyboard trigger"
+      },
+      {
+        "name": "jobs-persisted-360 has no horizontal overflow",
+        "width": 360,
+        "document": 345,
+        "body": 345
+      },
+      {
+        "name": "Waiting, in progress, completed and failed states survive Jobs refresh at 360 CSS pixels",
+        "workspaceId": "91a66c5e-f06c-424e-9bda-7ff972670303",
+        "records": [
+          {
+            "jobId": "01081c47-928a-482e-96e5-90201c57e376",
+            "status": "completed"
+          },
+          {
+            "jobId": "7e5c0541-5b26-420c-9aa7-6d6a3bbd915a",
+            "status": "failed"
+          },
+          {
+            "jobId": "d939bc07-2efb-40cf-9b0d-b15c73954069",
+            "status": "running"
+          },
+          {
+            "jobId": "2ef1782a-4a57-4869-a239-ee0b9fdb1908",
+            "status": "queued"
+          }
+        ]
+      },
+      {
+        "name": "Keyboard sign-in reaches seller Home at 1280 CSS pixels"
+      },
+      {
+        "name": "draft-validation-1280 has no horizontal overflow",
+        "width": 1280,
+        "document": 1265,
+        "body": 1265
+      },
+      {
+        "name": "draft-reopened-1280 has no horizontal overflow",
+        "width": 1280,
+        "document": 1265,
+        "body": 1265
+      },
+      {
+        "name": "Draft validation, live save progress, saved identity and keyboard reopen pass at 1280 CSS pixels",
+        "workspaceId": "3e3e728e-44fc-4113-97e6-fe2f3d7329ff",
+        "listingId": "4443c138-abb5-4848-a96e-6d50223bf33f"
+      },
+      {
+        "name": "Contextual hold actions have separate, spaced 44-pixel targets at 1280 CSS pixels"
+      },
+      {
+        "name": "mapping-hold-1280 has no horizontal overflow",
+        "width": 1280,
+        "document": 1265,
+        "body": 1265
+      },
+      {
+        "name": "mapping-resolved-1280 has no horizontal overflow",
+        "width": 1280,
+        "document": 1265,
+        "body": 1265
+      },
+      {
+        "name": "Keyboard mapping correction survives refresh; resolved/open text and independent holds remain correct at 1280 CSS pixels",
+        "workspaceId": "3e3e728e-44fc-4113-97e6-fe2f3d7329ff",
+        "orderId": "cb99486f-e27e-49e7-ab35-fe1f500a0967",
+        "lineId": "2511cf73-9bb0-4e24-9a66-54d1115ec75b",
+        "resolvedHoldId": "9cba4daf-85a5-4229-9dd4-3f8342b3705a",
+        "retainedHoldId": "960f83a5-3367-40f0-b718-717184114a5f"
+      },
+      {
+        "name": "jobs-persisted-1280 has no horizontal overflow",
+        "width": 1280,
+        "document": 1265,
+        "body": 1265
+      },
+      {
+        "name": "Waiting, in progress, completed and failed states survive Jobs refresh at 1280 CSS pixels",
+        "workspaceId": "3e3e728e-44fc-4113-97e6-fe2f3d7329ff",
+        "records": [
+          {
+            "jobId": "7395e0b0-8f6f-49da-b125-bf321c156f03",
+            "status": "completed"
+          },
+          {
+            "jobId": "2ac27e75-8f28-4efe-8444-cc2a1af2e842",
+            "status": "failed"
+          },
+          {
+            "jobId": "ab55c110-af47-4b34-8569-78c8413523b9",
+            "status": "running"
+          },
+          {
+            "jobId": "45c157f6-19bd-407c-9c3b-eddbf45c59c6",
+            "status": "queued"
+          }
+        ]
+      }
+    ],
+    "manualChecks": [
+      "NVDA/JAWS or VoiceOver spoken announcements and reading order",
+      "High-contrast/forced-colours and text zoom",
+      "Touchscreen and magnification behaviour"
+    ],
+    "scopeNote": "Keyboard evidence covers the final auth/listing/order controls and persisted Jobs states. Explicit UTC timestamp display is additionally covered by BST/fold precision regressions.",
+    "runtimeCleaned": true
+  },
+  "listingBenchmark": {
+    "format": "peppypress-listing-baseline-v1",
+    "label": "final",
+    "scope": "local production-build baseline; pilot environment not measured",
+    "observedFrom": "2026-12-03T20:33:16.267Z",
+    "observedUntil": "2026-12-03T20:33:21.526Z",
+    "workspaceId": "3cfa0c51-0e69-484a-8a15-f4c56ae8e6bf",
+    "fixture": {
+      "listingCount": 1000,
+      "products": 20,
+      "variants": 40,
+      "approvedPriceVersions": 40,
+      "shops": 2,
+      "stages": {
+        "legacyTitleOnly": 250,
+        "productLinked": 250,
+        "destinationAndCopy": 250,
+        "offeredVariantsAndApprovedPrices": 250
+      },
+      "physicalAndDigitalMixedInEveryLinkedStage": true,
+      "bothShopsMixedInEveryDestinationStage": true,
+      "allAwaitDestinationMedia": true
+    },
+    "environment": {
+      "node": "v24.10.0",
+      "next": "16.4.6",
+      "postgres": "18.6",
+      "os": "win32 10.0.19045",
+      "cpu": "Intel(R) Xeon(R) W-2135 CPU @ 3.70GHz",
+      "logicalCPUs": 12,
+      "memoryGiB": 63.68,
+      "transport": "HTTP over loopback; local PostgreSQL, no proxy or Railway",
+      "sharedHostLoad": "Local workstation; other process load is not reserved or controlled",
+      "buildId": "HpLcS6hGag5eH5g6dvsxk"
+    },
+    "request": {
+      "path": "/workspaces/3cfa0c51-0e69-484a-8a15-f4c56ae8e6bf/listings",
+      "samples": 30,
+      "concurrency": 1,
+      "warmups": 5,
+      "cache": "Fresh HTTP requests; no browser/router cache; Cache-Control no-cache and fetch no-store. Production static shell may be reused; user/session/database authorization is current. Node modules, DB connections and PostgreSQL buffers warm after warm-up. OS caches not flushed.",
+      "ttfb": {
+        "count": 30,
+        "p50Ms": 3.8,
+        "p95Ms": 7.57,
+        "minMs": 3.22,
+        "maxMs": 11
+      },
+      "authenticatedHtmlComplete": {
+        "count": 30,
+        "p50Ms": 162.62,
+        "p95Ms": 235.93,
+        "minMs": 147.9,
+        "maxMs": 276.68
+      },
+      "responseBytes": {
+        "min": 111688,
+        "max": 114141
+      },
+      "errors": 0,
+      "errorRate": 0,
+      "targetMs": 2000,
+      "targetComparedTo": "Complete authenticated first-page HTML stream, not the earlier static-shell TTFB",
+      "targetMet": true
+    },
+    "serviceSegment": {
+      "description": "Direct current-authority library read including batched completeness assessment; same database/data, separately sampled",
+      "count": 10,
+      "p50Ms": 63.13,
+      "p95Ms": 106.45,
+      "minMs": 55.18,
+      "maxMs": 106.45
+    },
+    "externalRequestsOnListingPath": 0,
+    "separateProviderMeasurement": {
+      "scope": "Local deterministic HTTP fixture through the installed Etsy provider client; not live Etsy latency",
+      "operation": "verify identity and shop (two sequential read-only requests)",
+      "observedFrom": "2026-12-03T20:33:22.225Z",
+      "observedUntil": "2026-12-03T20:33:24.066Z",
+      "cache": "No response cache or TLS/DNS latency; HTTP loopback connections may be reused",
+      "injectedDelayPerEndpointMs": 25,
+      "count": 30,
+      "p50Ms": 61.03,
+      "p95Ms": 62.42,
+      "minMs": 59.87,
+      "maxMs": 67.3,
+      "samplesRequested": 30,
+      "requests": 60,
+      "errors": 0,
+      "errorRate": 0,
+      "liveProviderVerification": "Not run; requires authorised merchant credentials and pilot networking"
+    },
+    "telemetryPrivacy": {
+      "capturedValues": "Numeric timings/counts, static operation labels, workspace UUID and timestamps only; no emails, credentials, title/copy, buyer data or file bytes",
+      "capturedPrivateValueCount": 0
+    },
+    "cleanup": true
+  },
+  "serviceBaseline": {
+    "mode": "local fixture baseline",
+    "observedAt": "2026-12-03T19:52:57.237Z",
+    "window": {
+      "from": "2026-12-03T18:52:57.237Z",
+      "to": "2026-12-03T19:52:57.237Z",
+      "hours": 1
+    },
+    "environment": {
+      "node": "v24.10.0",
+      "platform": "win32",
+      "architecture": "x64",
+      "storage": "private in-memory fixture adapter",
+      "masterPixels": {
+        "width": 72,
+        "height": 90
+      },
+      "renderer": "actual Sharp preview",
+      "concurrency": 1,
+      "successfulRenders": 10,
+      "injectedStorageFailures": 1,
+      "externalRequests": 0
+    },
+    "render": {
+      "states": {
+        "queued": 0,
+        "running": 0,
+        "completed": 10,
+        "failed": 1
+      },
+      "queueWait": {
+        "samples": 11,
+        "p50Ms": 418,
+        "p95Ms": 837,
+        "maxMs": 837
+      },
+      "eligibleQueueWait": {
+        "samples": 11,
+        "p50Ms": 418,
+        "p95Ms": 837,
+        "maxMs": 837
+      },
+      "duration": {
+        "samples": 11,
+        "p50Ms": 73,
+        "p95Ms": 84,
+        "maxMs": 84
+      },
+      "attempts": {
+        "completed": 10,
+        "failed": 1,
+        "abandoned": 0,
+        "running": 0,
+        "errorRatePercent": 9.090909090909092
+      },
+      "legacyUnmeasured": 0
+    },
+    "sync": {
+      "lastSuccessfulAt": null,
+      "ageMs": null,
+      "confirmedSources": 0,
+      "passes": {
+        "completed": 0,
+        "failed": 0
+      },
+      "errorRatePercent": null
+    },
+    "unassignedFailures": {
+      "count": 1,
+      "oldest": {
+        "subjectType": "render",
+        "subjectId": "2fb84c5c-994e-4c8c-b2cd-4d25fb3bf512",
+        "observedAt": "2026-12-03T19:52:57.111Z",
+        "href": "/workspaces/9435fcda-ff5e-4bc2-9ec2-35fd640c2214/jobs/8704ead1-939c-494e-9e0f-b5ed3dbc0625",
+        "ageMs": 126
+      },
+      "basis": "Open failure without an active explicitly assigned follow-up task. Requester attribution is not assignment. Age starts at the occurrence's first server observation, not an inferred failure time."
+    },
+    "limitations": [
+      "Window is UTC [from, to). Queue percentiles cover attempts started in the window; duration/error rates cover attempts finished in it. Current state counts are not restricted to the window.",
+      "Queue wait includes retry backoff. Eligible queue wait excludes scheduled backoff. Render duration covers the worker's claim through verified storage readback, not just CPU image processing.",
+      "Abandoned leases are recorded separately and excluded from render-duration and failed/(completed+failed) error-rate samples. Pre-migration or invalid-clock attempts remain unmeasured.",
+      "Private buyer-proof renders are excluded. Merchant sync aggregates are Owner-only; their freshness is the latest confirmed listing field/publication/receipt reconciliation, not a connection health check or every shop's freshness.",
+      "Sync error rate counts completed versus failed/partial/needs-attention sync passes in the window, including retries. No numeric target is configured for these operational baselines."
+    ]
+  },
+  "notRun": [
+    "Full repository-wide suite",
+    "Pilot/Railway deployment benchmark",
+    "Live Etsy provider latency",
+    "NVDA/JAWS/VoiceOver spoken announcements and reading order",
+    "Forced-colour/high-contrast, text zoom, touchscreen and magnification checks"
+  ],
+  "changedFiles": [
+    "README.md",
+    "app/(seller)/workspaces/[workspaceId]/jobs/page.tsx",
+    "app/api/workspaces/[workspaceId]/service-measurements/route.ts",
+    "components/auth/auth-forms.tsx",
+    "components/listings/forms.tsx",
+    "components/orders/readiness.tsx",
+    "components/render-jobs/progress.tsx",
+    "components/render-jobs/status.ts",
+    "components/service-measurements/presentation.tsx",
+    "components/suppliers/shared.tsx",
+    "docs/verification/pp063-local-results.json",
+    "lib/render-jobs/worker.ts",
+    "lib/service-measurements/policy.ts",
+    "lib/service-measurements/render-attempt.ts",
+    "lib/service-measurements/runtime.ts",
+    "lib/service-measurements/service.ts",
+    "package.json",
+    "prisma/migrations/20261204100000_service_measurements/migration.sql",
+    "prisma/schema.prisma",
+    "scripts/accessibility-journeys.mjs",
+    "scripts/benchmark-listing-library.mjs",
+    "scripts/demo-service-measurements.mjs",
+    "tests/helpers/accessibility-fixtures.ts",
+    "tests/helpers/listing-benchmark-fixtures.ts",
+    "tests/helpers/service-measurements-fixtures.ts",
+    "tests/service-measurements.integration.test.ts",
+    "tests/service-measurements.test.ts"
+  ]
+}

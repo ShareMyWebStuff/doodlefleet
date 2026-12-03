@@ -17,6 +17,7 @@ import { renderSceneArtwork, SCENE_MAX_BYTES, SCENE_RENDERER_VERSION, SceneRende
 import { BUYER_PROOF_RENDERER_VERSION, BUYER_PROOF_PREVIEW_KIND, isBuyerProofRender, normalizeBuyerProofRenderSettings } from "@/lib/buyer-proofs/render-settings";
 import { buyerProofRenderSourceInTransaction, BuyerProofRenderError } from "@/lib/buyer-proofs/render-source";
 import { renderPersonalisationProduction, PersonalisationRenderError } from "@/lib/personalisation/renderer";
+import { finishRenderMeasurement, startRenderMeasurement } from "@/lib/service-measurements/render-attempt";
 
 export type RenderClaim = { id: string; workspaceId: string; leaseId: string; outputKey: string; inputVersion: ArtworkVersion };
 export type RenderProcessResult = { id: string; status: "completed" | "queued" | "failed" | "lost" };
@@ -50,6 +51,7 @@ export function createRenderWorker(configuration: {
   function now() { const value = new Date(clock().getTime()); if (!Number.isFinite(value.getTime())) throw new Error("A valid worker time is required."); return value; }
   function due(row: ArtworkRender, at: Date) { return (row.status === "queued" && row.nextAttemptAt <= at) || (row.status === "running" && row.leaseExpiresAt !== null && row.leaseExpiresAt <= at); }
   async function failWithoutLease(tx: Prisma.TransactionClient, row: ArtworkRender, message: string, at: Date) {
+    await finishRenderMeasurement(tx, row.workspaceId, row.id, row.leaseId, "failed", at);
     await tx.artworkRender.update({ where: { id: row.id }, data: { status: "failed", leaseId: null, leaseExpiresAt: null, lastError: message, updatedAt: at } });
   }
   async function current(tx: Prisma.TransactionClient, claim: RenderClaim): Promise<{ row: StoredRender | null; revoked: boolean }> {
@@ -76,6 +78,7 @@ export function createRenderWorker(configuration: {
         status: terminal ? "failed" : "queued", leaseId: null, leaseExpiresAt: null, lastError: message,
         nextAttemptAt: new Date(at.getTime() + Math.min(retryDelayMs * 2 ** Math.max(0, row.retryAttempt - 1), 300_000)), updatedAt: at,
       } });
+      await finishRenderMeasurement(tx, row.workspaceId, row.id, claim.leaseId, "failed", at);
       return { id: claim.id, status: terminal ? "failed" : "queued" };
     });
   }
@@ -93,6 +96,7 @@ export function createRenderWorker(configuration: {
         const row = await tx.artworkRender.findUnique({ where: { id: candidate.id }, include: { inputVersion: true } });
         const checkedAt = now();
         if (!row || !due(row, checkedAt)) return null;
+        if (row.status === "running" && row.leaseExpiresAt) await finishRenderMeasurement(tx, row.workspaceId, row.id, row.leaseId, "abandoned", row.leaseExpiresAt);
         const kind = row.settings && typeof row.settings === "object" && !Array.isArray(row.settings) ? row.settings.kind : null;
         if (isBuyerProofRender(row.settings)) {
           try {
@@ -107,6 +111,7 @@ export function createRenderWorker(configuration: {
         const leaseId = randomUUID();
         const claimLeaseMs = configuration.leaseMs ?? (kind === "scene" ? 900_000 : kind === "print-preview" || kind === "print-full" || isBuyerProofRender(row.settings) ? 480_000 : leaseMs);
         await tx.artworkRender.update({ where: { id: row.id }, data: { status: "running", leaseId, leaseExpiresAt: new Date(checkedAt.getTime() + claimLeaseMs), attemptCount: { increment: 1 }, retryAttempt: { increment: 1 }, lastError: null, updatedAt: checkedAt } });
+        await startRenderMeasurement(tx, row, leaseId, checkedAt);
         return { id: row.id, workspaceId: row.workspaceId, leaseId, outputKey: row.outputKey, inputVersion: row.inputVersion };
       });
       if (selected) return selected;
@@ -224,6 +229,7 @@ export function createRenderWorker(configuration: {
           status: "completed", outputByteSize: verified.byteSize, outputWidth: verified.width, outputHeight: verified.height, outputSha256: verified.sha256, outputContentType: contentType, completedAt,
           leaseId: null, leaseExpiresAt: null, lastError: null, updatedAt: completedAt,
         } });
+        if (updated.count === 1) await finishRenderMeasurement(tx, row.workspaceId, row.id, claimed.leaseId, "completed", completedAt);
         return { id: claimed.id, status: updated.count === 1 ? "completed" : "lost" };
       });
     } catch (error) { return failure(claimed, error); }

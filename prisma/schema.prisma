@@ -117,6 +117,7 @@ model AdminRoleAudit {
 // The unique owner key preserves PP-002 personal workspace provisioning.
 // Delegated grants belong to a workspace, never to the platform role.
 model Workspace {
+  renderAttemptMeasurements RenderAttemptMeasurement[]
   operationalAlertsCheckedAt DateTime? @map("operational_alerts_checked_at") @db.Timestamptz(6)
   operationalAlerts OperationalAlert[]
   operationalAlertPreferences OperationalAlertPreference[]
@@ -1400,6 +1401,7 @@ model RenderJob {
 }
 
 model ArtworkRender {
+  measurements RenderAttemptMeasurement[]
   id String @id @default(uuid()) @db.Uuid
   workspaceId String @map("workspace_id")
   artworkId String @map("artwork_id")
@@ -4832,4 +4834,24 @@ model OperationalAlertDelivery {
   @@unique([alertId,recipientId,channel],map:"operational_alert_deliveries_once_key")
   @@index([status,createdAt],map:"operational_alert_deliveries_queue_idx")
   @@map("operational_alert_deliveries")
+}
+
+
+// PP-063 safe timing metadata. Each real worker lease is one attempt; terminal
+// timestamps/outcomes are immutable and contain no render or buyer payload.
+model RenderAttemptMeasurement {
+  id String @id @default(uuid()) @db.Uuid
+  workspaceId String @map("workspace_id")
+  renderId String @map("render_id") @db.Uuid
+  leaseId String @map("lease_id") @db.Uuid
+  queuedAt DateTime @map("queued_at") @db.Timestamptz(6)
+  eligibleAt DateTime @map("eligible_at") @db.Timestamptz(6)
+  startedAt DateTime @map("started_at") @db.Timestamptz(6)
+  finishedAt DateTime? @map("finished_at") @db.Timestamptz(6)
+  outcome String @default("running") @db.VarChar(16)
+  workspace Workspace @relation(fields:[workspaceId],references:[id],onDelete:NoAction,onUpdate:NoAction)
+  render ArtworkRender @relation(fields:[renderId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+  @@unique([renderId,leaseId],map:"render_attempt_measurements_lease_key")
+  @@index([workspaceId,startedAt],map:"render_attempt_measurements_window_idx")
+  @@map("render_attempt_measurements")
 }

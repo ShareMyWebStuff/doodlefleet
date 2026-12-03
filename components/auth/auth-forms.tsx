@@ -124,6 +124,7 @@ export function SignInForm({ googleEnabled }: { googleEnabled: boolean }) {
           <input id="password" name="password" type="password" autoComplete="current-password" required maxLength={128} disabled={busy} className={inputClassName} />
         </label>
         <Message error={error || (searchParams.has("error") ? "Sign-in could not be completed. Please try again." : "")} success={searchParams.get("reset") === "success" ? "Your password has been reset. Sign in with your new password." : undefined} />
+        <p role="status" aria-live="polite" aria-atomic="true" className="text-sm">{busy ? "Signing in..." : ""}</p>
         <SubmitButton busy={busy}>Log in</SubmitButton>
       </form>
       <div className="flex flex-wrap justify-between gap-3 text-sm">

@@ -1,5 +1,6 @@
 "use client";
 
+import { renderStatusLabels } from "./status";
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -16,7 +17,7 @@ type Item = {
   result: { contentType: string; byteSize: number; width: number; height: number; sha256: string } | null; canRetry: boolean;
 };
 type Detail = { access: { id: string; name: string }; job: Job; items: Item[]; permissions: { canQueue: boolean } };
-const labels: Record<string, string> = { queued: "Queued", running: "Running", completed: "Completed", failed: "Failed" };
+const labels = renderStatusLabels;
 function active(job: Job) { return job.counts.queued + job.counts.running > 0; }
 export function JobsRefresh({ enabled }: { enabled: boolean }) {
   const router = useRouter();

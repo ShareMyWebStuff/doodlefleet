@@ -2773,6 +2773,121 @@ Final production browser verification passed **16 checks** with six screenshots 
 
 Changed-file map: `lib/operational-alerts/` provides safe source projections, current authority, occurrence reconciliation, preferences, durable notification delivery and HTTP/runtime adapters. New alert/preference pages/APIs and `components/operational-alerts/` extend Jobs and alerts. Seller navigation, workspace switching and Settings expose the flow; the sync recovery button names uncertain outcomes explicitly. Prisma schema/migration, worker scripts, npm/environment settings, fixtures/tests and this documentation complete PP-044.
 
+## PP-063 - Accessible journeys and service measurements
+
+The seller journeys use the existing sign-in, listing library/editor, All orders, variant mapping and Jobs and alerts routes. No test-only page or additional seller workflow was introduced.
+
+Accessibility changes:
+
+- A blank title-only listing now gives a persistent, field-associated error, marks the title invalid and returns focus to that field. Choosing a product still permits its title as the default. Server validation remains authoritative.
+- Draft creation now opens a fresh authenticated server document after saving. The keyboard regression reproduced a stalled client transition despite a successfully saved record; the targeted navigation avoids that stale loading screen without requiring a manual reload.
+- Draft creation/editor saves and sign-in expose live progress. Shared supplier feedback keeps its alert/status regions mounted and announces changes; field errors can point to their own description ID.
+- Each order-hold action names the affected SKU and issue, with separate links and 44px minimum targets. Hold anchors are focusable and status is expressed in text, including Open, Resolved, On hold and Ready. Resolved holds label their retained message and guidance as Original issue and Original next action.
+- Render states use Waiting (queued), In progress, Completed and Failed text in Jobs and alerts and job detail. They are rebuilt from persisted source records after refresh.
+
+### Repeat the keyboard journeys
+
+After installing dependencies and applying the migration below, use a production build and Chrome:
+
+```powershell
+npm run build
+npm run verify:journeys -- --smoke
+```
+
+`CHROME_PATH` can select an installed Chrome executable; the default is the existing Windows Chrome installation. The command creates and removes its own PostgreSQL databases, local private storage and isolated browser profiles. It blocks live provider traffic and never reads a business database. Do not regenerate Prisma or rebuild while the verification process is running on Windows.
+
+At both 360 and 1280 CSS pixels it signs in through the ordinary form using keyboard events, navigates with Tab/Enter/Space, submits an invalid draft, corrects it, saves it and reopens the same record. It checks accessible control names and required/invalid metadata through Chrome's accessibility tree, field/error associations, focus-visible styles and viewport bounds. Explicit Tab-order assertions cover email-to-password and source-product-to-title; focus traces record the rest of the route. The mobile menu is opened and closed by keyboard, with Escape returning focus to its trigger. All seller interactions use keyboard input, not injected DOM clicks or focus.
+
+The order journey starts from seller navigation and All orders, finds the held SKU, follows its specific action and saves a compatible supplier mapping on the normal variant page. Returning and refreshing records the mapping hold as Resolved while preserving the same unrelated wording hold and the ready sibling. The nursery line correctly remains On hold because its wording still needs attention. Both viewport runs also refresh Jobs and alerts and assert all four genuine persisted job states.
+
+The report contains screenshots, safe focus traces, accessibility metadata and an allowlisted live-region mutation timeline. This verifies browser semantics and text changes, not actual speech. NVDA/JAWS or VoiceOver announcements and reading order, high-contrast/forced colours, text zoom, touchscreen keyboards and magnification still require manual assistive-technology checks. The evidence covers these journeys rather than a site-wide WCAG certification.
+
+Recorded production-browser outcomes:
+
+| Journey | 360 CSS pixels | 1280 CSS pixels |
+| --- | --- | --- |
+| Keyboard sign-in, validation correction, actual draft save and reopen of the same ID | Passed | Passed |
+| Find SKU hold, correct supplier mapping, refresh, retain unrelated hold and ready sibling | Passed | Passed |
+| Waiting/in-progress/completed/failed Jobs states survive an actual document refresh | Passed | Passed |
+
+The final run passed **23 browser checks**, including **57 visible-focus/in-viewport checks**, eight accessibility-tree snapshots, 14 allowlisted live-region observations and ten screenshots. Mobile Escape restored the menu trigger; the desktop uses static navigation rather than that dialog. Field-associated error focus, actual editor saves, separated 44px hold actions and historical resolved labels were verified. Browser errors and external requests were both zero. The runner fails if successful creation needs a diagnostic manual reload; the corrected journey needed none. All owned fixture databases, servers, storage adapters and Chrome profiles were cleaned.
+
+### Listing library benchmark
+
+Run the benchmark against the production build, separately from browser tests and render fixtures:
+
+```powershell
+npm run benchmark:listings -- --label local --samples 30 --warmups 5
+```
+
+It creates 1,000 representative drafts in one disposable workspace: 250 title-only, 250 product-linked, 250 with destination/copy, and 250 with offered variants and approved prices. The linked stages span physical/digital products, and the destination stages cover two shops, across 20 products, 40 SKUs and 40 approved price revisions. All drafts still await destination media. It signs in through the normal HTTP auth endpoint and measures the first normal `/workspaces/[workspaceId]/listings` page, including the completed authenticated HTML stream. Static-shell time to first byte is reported separately so it cannot conceal delayed authenticated content. A separate direct service segment includes current-authority reads and completeness assessment.
+
+The command uses 5 excluded warm-ups followed by 30 sequential full-document requests. There is no browser/router cache; requests specify no-cache/no-store. The production static shell can be reused, Node modules/connections/PostgreSQL buffers are warm, OS caches are not flushed and the shared host is not reserved. Each response must contain the authenticated library and its 1,000-record total. The report includes sample counts, errors, response sizes, build ID, UTC window, hardware/software and nearest-rank p95. No listing title/copy, buyer payload, file bytes or credential is serialized as measurement data.
+
+Provider latency is a separate measurement through the installed Etsy client against a local HTTP fixture, with two sequential identity/shop reads and an explicit 25 ms delay per endpoint. Its error count and observation window are separate. It is not live Etsy latency, and nothing is subtracted from the listing result: that page makes no external request. Pilot/Railway networking, real provider latency, cold starts, concurrent users and browser image/LCP timing remain open deployment measurements.
+
+The final production-build **local baseline** on 2026-12-03 was:
+
+| Measurement | Result |
+| --- | --- |
+| Complete authenticated first-page HTML, 30 samples | p50 162.62 ms; **p95 235.93 ms**; maximum 276.68 ms |
+| Static-shell time to first byte, same samples | p95 7.57 ms; not used to assess the authenticated-page target |
+| HTTP/content errors | **0/30** |
+| Proposed p95 target below 2,000 ms, excluding external requests | **Passed locally**; external requests on the listing path: 0 |
+| Separately sampled library service/assessment, 10 samples | p95 106.45 ms |
+| Separate Etsy HTTP fixture, 30 samples | p95 62.42 ms; errors 0/30; deliberately delayed fixture, not live Etsy |
+
+Environment: Node 24.10.0, Next 16.4.6, PostgreSQL 18.6, Windows 10.0.19045, Xeon W-2135 at 3.70 GHz, 12 logical CPUs and 63.68 GiB RAM. The page sample window was `2026-12-03T20:33:16.267Z` to `20:33:21.526Z`; provider samples were separate at `20:33:22.225Z` to `20:33:24.066Z`. These are warmed, single-user loopback observations on a shared developer machine. The target was not missed, so no speculative performance fix was made. Pilot-environment verification remains open.
+
+### Operational measurements in Jobs and alerts
+
+Owners and Operators can inspect service measurements on Jobs and alerts, with a selected UTC observation window. The protected endpoint is `/api/workspaces/[workspaceId]/service-measurements?hours=24`. Operator aggregates cover ordinary private renders only; merchant sync aggregates are Owner-only. Reviewers receive no aggregate grant. Access and source permissions are checked on every request, including after membership revocation.
+
+The additive `20261204100000_service_measurements` migration adds only render-attempt metadata and reverse Prisma relations. No existing scalar value is changed. Apply it without an interactive migration-name prompt:
+
+```powershell
+npm run db:migrate:deploy
+npm run db:generate
+```
+
+The worker records workspace/render/lease IDs and queued, eligible, started and terminal UTC timestamps at actual execution boundaries. It records a completed attempt only after the existing verified output-storage readback. Manual/automatic retries retain separate measurements, and an expired lease becomes Abandoned rather than a fabricated successful duration. Terminal evidence is immutable and duplicate finalization cannot count an attempt twice. Earlier or invalid-clock attempts remain unmeasured. Private buyer-proof processing is excluded.
+
+The definitions shown alongside the measurements are:
+
+| Measurement | Definition |
+| --- | --- |
+| Queue wait | Attempt start minus its actual queue event; includes scheduled retry backoff. |
+| Eligible queue wait | Attempt start minus the later of queueing and scheduled eligibility; excludes backoff. |
+| Render duration | Claim through verified output readback, including private storage; not CPU-only image time. |
+| Render error rate | Failed / (completed + failed) attempts finished in the UTC window; retries are separate attempts and abandoned leases are reported separately. |
+| Sync freshness | Latest confirmed field baseline, publication or receipt reconciliation; a connection health check does not count. This is workspace freshness rather than every shop's freshness. |
+| Sync error rate | Failed/partial/needs-attention versus completed sync passes observed in the window, including retries. |
+| Oldest unassigned failure | First server observation of an open failure without an active explicitly assigned follow-up task. Requester attribution is not assignment. |
+
+Measurement timestamps display explicit UTC seconds and milliseconds, including during BST and the repeated autumn local hour. Current state counts are not restricted to the window. Queue percentiles use attempts started in it; terminal durations/error rates use attempts finished in it. Empty samples, unknown sync freshness and known zero are distinct. No PRD numeric target is configured for queue wait, render duration, sync freshness, unassigned-failure age or error rates; these are baselines.
+
+Telemetry stores only IDs, timestamps and constrained outcomes, and exposes aggregates plus authorised internal references. It never copies buyer names, addresses, personalisation, filenames, settings, raw errors, credentials, private URLs or file contents. Existing protected workflow evidence stays separate from telemetry. Privacy tests seed such values and verify their absence from measurement records/responses and captured application logs.
+
+To repeat an actual local worker baseline with ten small Sharp renders and one intentionally injected storage failure:
+
+```powershell
+npm run demo:service-measurements -- --smoke
+```
+
+The measured fixture uses 72 x 90 RGBA masters, the private in-memory adapter and concurrency 1. On this run, the 11 attempts had queue p95 **837 ms**, eligible-queue p95 **837 ms**, render p95 **84 ms**, and a **9.09%** error rate from the one injected failure. The first-observed unassigned-failure age was **126 ms**. Its UTC window was `2026-12-03T18:52:57.237Z` to `2026-12-03T19:52:57.237Z`. No sync had occurred, so sync freshness was explicitly unavailable. These tiny local fixtures establish measurement behavior, not print-size or production performance targets. A separate controlled-clock test verifies an exact known sync age and a 50% two-pass sync error rate.
+
+Verification: `npm run lint`, `npm run typecheck` and the final production build passed. **88 automated checks passed**: 78 existing render/listing/readiness/proof/alert/privacy regressions and ten focused measurement checks, including the two UTC/BST precision cases. The real local render demo, final 30-request production benchmark and 23-check keyboard runner passed. The full repository suite, live provider and pilot-environment checks were not run. The working database was not migrated.
+
+The checked-in, sanitised acceptance record is [docs/verification/pp063-local-results.json](docs/verification/pp063-local-results.json). It records all four journey outcomes, measurement windows, cache/sample conditions, environment, source-safe metrics and open manual checks without file bytes, buyer payloads or credentials. Individual reruns print their temporary JSON/screenshot report locations.
+
+Focused measurement regressions after client generation:
+
+```powershell
+node --conditions=react-server --import tsx --test --test-concurrency=1 tests/service-measurements.test.ts tests/service-measurements.integration.test.ts
+```
+
+Changed-file map: the auth/listing/order/shared-feedback components contain the accessibility fixes; render status presentation, Jobs page, `lib/service-measurements/`, its API, worker instrumentation, Prisma schema/migration provide durable measurements. The checked-in keyboard runner, benchmark, local timing demo, isolated fixture helpers/tests, npm commands and this documentation provide repeatable evidence. The measured listing target passed locally, so no speculative catalogue optimization was introduced.
+
 ## Environment settings
 
 Use different databases **and different auth secrets** for local development, Railway development, and production. Keep each environment's secret stable across its own deployments/replicas. Do not copy `.env.local` or its example database credentials to Railway. Real environment files, generated Prisma Client, and database dumps are ignored by Git; `.env.example` contains placeholders/local examples only.
