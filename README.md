@@ -2947,3 +2947,9 @@ Local verification starts Compose PostgreSQL, uses real Prisma migrations, and c
 - Tooling/tests: package and lock files, TypeScript/ESLint config, `scripts/promote-admin.mjs`, auth-schema generation helper, and `tests/*`.
 
 The Prisma config's Effect dependency is overridden to patched 3.22.1, keeping Prisma 7 while resolving the dependency's published ReDoS advisory.
+
+## PP-040 - Service invoices and allowances
+
+**Work > Service invoices** lets the explicitly assigned engagement representative record delivered work, prepare or record an invoice, request the named merchant's approval of exact extras, issue an immutable invoice and record separate payments or credits. Merchants receive their read-only invoice and exact extra-charge decision view. PP-008 accepted agreement allowances and PP-038 money conventions are reused; invoice charges/credits and settlements have separate reporting categories and do not affect merchant order contribution or Etsy payouts.
+
+Run `npm run demo:service-invoices -- --smoke` for the disposable GBP75 invoice journey (GBP60 package, two included revisions, one approved GBP15 extra, GBP10 credit, GBP40 payment and GBP25 outstanding). See [the PP-040 guide](docs/verification/pp040.md) for migration steps, coordinator assignment, changed files, verification and the two-profile walkthrough. The fixtures make no live charge, refund, supplier or marketplace request.

@@ -4,6 +4,7 @@ import { WorkspaceAccessError } from "@/lib/workspaces/access";
 import { listingEditorFields, listingEditorHash, listingEditorUuid } from "@/lib/listings/policy";
 import { refundCurrency, refundDivisor, refundTime } from "@/lib/order-refunds/policy";
 import type { TransactionSourceIssue, TransactionContribution } from "./source-policy";
+import { isServiceInvoiceCategory } from "@/lib/service-invoices/ledger-policy";
 
 export const TRANSACTION_CATEGORIES = ["gross", "discount", "buyer_postage", "other_income", "tax", "marketplace_fee", "supplier_production", "supplier_postage", "refund", "reprint", "other_cost", "supplier_charge", "payout_in", "payout_out", "peppypress_service_charge"] as const;
 export type TransactionCategory = typeof TRANSACTION_CATEGORIES[number];
@@ -32,7 +33,7 @@ export function parseTransactionFilters(value: Record<string, unknown> = {}): Tr
   const filters: TransactionFilters = { shopId: "", orderId: "", view: "all", currency: "", category: "", page: 1 };
   for (const key of ["shopId", "orderId", "currency", "category"] as const) if (value[key] !== undefined && value[key] !== "") { if (typeof value[key] !== "string") throw new TransactionError(key, "Choose one filter value."); filters[key] = String(value[key]); }
   if (filters.shopId) transactionText(filters.shopId, "shopId", 200); if (filters.orderId) transactionText(filters.orderId, "orderId", 200);
-  if (filters.currency) filters.currency = transactionCurrency(filters.currency.trim().toUpperCase()); if (filters.category) transactionCategory(filters.category);
+  if (filters.currency) filters.currency = transactionCurrency(filters.currency.trim().toUpperCase()); if (filters.category && !isServiceInvoiceCategory(filters.category)) transactionCategory(filters.category);
   if (value.view !== undefined && value.view !== "") { if (!["all", "exceptions", "unallocated", "estimates"].includes(String(value.view))) throw new TransactionError("view", "Choose a supported reconciliation view."); filters.view = String(value.view) as TransactionFilters["view"]; }
   if (value.page !== undefined && value.page !== "") { const page = typeof value.page === "number" ? value.page : typeof value.page === "string" && /^[1-9][0-9]*$/u.test(value.page) ? Number(value.page) : NaN; if (!Number.isSafeInteger(page) || page < 1 || page > 1_000_000) throw new TransactionError("page", "Choose a positive result-page number."); filters.page = page; }
   return filters;

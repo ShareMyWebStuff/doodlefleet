@@ -4,10 +4,10 @@ import { transactionCategorySign } from "./calculations";
 import type { TransactionCategory, TransactionSourceIssue } from "./source-policy";
 
 export const TRANSACTION_REPORT_TIME_ZONE = "Europe/London";
-export const TRANSACTION_REPORT_GROUPS = ["merchant_trading", "payout_movements", "service_charges"] as const;
+export const TRANSACTION_REPORT_GROUPS = ["merchant_trading", "payout_movements", "service_charges", "service_payments"] as const;
 export type TransactionReportGroup = typeof TRANSACTION_REPORT_GROUPS[number];
 export const TRANSACTION_REPORT_GROUP_LABELS: Record<TransactionReportGroup, string> = {
-  merchant_trading: "Merchant trading", payout_movements: "Payout movements", service_charges: "PeppyPress service charges",
+  merchant_trading: "Merchant trading", payout_movements: "Payout movements", service_charges: "PeppyPress service charges", service_payments: "Service invoice payments (settlement)",
 };
 export type TransactionReportFilters = TransactionFilters & { startDate: string; endDate: string; group: TransactionReportGroup | "" };
 export type TransactionReportRange = { startDate: string; endDate: string; timeZone: string; startAt: string; endAtExclusive: string };
@@ -64,7 +64,7 @@ export function parseTransactionReportDates(value: Record<string, unknown>, now 
   return { startDate: range.startDate, endDate: range.endDate, group: group as TransactionReportFilters["group"] };
 }
 export function transactionReportGroup(category: string): TransactionReportGroup {
-  return category === "payout_in" || category === "payout_out" ? "payout_movements" : category === "peppypress_service_charge" ? "service_charges" : "merchant_trading";
+  return category === "payout_in" || category === "payout_out" ? "payout_movements" : category === "service_invoice_payment" ? "service_payments" : ["peppypress_service_charge", "service_invoice_charge", "service_invoice_credit"].includes(category) ? "service_charges" : "merchant_trading";
 }
 function signed(category: string, amount: number | null) { return amount === null ? null : amount * (category === "tax" ? 1 : transactionCategorySign(category as TransactionCategory)); }
 export function buildTransactionReportRows(entries: TransactionEntryRecord[], orders: TransactionReportOrder[], filters: TransactionReportFilters): TransactionReportRow[] {

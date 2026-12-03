@@ -117,6 +117,8 @@ model AdminRoleAudit {
 // The unique owner key preserves PP-002 personal workspace provisioning.
 // Delegated grants belong to a workspace, never to the platform role.
 model Workspace {
+  serviceInvoices ServiceInvoice[]
+  serviceDeliveredWork ServiceDeliveredWork[]
   renderAttemptMeasurements RenderAttemptMeasurement[]
   operationalAlertsCheckedAt DateTime? @map("operational_alerts_checked_at") @db.Timestamptz(6)
   operationalAlerts OperationalAlert[]
@@ -239,6 +241,7 @@ model WorkspaceAccessAudit {
 // Tasks retain the workspace, draft and creating actor independently. A grant
 // being revoked must not remove an assignment or its completion/history facts.
 model WorkspaceTask {
+  serviceDeliveredWork ServiceDeliveredWork[]
   id                String    @id @default(uuid())
   workspaceId       String    @map("workspace_id")
   listingId         String?   @map("listing_id")
@@ -322,6 +325,7 @@ model WorkspaceTaskEvent {
 }
 
 model Listing {
+  serviceDeliveredWork ServiceDeliveredWork[]
   id        String   @id
   ownerId   String   @map("owner_id")
   workspaceId String @map("workspace_id")
@@ -683,6 +687,8 @@ model ProposalAcceptance {
 }
 
 model ServiceEngagement {
+  invoices ServiceInvoice[]
+  deliveredWork ServiceDeliveredWork[]
   id             String @id @default(uuid())
   enquiryId      String @unique @map("enquiry_id") @db.Uuid
   proposalId     String @unique @map("proposal_id")
@@ -731,6 +737,7 @@ model ServicePlan {
 }
 
 model ServicePlanVersion {
+  invoices ServiceInvoice[]
   engagementId String @map("engagement_id")
   version Int
   editRevision Int @default(1) @map("edit_revision")
@@ -4966,4 +4973,171 @@ model RenderAttemptMeasurement {
   @@unique([renderId,leaseId],map:"render_attempt_measurements_lease_key")
   @@index([workspaceId,startedAt],map:"render_attempt_measurements_window_idx")
   @@map("render_attempt_measurements")
+}
+
+
+// PP-040: service commercial records never masquerade as shop/order trading.
+model ServiceDeliveredWork {
+  id String @id @default(uuid()) @db.Uuid
+  engagementId String @map("engagement_id")
+  workspaceId String @map("workspace_id")
+  kind String @db.VarChar(16)
+  title String @db.VarChar(200)
+  reference String @db.VarChar(160)
+  referenceKey String @map("reference_key") @db.VarChar(160)
+  completedDate DateTime @map("completed_date") @db.Date
+  quantity Int
+  listingId String? @map("listing_id")
+  taskId String? @map("task_id")
+  recordedById String @map("recorded_by_id")
+  recordedByName String @map("recorded_by_name")
+  requestKey String @map("request_key") @db.Uuid
+  fingerprint String @db.VarChar(64)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  engagement ServiceEngagement @relation(fields:[engagementId],references:[id],onDelete:NoAction,onUpdate:NoAction)
+  workspace Workspace @relation(fields:[workspaceId],references:[id],onDelete:NoAction,onUpdate:NoAction)
+  listing Listing? @relation(fields:[listingId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+  task WorkspaceTask? @relation(fields:[taskId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+  consumption ServiceInvoiceConsumption?
+  @@unique([id,engagementId],map:"service_delivered_work_scope_key")
+  @@unique([workspaceId,taskId],map:"service_delivered_work_task_key")
+  @@unique([engagementId,referenceKey],map:"service_delivered_work_reference_key")
+  @@unique([engagementId,requestKey],map:"service_delivered_work_request_key")
+  @@index([workspaceId,engagementId,completedDate],map:"service_delivered_work_date_idx")
+  @@map("service_delivered_work")
+}
+model ServiceInvoice {
+  id String @id @default(uuid()) @db.Uuid
+  engagementId String @map("engagement_id")
+  workspaceId String @map("workspace_id")
+  merchantUserId String @map("merchant_user_id")
+  merchantName String @map("merchant_name")
+  source String @db.VarChar(16)
+  reference String @db.VarChar(160)
+  referenceKey String @map("reference_key") @db.VarChar(160)
+  issueDate DateTime @map("issue_date") @db.Date
+  periodStart DateTime @map("period_start") @db.Date
+  periodEnd DateTime @map("period_end") @db.Date
+  currency String @db.VarChar(3)
+  divisor Int
+  planVersion Int @map("plan_version")
+  agreementSnapshot Json @map("agreement_snapshot") @db.JsonB
+  revision Int @default(1)
+  lines Json @db.JsonB
+  status String @default("draft") @db.VarChar(12)
+  issuedSnapshot Json? @map("issued_snapshot") @db.JsonB
+  issuedFingerprint String? @map("issued_fingerprint") @db.VarChar(64)
+  totalMinor Int? @map("total_minor")
+  issuedAt DateTime? @map("issued_at") @db.Timestamptz(6)
+  issuedById String? @map("issued_by_id")
+  issuedByName String? @map("issued_by_name")
+  createdById String @map("created_by_id")
+  createdByName String @map("created_by_name")
+  requestKey String @map("request_key") @db.Uuid
+  creationFingerprint String @map("creation_fingerprint") @db.VarChar(64)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  engagement ServiceEngagement @relation(fields:[engagementId],references:[id],onDelete:NoAction,onUpdate:NoAction)
+  workspace Workspace @relation(fields:[workspaceId],references:[id],onDelete:NoAction,onUpdate:NoAction)
+  agreement ServicePlanVersion @relation(fields:[engagementId,planVersion],references:[engagementId,version],onDelete:NoAction,onUpdate:NoAction)
+  approvals ServiceInvoiceApproval[]
+  movements ServiceInvoiceMovement[]
+  consumptions ServiceInvoiceConsumption[]
+  events ServiceInvoiceEvent[]
+  @@unique([id,engagementId],map:"service_invoices_scope_key")
+  @@unique([merchantUserId,referenceKey],map:"service_invoices_merchant_reference_key")
+  @@unique([engagementId,requestKey],map:"service_invoices_request_key")
+  @@index([workspaceId,status,issueDate],map:"service_invoices_date_idx")
+  @@map("service_invoices")
+}
+model ServiceInvoiceApproval {
+  id String @id @default(uuid()) @db.Uuid
+  invoiceId String @map("invoice_id") @db.Uuid
+  engagementId String @map("engagement_id")
+  revision Int
+  fingerprint String @db.VarChar(64)
+  snapshot Json @db.JsonB
+  note String @db.VarChar(2000)
+  requesterId String @map("requester_id")
+  requesterName String @map("requester_name")
+  approverId String @map("approver_id")
+  approverName String @map("approver_name")
+  requestKey String @map("request_key") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  invoice ServiceInvoice @relation(fields:[invoiceId,engagementId],references:[id,engagementId],onDelete:NoAction,onUpdate:NoAction)
+  decision ServiceInvoiceDecision?
+  @@unique([invoiceId,fingerprint],map:"service_invoice_approvals_fingerprint_key")
+  @@unique([engagementId,requestKey],map:"service_invoice_approvals_request_key")
+  @@map("service_invoice_approvals")
+}
+model ServiceInvoiceDecision {
+  id String @id @default(uuid()) @db.Uuid
+  approvalId String @unique @map("approval_id") @db.Uuid
+  decision String @db.VarChar(24)
+  actorId String @map("actor_id")
+  actorName String @map("actor_name")
+  evidence String @db.VarChar(4000)
+  requestKey String @map("request_key") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  approval ServiceInvoiceApproval @relation(fields:[approvalId],references:[id],onDelete:NoAction,onUpdate:NoAction)
+  @@map("service_invoice_decisions")
+}
+model ServiceInvoiceConsumption {
+  id String @id @default(uuid()) @db.Uuid
+  invoiceId String @map("invoice_id") @db.Uuid
+  engagementId String @map("engagement_id")
+  workId String @unique @map("work_id") @db.Uuid
+  planVersion Int @map("plan_version")
+  listingId String? @map("listing_id")
+  kind String @db.VarChar(24)
+  quantity Int
+  includedQuantity Int @map("included_quantity")
+  chargeableQuantity Int @map("chargeable_quantity")
+  periodKey String @map("period_key") @db.VarChar(40)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  invoice ServiceInvoice @relation(fields:[invoiceId,engagementId],references:[id,engagementId],onDelete:NoAction,onUpdate:NoAction)
+  work ServiceDeliveredWork @relation(fields:[workId,engagementId],references:[id,engagementId],onDelete:NoAction,onUpdate:NoAction)
+  @@unique([workId,engagementId],map:"service_invoice_consumptions_work_scope_key")
+  @@index([engagementId,planVersion,listingId,kind],map:"service_invoice_consumptions_allowance_idx")
+  @@map("service_invoice_consumptions")
+}
+model ServiceInvoiceMovement {
+  id String @id @default(uuid()) @db.Uuid
+  invoiceId String @map("invoice_id") @db.Uuid
+  engagementId String @map("engagement_id")
+  workspaceId String @map("workspace_id")
+  merchantUserId String @map("merchant_user_id")
+  kind String @db.VarChar(12)
+  reference String @db.VarChar(160)
+  referenceKey String @map("reference_key") @db.VarChar(160)
+  occurredDate DateTime @map("occurred_date") @db.Date
+  amountMinor Int @map("amount_minor")
+  currency String @db.VarChar(3)
+  divisor Int
+  evidence String @db.VarChar(2000)
+  actorId String @map("actor_id")
+  actorName String @map("actor_name")
+  requestKey String @map("request_key") @db.Uuid
+  fingerprint String @db.VarChar(64)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  invoice ServiceInvoice @relation(fields:[invoiceId,engagementId],references:[id,engagementId],onDelete:NoAction,onUpdate:NoAction)
+  @@unique([merchantUserId,kind,referenceKey],map:"service_invoice_movements_reference_key")
+  @@unique([engagementId,requestKey],map:"service_invoice_movements_request_key")
+  @@map("service_invoice_movements")
+}
+model ServiceInvoiceEvent {
+  id String @id @default(uuid()) @db.Uuid
+  invoiceId String @map("invoice_id") @db.Uuid
+  engagementId String @map("engagement_id")
+  action String @db.VarChar(48)
+  version Int
+  fingerprint String @db.VarChar(64)
+  requestKey String? @map("request_key") @db.Uuid
+  actorId String @map("actor_id")
+  actorName String @map("actor_name")
+  outcome String @db.VarChar(16)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  invoice ServiceInvoice @relation(fields:[invoiceId,engagementId],references:[id,engagementId],onDelete:NoAction,onUpdate:NoAction)
+  @@unique([engagementId,requestKey],map:"service_invoice_events_request_key")
+  @@map("service_invoice_events")
 }

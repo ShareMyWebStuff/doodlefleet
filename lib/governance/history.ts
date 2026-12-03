@@ -4,7 +4,7 @@ import type { ActivityEvent, ActivityFilters } from "./policy";
 
 /** These projections deliberately never select payloads, buyer wording, notes,
  * addresses, filenames, external references, URLs or credential columns. */
-function sources(wid:string) {
+function sources(wid:string,invoiceEvents:boolean) {
   return Prisma.sql`
   SELECT 'governance'::text source,id::text,workspace_id,actor_id,actor_name,subject_type,subject_id,version,action,outcome,created_at FROM governance_audits WHERE workspace_id=${wid}
   UNION ALL SELECT 'access',e.id,e.workspace_id,e.actor_id,COALESCE(u.name,'Former workspace actor'),'workspace_access',COALESCE(e.invitation_id,e.target_user_id,e.workspace_id),NULL,e.event,NULL,e.created_at FROM workspace_access_audits e LEFT JOIN "user" u ON u.id=e.actor_id WHERE e.workspace_id=${wid}
@@ -36,9 +36,13 @@ function sources(wid:string) {
   UNION ALL SELECT 'refund',id::text,workspace_id,actor_id,actor_name,'refund',COALESCE(refund_id::text,order_id),COALESCE(data->>'revisionId',data->>'snapshotHash'),event,NULL,created_at FROM order_refund_events WHERE workspace_id=${wid}
   UNION ALL SELECT 'transaction',e.id::text,e.workspace_id,e.actor_id,e.actor_name,CASE WHEN e.entry_id IS NULL THEN CASE WHEN e.data->>'grantId' IS NOT NULL THEN 'finance_grant' ELSE 'shop_finance_access' END ELSE 'financial_entry' END,COALESCE(e.entry_id::text,e.data->>'grantId',e.shop_id),COALESCE(e.data->>'revision',t.fingerprint,e.data->>'grantId'),e.event,NULL,e.created_at FROM transaction_events e LEFT JOIN transaction_entries t ON t.id=e.entry_id WHERE e.workspace_id=${wid}
   UNION ALL SELECT 'supplier_tracking',e.id::text,e.workspace_id,COALESCE(d.requester_id,s.requester_id,e.actor_id),COALESCE(d.requester_name,s.requester_name,e.actor_name),'shipment',COALESCE(e.parcel_id::text,e.state_id::text),COALESCE(e.data->>'revision',e.data->>'scopeHash',d.fingerprint),e.event,CASE WHEN e.event='etsy_dispatch_held' AND e.data->>'reason'='outcome_unknown' THEN 'unknown' ELSE NULL END,e.created_at FROM supplier_tracking_observations e JOIN supplier_tracking_states s ON s.id=e.state_id LEFT JOIN etsy_dispatch_intents d ON d.id::text=e.data->>'dispatchIntentId' AND d.workspace_id=e.workspace_id WHERE e.workspace_id=${wid}
+  ${invoiceEvents ? Prisma.sql`
+  UNION ALL SELECT 'service_invoice',e.id::text,i.workspace_id,e.actor_id,e.actor_name,'service_invoice',i.id::text,e.version::text||':'||e.fingerprint,e.action,e.outcome,e.created_at FROM service_invoice_events e JOIN service_invoices i ON i.id=e.invoice_id AND i.engagement_id=e.engagement_id WHERE i.workspace_id=${wid}
+  UNION ALL SELECT 'service_work',id::text,workspace_id,recorded_by_id,recorded_by_name,'service_work',id::text,fingerprint,'delivered_work_recorded','confirmed',created_at FROM service_delivered_work WHERE workspace_id=${wid}
+  ` : Prisma.empty}
   `;
 }
-function projection(wid:string) {
+function projection(wid:string,invoiceEvents:boolean) {
  return Prisma.sql`SELECT source,id,workspace_id,actor_id,actor_name,subject_type,subject_id,version,action,COALESCE(outcome,CASE
  WHEN source='publishing' AND action='publication_confirmed' THEN 'requested'
  WHEN source='sync' AND action IN('decisions_confirmed','stock_write_authorized','material_write_authorized') THEN 'requested'
@@ -48,21 +52,24 @@ function projection(wid:string) {
  WHEN action ~ '(failed|failure|denied|refused|rejected|invalid|error)' THEN 'failed'
  WHEN action ~ '(held|blocked)' THEN 'held'
  WHEN action ~ '(requested|queued|started|claimed|prepared|attempted|authorized|sent)' THEN 'requested'
- ELSE 'confirmed' END) outcome,created_at FROM (${sources(wid)}) facts`;
+ ELSE 'confirmed' END) outcome,created_at FROM (${sources(wid,invoiceEvents)}) facts`;
 }
 type Row={source:string;id:string;workspace_id:string;actor_id:string;actor_name:string;subject_type:string;subject_id:string;version:string|null;action:string;outcome:ActivityEvent["outcome"];created_at:Date};
 function dto(row:Row):ActivityEvent {
  const version=row.version&&/^[A-Za-z0-9:_-]{1,160}$/u.test(row.version)?row.version:null;
  return {key:`${row.source}:${row.id}`,id:row.id,source:row.source,workspaceId:row.workspace_id,actorId:row.actor_id,actorName:row.actor_name,subjectType:row.subject_type,subjectId:row.subject_id,version,action:row.action,outcome:row.outcome,createdAt:row.created_at,href:null};
 }
+async function invoiceHistoryAvailable(tx:Prisma.TransactionClient) { const rows=await tx.$queryRaw<{present:boolean}[]>`SELECT to_regclass('public.service_invoice_events') IS NOT NULL AS present`; return rows[0]?.present===true; }
 export async function activityHistory(tx:Prisma.TransactionClient,wid:string,filters:ActivityFilters) {
+ const invoiceEvents=await invoiceHistoryAvailable(tx);
  const where=Prisma.sql`WHERE (${filters.subjectType}='' OR subject_type=${filters.subjectType}) AND (${filters.outcome}='' OR outcome=${filters.outcome})`;
- const totals=await tx.$queryRaw<{count:bigint}[]>(Prisma.sql`SELECT count(*) count FROM (${projection(wid)}) activity ${where}`);
- const rows=await tx.$queryRaw<Row[]>(Prisma.sql`SELECT * FROM (${projection(wid)}) activity ${where} ORDER BY created_at DESC,source DESC,id DESC LIMIT 100 OFFSET ${(filters.page-1)*100}`);
+ const totals=await tx.$queryRaw<{count:bigint}[]>(Prisma.sql`SELECT count(*) count FROM (${projection(wid,invoiceEvents)}) activity ${where}`);
+ const rows=await tx.$queryRaw<Row[]>(Prisma.sql`SELECT * FROM (${projection(wid,invoiceEvents)}) activity ${where} ORDER BY created_at DESC,source DESC,id DESC LIMIT 100 OFFSET ${(filters.page-1)*100}`);
  return {events:rows.map(dto),total:Number(totals[0]?.count??0n)};
 }
 export async function activityDetail(tx:Prisma.TransactionClient,wid:string,key:string) {
+ const invoiceEvents=await invoiceHistoryAvailable(tx);
  const separator=key.indexOf(":"),source=key.slice(0,separator),id=key.slice(separator+1);
- const rows=await tx.$queryRaw<Row[]>(Prisma.sql`SELECT * FROM (${projection(wid)}) activity WHERE source=${source} AND id=${id} LIMIT 1`);
+ const rows=await tx.$queryRaw<Row[]>(Prisma.sql`SELECT * FROM (${projection(wid,invoiceEvents)}) activity WHERE source=${source} AND id=${id} LIMIT 1`);
  return rows[0]?dto(rows[0]):null;
 }

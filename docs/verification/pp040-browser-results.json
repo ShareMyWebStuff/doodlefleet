@@ -1,0 +1,291 @@
+{
+  "generatedAt": "2026-12-03T22:02:27.617Z",
+  "environment": {
+    "node": "v24.10.0",
+    "next": "16.4.6",
+    "platform": "win32",
+    "architecture": "x64",
+    "application": "Production next start with disposable PostgreSQL; local external-network fences",
+    "browser": "Headless Chrome with isolated coordinator and merchant contexts"
+  },
+  "ok": true,
+  "checks": [
+    {
+      "name": "Coordinator sees GBP75 draft, two included revisions and blocked issue at both viewports"
+    },
+    {
+      "name": "Mobile seller navigation reaches the saved invoice and Escape restores menu trigger focus"
+    },
+    {
+      "name": "Keyboard merchant authorisation announces progress, survives refresh and grants no edit/payment controls"
+    },
+    {
+      "name": "Coordinator issues the exact GBP75 invoice by keyboard after authorisation"
+    },
+    {
+      "name": "Keyboard correction and recorded GBP10 credit plus GBP40 payment leave GBP25 after refresh"
+    },
+    {
+      "name": "Merchant traces the authorised extra to its exact delivered work with keyboard focus"
+    },
+    {
+      "name": "The retained credit deep link focuses the exact settlement after streamed page load"
+    }
+  ],
+  "focus": [
+    {
+      "label": "Open seller invoice navigation",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true
+    },
+    {
+      "label": "Service invoices seller destination",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true
+    },
+    {
+      "label": "Open saved invoice from seller queue",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true
+    },
+    {
+      "label": "Merchant decision evidence",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true
+    },
+    {
+      "label": "Record exact merchant authorisation",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true
+    },
+    {
+      "label": "Confirm exact issue details",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true
+    },
+    {
+      "label": "Issue invoice",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true
+    },
+    {
+      "label": "Select recorded credit",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true
+    },
+    {
+      "label": "Credit amount validation",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true
+    },
+    {
+      "label": "Credit transaction date",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true
+    },
+    {
+      "label": "Stable credit reference",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true
+    },
+    {
+      "label": "Credit evidence",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true
+    },
+    {
+      "label": "Show excessive credit validation",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true
+    },
+    {
+      "label": "Correct credit amount",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true
+    },
+    {
+      "label": "Record GBP10 credit",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true
+    },
+    {
+      "label": "Select recorded payment",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true
+    },
+    {
+      "label": "Recorded payment amount",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true
+    },
+    {
+      "label": "Stable payment reference",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true
+    },
+    {
+      "label": "Payment evidence",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true
+    },
+    {
+      "label": "Record GBP40 payment",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true
+    },
+    {
+      "label": "Trace extra charge to delivered work",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true
+    }
+  ],
+  "accessibility": [
+    {
+      "name": "Decision evidence or correction reason",
+      "role": "textbox",
+      "required": true
+    },
+    {
+      "name": "Amount in GBP",
+      "role": "textbox",
+      "required": true
+    }
+  ],
+  "viewports": [
+    {
+      "stage": "coordinator-pending-360",
+      "width": 360,
+      "document": 345,
+      "body": 345
+    },
+    {
+      "stage": "coordinator-pending-1280",
+      "width": 1280,
+      "document": 1265,
+      "body": 1265
+    },
+    {
+      "stage": "merchant-pending-360",
+      "width": 360,
+      "document": 345,
+      "body": 345
+    },
+    {
+      "stage": "merchant-pending-1280",
+      "width": 1280,
+      "document": 1265,
+      "body": 1265
+    },
+    {
+      "stage": "coordinator-issued-360",
+      "width": 360,
+      "document": 345,
+      "body": 345
+    },
+    {
+      "stage": "coordinator-issued-1280",
+      "width": 1280,
+      "document": 1265,
+      "body": 1265
+    },
+    {
+      "stage": "coordinator-balance-360",
+      "width": 360,
+      "document": 345,
+      "body": 345
+    },
+    {
+      "stage": "coordinator-balance-1280",
+      "width": 1280,
+      "document": 1265,
+      "body": 1265
+    },
+    {
+      "stage": "merchant-balance-360",
+      "width": 360,
+      "document": 345,
+      "body": 345
+    },
+    {
+      "stage": "merchant-balance-1280",
+      "width": 1280,
+      "document": 1265,
+      "body": 1265
+    },
+    {
+      "stage": "merchant-source-work-360",
+      "width": 360,
+      "document": 345,
+      "body": 345
+    },
+    {
+      "stage": "merchant-settlement-link-360",
+      "width": 360,
+      "document": 345,
+      "body": 345
+    }
+  ],
+  "announcements": [
+    {
+      "stage": "merchant approval",
+      "saving": true,
+      "status": true,
+      "alert": false
+    },
+    {
+      "stage": "credit validation",
+      "saving": true,
+      "status": true,
+      "alert": true
+    }
+  ],
+  "browserMutationRequests": 5,
+  "browserErrors": [],
+  "blockedExternalRequests": 0,
+  "summary": {
+    "currency": "GBP",
+    "totalMinor": 7500,
+    "includedRevisions": 2,
+    "extraMinor": 1500,
+    "paidMinor": 4000,
+    "creditedMinor": 1000,
+    "outstandingMinor": 2500,
+    "isolatedProfiles": 2,
+    "viewportWidths": [
+      360,
+      1280
+    ],
+    "externalProviderRequests": 0
+  },
+  "runtimeCleaned": true,
+  "manualChecks": [
+    "NVDA/JAWS or VoiceOver spoken output and reading order",
+    "High-contrast/forced-colours, zoom and magnification",
+    "Touch interaction"
+  ],
+  "screenshots": [
+    "merchant-approved-360.png",
+    "coordinator-balance-1280.png"
+  ]
+}

@@ -5,6 +5,7 @@ import { accessibleTransactionShops } from "./access";
 import { transactionEntryInclude, transactionEntryRecord } from "./data";
 import type { TransactionSourceIssue } from "./source-policy";
 import { buildTransactionReportRows, calculateTransactionReportTotals, transactionReportRange, type TransactionReport, type TransactionReportFilters } from "./report-policy";
+import { serviceInvoiceReportRows } from "@/lib/service-invoices/ledger";
 
 type Synchronize = (tx: Prisma.TransactionClient, actor: WorkspaceActor, workspaceId: string, shopIds: string[], at: Date, orderId?: string) => Promise<TransactionSourceIssue[]>;
 /** The page and CSV use this exact projection. Pagination applies only after
@@ -20,6 +21,7 @@ export async function readTransactionReport(tx: Prisma.TransactionClient, actor:
   const entries = await tx.transactionEntry.findMany({ where: { workspaceId, shopId: { in: shopIds }, occurredAt: { gte: new Date(range.startAt), lt: new Date(range.endAtExclusive) }, ...(filters.currency ? { currency: filters.currency } : {}) }, include: transactionEntryInclude, orderBy: [{ occurredAt: "desc" }, { id: "desc" }] });
   const records = entries.map(transactionEntryRecord), orderIds = [...new Set(records.flatMap((entry) => [...entry.parts.map((part) => part.orderId), ...(entry.boundOrderId ? [entry.boundOrderId] : [])]))];
   const orders = await tx.order.findMany({ where: { workspaceId, shopId: { in: shopIds }, id: { in: orderIds } }, select: { id: true, reference: true, etsyReceipt: { select: { receiptId: true, transactions: { select: { id: true, sku: true } } } } } });
-  const rows = buildTransactionReportRows(records, orders.map((order) => ({ id: order.id, reference: order.reference, receiptId: order.etsyReceipt?.receiptId ?? null, lines: order.etsyReceipt?.transactions ?? [] })), filters), pageSize = 100;
+  const tradingRows = buildTransactionReportRows(records, orders.map((order) => ({ id: order.id, reference: order.reference, receiptId: order.etsyReceipt?.receiptId ?? null, lines: order.etsyReceipt?.transactions ?? [] })), filters);
+  const rows = [...tradingRows, ...await serviceInvoiceReportRows(tx, actor, workspaceId, filters)].sort((left, right) => right.transactionDate.localeCompare(left.transactionDate) || right.id.localeCompare(left.id)), pageSize = 100;
   return { access: scope.access, filters, range, shops: scope.shops, totalRows: rows.length, pageSize, rows: allRows ? rows : rows.slice((filters.page - 1) * pageSize, filters.page * pageSize), totals: calculateTransactionReportTotals(rows), sourceIssues: collected.filter((issue) => (!filters.currency || !issue.currency || issue.currency === filters.currency) && (!filters.orderId || issue.orderId === filters.orderId)), sourceIssuesScope: "Current saved-source checks for the selected shops and currency; these are reconciliation exceptions, not dated postings or amounts included in the period totals." };
 }

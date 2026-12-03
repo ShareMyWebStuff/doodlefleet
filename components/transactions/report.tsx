@@ -1,8 +1,11 @@
 import Link from "next/link";
 import { artworkCard, artworkLink } from "@/components/artwork/presentation";
 import { SupplierField, supplierButton, supplierField } from "@/components/suppliers/shared";
-import { TRANSACTION_CATEGORY_LABELS, type TransactionCategory } from "@/lib/transactions/source-policy";
+import { TRANSACTION_CATEGORY_LABELS } from "@/lib/transactions/source-policy";
 import { TRANSACTION_REPORT_GROUP_LABELS as GROUP_LABELS, formatSignedAmount, type TransactionReport } from "@/lib/transactions/report-policy";
+import { SERVICE_INVOICE_CATEGORY_LABELS } from "@/lib/service-invoices/ledger-policy";
+
+const categoryLabels: Record<string, string> = { ...TRANSACTION_CATEGORY_LABELS, ...SERVICE_INVOICE_CATEGORY_LABELS };
 
 function query(values: Record<string, unknown>) {
   const params = new URLSearchParams();
@@ -35,7 +38,7 @@ export function TransactionReportView({ data }: { data: TransactionReport }) {
       <SupplierField label="Shop"><select name="shopId" defaultValue={filters.shopId} className={supplierField}><option value="">All authorised shops</option>{data.shops.map((shop) => <option key={shop.id} value={shop.id}>{shop.name}</option>)}</select></SupplierField>
       <SupplierField label="Currency"><input name="currency" maxLength={3} defaultValue={filters.currency} placeholder="All currencies" className={supplierField} /></SupplierField>
       <SupplierField label="Reporting category"><select name="group" defaultValue={filters.group} className={supplierField}><option value="">All reporting categories</option>{Object.entries(GROUP_LABELS).map(([group, label]) => <option key={group} value={group}>{label}</option>)}</select></SupplierField>
-      <SupplierField label="Entry type"><select name="category" defaultValue={filters.category} className={supplierField}><option value="">All entry types</option>{Object.entries(TRANSACTION_CATEGORY_LABELS).map(([category, label]) => <option key={category} value={category}>{label}</option>)}</select></SupplierField>
+      <SupplierField label="Entry type"><select name="category" defaultValue={filters.category} className={supplierField}><option value="">All entry types</option>{Object.entries(categoryLabels).map(([category, label]) => <option key={category} value={category}>{label}</option>)}</select></SupplierField>
       <SupplierField label="Evidence and exceptions"><select name="view" defaultValue={filters.view} className={supplierField}><option value="all">All entries</option><option value="exceptions">Needs reconciliation</option><option value="unallocated">Unallocated</option><option value="estimates">Estimates</option></select></SupplierField>
       {filters.orderId && <><input type="hidden" name="orderId" value={filters.orderId} /><p className="self-center text-sm [overflow-wrap:anywhere]">Filtered to order {filters.orderId}. Clear filters to include every order.</p></>}
       <div className="flex flex-wrap items-end gap-4"><button className={supplierButton} type="submit">Apply report filters</button><Link href={base} prefetch={false} className={artworkLink}>Current month</Link></div>
@@ -59,7 +62,7 @@ export function TransactionReportView({ data }: { data: TransactionReport }) {
 
     <section className="mt-7" aria-labelledby="period-totals">
       <h2 id="period-totals" className="text-2xl font-semibold">Confirmed period totals</h2>
-      <p className="mt-3 text-sm">Merchant trading, payout movements and PeppyPress service charges are separate. Each currency has its own total. Estimates, unallocated merchant charges and pass-through tax are excluded from confirmed totals.</p>
+      <p className="mt-3 text-sm">Merchant trading, payout movements, service charges and credits, and service invoice payments are separate. Payments settle an invoice; they are not a second service charge. Workspace service invoices appear in the all-shops view for their named merchant. Each currency has its own total. Estimates, unallocated merchant charges and pass-through tax are excluded from confirmed totals.</p>
       {!data.totals.length && <p role="status" className={artworkCard + " mt-4"}>No financial entries match this period and these filters.</p>}
       <div className="mt-4 grid gap-4 md:grid-cols-2 lg:grid-cols-3">{data.totals.map((total) => <section key={`${total.group}:${total.currency}:${total.divisor}`} className={artworkCard + " min-w-0"}>
         <h3 className="text-lg font-semibold">{GROUP_LABELS[total.group]} · {total.currency}</h3>
@@ -77,7 +80,7 @@ export function TransactionReportView({ data }: { data: TransactionReport }) {
       <p className="mt-3 text-sm">{data.totalRows} matching rows. Each row links to its retained source and allocation history. A combined charge is represented by its current components once.</p>
       {!data.rows.length && <p role="status" className={artworkCard + " mt-4"}>{data.totalRows ? "This page has no rows. Return to the first page or change the filters." : "No entries match this reporting period and these filters. Record or reconcile entries from Transactions and reconciliation."}</p>}
       <div className="mt-4 space-y-4">{data.rows.map((row) => <article key={row.id} className={artworkCard + " min-w-0"}>
-        <div className="flex flex-wrap items-start justify-between gap-3"><h3 className="font-semibold">{TRANSACTION_CATEGORY_LABELS[row.category as TransactionCategory] ?? row.category}</h3><p className="font-semibold"><Money amount={row.signedAmountMinor} currency={row.currency} divisor={row.divisor} /></p></div>
+        <div className="flex flex-wrap items-start justify-between gap-3"><h3 className="font-semibold">{categoryLabels[row.category] ?? row.category}</h3><p className="font-semibold"><Money amount={row.signedAmountMinor} currency={row.currency} divisor={row.divisor} /></p></div>
         <p className="mt-2 text-sm">{GROUP_LABELS[row.group]} · {row.shopName}</p>
         <p className="mt-2 text-sm">Transaction date: <time dateTime={row.transactionDate}>{row.reportDate}</time> ({range.timeZone})</p>
         <p className="mt-2 text-sm font-semibold">{row.status === "estimate" ? "Estimate only - excluded" : row.includedInConfirmedTotal ? "Confirmed - included in this category total" : "Confirmed amount - excluded from total"}</p>
