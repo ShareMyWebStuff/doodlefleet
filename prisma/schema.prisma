@@ -4461,6 +4461,7 @@ model TransactionEntry {
  @@unique([id,workspaceId],map:"transaction_entries_scope_key")
  @@unique([workspaceId,shopId,source,referenceKey],map:"transaction_entries_source_reference_key")
  @@index([workspaceId,shopId,occurredAt],map:"transaction_entries_shop_date_idx")
+ @@index([workspaceId,shopId,occurredAt,id],map:"transaction_entries_period_idx")
  @@index([boundOrderId,category],map:"transaction_entries_order_category_idx")
  @@map("transaction_entries")
 }

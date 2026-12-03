@@ -2513,6 +2513,59 @@ Final production-build browser verification passed **16 checks**, with seven scr
 
 Changed-file map: `lib/transactions/` contains exact source adapters, calculations, access checks, entry/allocation services and HTTP transport; `components/transactions/` plus the workspace ledger, entry, order-financial and shop-grant pages/APIs provide the journey; seller layout/header/navigation and order summaries expose the new view; Prisma schema/migration, fixtures/tests, `scripts/demo-transactions.mjs`, the npm command, log exclusions and this documentation complete the change.
 
+## PP-039: Reconcile and export a period
+
+Open **Transactions and reconciliation > Period report and CSV** in the active workspace. The report at `/workspaces/[workspaceId]/transactions/report` defaults to the current **Europe/London** calendar month. Choose inclusive From/To dates, shop and currency; reporting category, entry type, evidence/exception and existing order filters can narrow the result further. Filters and page number stay in the URL. The heading shows the exact date range and reporting time zone. London midnight boundaries include complete days across daylight-saving changes.
+
+The report uses each immutable entry's transaction date (`occurredAt`), never its import date or the original order's date for a later refund. Merchant trading, payout movements and PeppyPress service charges have separate signed subtotals, with a separate subtotal for each currency. No exchange rate or combined-currency total is inferred. Payout received in bank is positive in the payout category; payout returned to the marketplace is negative. Recording either movement or a service charge only records external evidence and does not transfer money.
+
+The page, JSON report API and CSV use the same server-authorised row projection and integer-minor-unit calculation. Current allocation components represent a combined supplier charge once, without also adding its parent. When filtering to an order, only that order's attributed share is included. As in PP-038, an unmatched actual trading charge stays visible as an exception and is excluded from confirmed trading until explicitly reconciled. Estimates, unknown expected costs and pass-through tax are labelled and excluded from confirmed totals. The retained entry and its allocation history remain accessible from each row; matched rows also link to the original order's financial records. Saved-source exceptions are labelled separately from dated period postings.
+
+Choose **Trace this total to its entries** to see the category/currency rows behind a subtotal. **Download full filtered CSV** includes every matching row, including rows beyond the 100-row screen page. The export includes UTC transaction time, London reporting date, time zone, period, shop, reporting category, entry type, signed amount, currency, evidence status, inclusion flag, source, stable reference, order/line references, exception reference/reason and stable entry/row IDs. Sum only `included_in_confirmed_total=yes` rows within the same category and currency to reproduce the displayed subtotal. Null estimates have a blank amount, while a known zero is `0.00` for GBP. UTF-8 CSV uses a BOM, RFC4180 quoting and spreadsheet-formula protection for textual values; negative numeric amounts remain numeric.
+
+Fresh verified-session and PP-038 exact-shop financial permissions apply to the report, JSON API and direct download. An Owner can report all their shops; an Operator needs an active, unexpired per-shop financial grant. Review permission, platform Admin status or ordinary membership alone provides no access. A foreign or revoked shop grant cannot be supplied in a direct export URL. Downloads are private/no-store and excluded by the existing financial-path request-log rules. No buyer address, supplier credential or private customer-case attachment is added to the CSV.
+
+Apply the named additive migration without an interactive migration-name prompt:
+
+```powershell
+npm run db:migrate:deploy
+npm run db:generate
+```
+
+Migration `20261204040000_transaction_period_reporting` extends existing ledger category constraints and guards for payouts/service charges and adds a workspace/shop/date index. It adds no tables or scalar columns and changes no historical entry, source reference or allocation. Payouts and service charges must be confirmed, shop-wide records and cannot be allocated to merchant orders. Your working database is not migrated by verification.
+
+The shortest credential-free reproduction uses a disposable PostgreSQL database:
+
+```powershell
+npm run demo:transaction-period -- --smoke
+```
+
+The fixture disables live provider calls and checks the screen projection against an independently parsed CSV:
+
+| Merchant-trading entry | GBP |
+| --- | ---: |
+| Gross item sale | 40.00 |
+| Marketplace fee | -2.00 |
+| Supplier production charge | -12.00 |
+| Confirmed partial refund | -5.00 |
+| Confirmed period total | **21.00** |
+
+Explicit zero receipt components remain traceable. A payout movement and PeppyPress fee have their own category totals and do not change GBP21. A second fixture order with its refund dated 1 January reports GBP26 in December and -GBP5 in January, retaining the original order reference. The fixture also checks an excluded estimate/unmatched charge, separate USD totals, and all 106 matching exception rows exported once while the screen shows 100. It removes its own data and makes no real purchase, charge or refund.
+
+For a browser walkthrough using disposable data: open the active workspace's Transactions view, choose the shop and record the GBP2 fee and GBP12 actual supplier charge against the GBP40 fixture receipt. Record the separately completed GBP5 refund through the existing cancellation/refund workflow. Open **Period report and CSV**, choose the dates covering all four transactions and GBP, and verify GBP21. Follow **Trace this total to its entries**, open a retained entry/order, return with Back, then download CSV with the same URL filters. Select a narrower month to verify that a refund dated in the next month remains there. Record a payout or PeppyPress fee from the ledger's **Record a financial entry** form without choosing an order; revisit the report to see its separate subtotal.
+
+Focused regression commands after client generation:
+
+```powershell
+node --conditions=react-server --import tsx --test --test-concurrency=1 tests/transaction-report-policy.test.ts tests/transaction-period.integration.test.ts tests/transaction-movements.integration.test.ts tests/transaction-calculations.test.ts tests/transactions.integration.test.ts tests/transactions-guards.integration.test.ts tests/transaction-sources.integration.test.ts tests/transactions-logging.test.ts tests/transactions-migration.test.ts
+```
+
+Verification: `npm run lint`, `npm run typecheck` and `npm run build` passed. **54 automated focused/regression checks passed** (43 shared calculation, report policy, original financial integration, source, database guard, logging and migration checks; six new period/API/export checks; five movement/constraint checks). The five-stage `demo:transaction-period -- --smoke` passed. The full repository-wide test suite was not run.
+
+Final production-build browser verification passed **15 checks** with four screenshots at 1280px/360px: GBP21 trading, separate GBP20 payout and -GBP3 service totals, keyboard filters and visible download focus, URL persistence after refresh, all 121 filtered CSV rows exactly once, second-page independence, GBP26/-GBP5 refund periods with original order references, separate USD totals, exception trace links, foreign-shop export denial, revoked access from an open report and foreign-workspace denial. No horizontal overflow, browser errors or external requests were observed. Browser, app server, profiles, private fixture bytes and all disposable databases were cleaned up. No live integration or money movement was needed; the working business database was not migrated.
+
+Changed-file map: `lib/transactions/report-policy.ts` owns calendar boundaries, row projection, exact totals and CSV; `report-service.ts` enforces financial scope and full-result retrieval; `report-http.ts` supplies authenticated private downloads and duplicate-filter rejection. Workspace report pages/APIs and `components/transactions/report.tsx` provide the view and trace links. Existing ledger policy/data/calculations/services/forms add separate movement categories. Prisma schema/migration, focused tests, fixture helpers, `scripts/demo-transaction-period.mjs`, its npm command and this documentation complete the change.
+
 ## Environment settings
 
 Use different databases **and different auth secrets** for local development, Railway development, and production. Keep each environment's secret stable across its own deployments/replicas. Do not copy `.env.local` or its example database credentials to Railway. Real environment files, generated Prisma Client, and database dumps are ignored by Git; `.env.example` contains placeholders/local examples only.

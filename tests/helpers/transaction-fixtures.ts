@@ -22,7 +22,7 @@ export type TransactionFixtureDates = { [K in keyof typeof transactionFixtureDat
 
 /** Genuine private artwork/catalogue links, a PP023 approved cost estimate and
  * PP031 receipt. Every provider response and email remains a local fixture. */
-export async function readyTransactionSources(context: SceneFixtureContext, shopId: string, dates: TransactionFixtureDates = transactionFixtureDates) {
+export async function readyTransactionSources(context: SceneFixtureContext, shopId: string, dates: TransactionFixtureDates = transactionFixtureDates, prepareReceipt?: (receipt: ReturnType<typeof etsyRawReceipt>) => void) {
   const { database, actor, workspaceId } = context;
   let instant = new Date(dates.pricing);
   const now = () => new Date(instant);
@@ -43,6 +43,7 @@ export async function readyTransactionSources(context: SceneFixtureContext, shop
   const raw = etsyRawReceipt({ id: receiptId, updated, transactions: [transaction] });
   raw.created_timestamp = purchaseTimestamp; raw.create_timestamp = purchaseTimestamp;
   raw.total_price.amount = "4000"; raw.subtotal.amount = "3600"; raw.discount_amt.amount = "400"; raw.total_shipping_cost.amount = "300"; raw.total_tax_cost.amount = "0"; raw.total_vat_cost.amount = "0"; raw.gift_wrap_price.amount = "0"; raw.grandtotal.amount = "3900";
+  prepareReceipt?.(raw);
   const connection = await etsyReceiptConnectionFixture({ database, actor, workspaceId, shopId, now }, catalogue.connection, [raw]);
   const receipts = createEtsyReceiptService({ database, now, scheduleEnabled: false, checkConnection: (...args) => connection.connection.assertReceiptReadAllowed(...args) });
   const receiptWorker = createEtsyReceiptWorker({ database, now, scheduleEnabled: false, maxAttempts: 1, retryDelayMs: 0, withSession: connection.withSession, checkConnection: (...args) => connection.connection.assertReceiptReadAllowed(...args) });

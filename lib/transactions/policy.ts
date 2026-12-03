@@ -5,9 +5,9 @@ import { listingEditorFields, listingEditorHash, listingEditorUuid } from "@/lib
 import { refundCurrency, refundDivisor, refundTime } from "@/lib/order-refunds/policy";
 import type { TransactionSourceIssue, TransactionContribution } from "./source-policy";
 
-export const TRANSACTION_CATEGORIES = ["gross", "discount", "buyer_postage", "other_income", "tax", "marketplace_fee", "supplier_production", "supplier_postage", "refund", "reprint", "other_cost", "supplier_charge"] as const;
+export const TRANSACTION_CATEGORIES = ["gross", "discount", "buyer_postage", "other_income", "tax", "marketplace_fee", "supplier_production", "supplier_postage", "refund", "reprint", "other_cost", "supplier_charge", "payout_in", "payout_out", "peppypress_service_charge"] as const;
 export type TransactionCategory = typeof TRANSACTION_CATEGORIES[number];
-export const MANUAL_TRANSACTION_CATEGORIES = ["marketplace_fee", "supplier_production", "supplier_postage", "supplier_charge", "reprint", "other_cost"] as const;
+export const MANUAL_TRANSACTION_CATEGORIES = ["marketplace_fee", "supplier_production", "supplier_postage", "supplier_charge", "reprint", "other_cost", "payout_in", "payout_out", "peppypress_service_charge"] as const;
 export const MANUAL_TRANSACTION_SOURCES = ["supplier_statement", "marketplace_statement", "merchant_record"] as const;
 export class TransactionError extends WorkspaceAccessError {
   constructor(readonly field: string, message: string, status = 400) { super(status, message); this.name = "TransactionError"; }

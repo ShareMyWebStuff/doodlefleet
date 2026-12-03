@@ -94,3 +94,11 @@ test("a partial line charge is not added to a whole-order forecast as though the
   const result = calculateTransactionContribution([part("supplier_production", 1100, { status: "estimate", entryId: "whole-order-quote" }), part("supplier_production", 600, { lineId: "a" })]).currencies[0];
   assert.equal(result.confirmedMinor, -600); assert.equal(result.complete, false); assert.equal(result.provisionalMinor, null); assert.equal(result.comparisons[0].differenceMinor, null);
 });
+
+
+test("PP039 payouts and PeppyPress service charges never change merchant order contribution", () => {
+  const merchant = calculateTransactionContribution(actualSale());
+  const separate = [part("payout_in", 2100), part("payout_out", 500), part("peppypress_service_charge", 900)];
+  assert.deepEqual(calculateTransactionContribution([...actualSale(), ...separate]), merchant);
+  assert.deepEqual(calculateTransactionContribution(separate), { currencies: [], complete: false });
+});

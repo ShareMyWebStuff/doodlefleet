@@ -1,9 +1,11 @@
 import type { Prisma } from "@/generated/prisma/client";
 
-export const TRANSACTION_CATEGORIES = ["gross", "discount", "buyer_postage", "other_income", "tax", "marketplace_fee", "supplier_production", "supplier_postage", "other_cost", "refund", "reprint", "supplier_charge"] as const;
+export const TRANSACTION_CATEGORIES = ["gross", "discount", "buyer_postage", "other_income", "tax", "marketplace_fee", "supplier_production", "supplier_postage", "other_cost", "refund", "reprint", "supplier_charge", "payout_in", "payout_out", "peppypress_service_charge"] as const;
 export type TransactionCategory = typeof TRANSACTION_CATEGORIES[number];
+export const LEDGER_ONLY_TRANSACTION_CATEGORIES = ["payout_in", "payout_out", "peppypress_service_charge"] as const;
+export function isLedgerOnlyTransactionCategory(category: string) { return (LEDGER_ONLY_TRANSACTION_CATEGORIES as readonly string[]).includes(category); }
 export const TRANSACTION_CATEGORY_LABELS: Record<TransactionCategory, string> = {
-  gross: "Gross item sales", discount: "Discounts", buyer_postage: "Buyer-paid postage", other_income: "Other buyer income", tax: "Tax collected (pass-through)", marketplace_fee: "Marketplace fees", supplier_production: "Supplier production", supplier_postage: "Postage paid to supplier", other_cost: "Other costs", refund: "Buyer refunds", reprint: "Reprint costs", supplier_charge: "Combined supplier charge",
+  gross: "Gross item sales", discount: "Discounts", buyer_postage: "Buyer-paid postage", other_income: "Other buyer income", tax: "Tax collected (pass-through)", marketplace_fee: "Marketplace fees", supplier_production: "Supplier production", supplier_postage: "Postage paid to supplier", other_cost: "Other costs", refund: "Buyer refunds", reprint: "Reprint costs", supplier_charge: "Combined supplier charge", payout_in: "Payout received", payout_out: "Payout returned", peppypress_service_charge: "PeppyPress service charge",
 };
 export type TransactionSourceIssue = { code: string; message: string; reference: string; orderId?: string; lineId?: string; href?: string; currency?: string; blocking?: boolean };
 export type TransactionSourceInput = {

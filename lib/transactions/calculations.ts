@@ -1,10 +1,10 @@
-import { TRANSACTION_CATEGORIES, type ContributionComparison, type CurrencyContribution, type FinancialContributionPart, type TransactionCategory, type TransactionContribution, type TransactionSourceIssue } from "./source-policy";
+import { isLedgerOnlyTransactionCategory, TRANSACTION_CATEGORIES, type ContributionComparison, type CurrencyContribution, type FinancialContributionPart, type TransactionCategory, type TransactionContribution, type TransactionSourceIssue } from "./source-policy";
 
 export class TransactionCalculationError extends Error {
   constructor(readonly field: string, message: string) { super(message); this.name = "TransactionCalculationError"; }
 }
 export function transactionCategorySign(category: TransactionCategory) {
-  return category === "tax" ? 0 : ["gross", "buyer_postage", "other_income"].includes(category) ? 1 : -1;
+  return category === "tax" ? 0 : ["gross", "buyer_postage", "other_income", "payout_in"].includes(category) ? 1 : -1;
 }
 function checked(value: bigint) { if (value > BigInt(Number.MAX_SAFE_INTEGER) || value < BigInt(Number.MIN_SAFE_INTEGER)) throw new TransactionCalculationError("amountMinor", "The financial total exceeds the supported exact integer range."); return Number(value); }
 function sum(values: (number | null)[]): number | null { return values.some((value) => value === null) ? null : checked(values.reduce<bigint>((total, value) => total + BigInt(value!), 0n)); }
@@ -29,7 +29,7 @@ function matches(actual: FinancialContributionPart, estimate: FinancialContribut
 /** Exact integer contribution with explicit estimate substitution. Estimates
  * never become confirmed facts, and tax is shown without becoming earnings. */
 export function calculateTransactionContribution(parts: FinancialContributionPart[], issues: TransactionSourceIssue[] = []): TransactionContribution {
-  parts = parts.filter((part) => part.status !== "estimate" || part.active !== false);
+  parts = parts.filter((part) => !isLedgerOnlyTransactionCategory(part.category) && (part.status !== "estimate" || part.active !== false));
   for (const part of parts) {
     if (!TRANSACTION_CATEGORIES.includes(part.category) || part.category === "supplier_charge") throw new TransactionCalculationError("category", "Break a combined supplier charge into its reconciled current allocation before calculating contribution.");
     if (!Number.isSafeInteger(part.divisor) || ![1, 10, 100, 1000, 10000].includes(part.divisor) || part.amountMinor === null && part.status !== "estimate" || part.amountMinor !== null && (!Number.isSafeInteger(part.amountMinor) || part.amountMinor < 0)) throw new TransactionCalculationError("amountMinor", "Use exact non-negative currency minor units; only an estimate may be unknown.");
