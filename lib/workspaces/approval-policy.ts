@@ -1,4 +1,6 @@
 export const APPROVAL_STATUSES = ["pending", "approved", "changes_requested", "superseded"] as const;
+export const LAUNCH_APPROVAL_SUBJECTS = ["launch_spend", "launch_signoff"] as const;
+export function isLaunchApprovalSubject(value: string): value is typeof LAUNCH_APPROVAL_SUBJECTS[number] { return (LAUNCH_APPROVAL_SUBJECTS as readonly string[]).includes(value); }
 export type ApprovalStatus = typeof APPROVAL_STATUSES[number];
 export const APPROVAL_STATUS_LABELS: Record<ApprovalStatus | "needs_review", string> = {
   needs_review: "Needs review", pending: "Pending review", approved: "Approved", changes_requested: "Changes requested", superseded: "Superseded",

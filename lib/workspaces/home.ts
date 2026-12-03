@@ -5,7 +5,8 @@ import {
   getVerifiedWorkspaceActor, withWorkspaceAccess, WorkspaceAccessError,
   type WorkspaceAccess, type WorkspaceActor,
 } from "@/lib/workspaces/access";
-import { taskToday } from "@/lib/workspaces/task-policy";
+import { LAUNCH_TASK_KIND, taskToday } from "@/lib/workspaces/task-policy";
+import { isLaunchApprovalSubject, LAUNCH_APPROVAL_SUBJECTS } from "@/lib/workspaces/approval-policy";
 
 export type HomeAttention = {
   id: string; kind: "approval" | "task"; title: string; dueDate: string | null;
@@ -25,7 +26,7 @@ export type HomeRecord = {
 };
 const previewLimit = { drafts: 6, shops: 5, attention: 8 } as const;
 const milestoneSelect = {
-  taskId: true, selectedAt: true, task: { select: { title: true, status: true } },
+  taskId: true, selectedAt: true, task: { select: { title: true, status: true, kind: true, approvalRequest: { select: { subjectKind: true } } } },
 } as const satisfies Prisma.WorkspaceLaunchMilestoneSelect;
 type StoredMilestone = Prisma.WorkspaceLaunchMilestoneGetPayload<{ select: typeof milestoneSelect }>;
 type ApprovalPreview = { id: string; submitted_title: string; due_date: Date };
@@ -76,11 +77,13 @@ function approvalPredicate(access: WorkspaceAccess, actor: WorkspaceActor): Pris
   `;
 }
 
-function assignedTaskWhere(workspaceId: string, actor: WorkspaceActor): Prisma.WorkspaceTaskWhereInput {
+function assignedTaskWhere(workspaceId: string, actor: WorkspaceActor, owner: boolean): Prisma.WorkspaceTaskWhereInput {
   return {
     workspaceId, assigneeId: actor.id, status: { not: "completed" },
+    ...(!owner ? { AND: [{ kind: { not: LAUNCH_TASK_KIND } }, { OR: [{ approvalRequest: null }, { approvalRequest: { subjectKind: { notIn: [...LAUNCH_APPROVAL_SUBJECTS] } } }] }] } : {}),
     OR: [
       { kind: "checklist" },
+      ...(owner ? [{ kind: LAUNCH_TASK_KIND }] : []),
       // A pending review assigned to someone else still leaves the assignee a
       // custodial action: inspect the request or manage its named approver.
       // The named actor receives the approval row instead of a duplicate task.
@@ -109,7 +112,7 @@ export function createHomeRepository(database: PrismaClient, config: { now?: () 
         const owner = access.role === "owner";
         const work = owner || access.role === "operator";
         const predicate = approvalPredicate(access, actor);
-        const taskWhere = assignedTaskWhere(workspaceId, actor);
+        const taskWhere = assignedTaskWhere(workspaceId, actor, owner);
         // An interactive transaction owns one pg client; issue its queries in
         // sequence rather than queueing parallel work on that same connection.
         const listings = await transaction.listing.count({ where: { workspaceId, ...(owner ? {} : { status: "draft" }) } });
@@ -125,8 +128,8 @@ export function createHomeRepository(database: PrismaClient, config: { now?: () 
           LEFT JOIN listings AS listing ON listing.id = request.listing_id AND listing.workspace_id = request.workspace_id
           WHERE ${predicate} ORDER BY request.due_date ASC, request.id ASC LIMIT ${previewLimit.attention}
         `);
-        const approvalHistory = await transaction.approvalRequest.count({ where: { workspaceId, ...(access.role === "reviewer" ? { approverId: actor.id } : {}) } });
-        const taskCount = work ? await transaction.workspaceTask.count({ where: { workspaceId } }) : undefined;
+        const approvalHistory = await transaction.approvalRequest.count({ where: { workspaceId, ...(!owner ? { subjectKind: { notIn: [...LAUNCH_APPROVAL_SUBJECTS] } } : {}), ...(access.role === "reviewer" ? { approverId: actor.id } : {}) } });
+        const taskCount = work ? await transaction.workspaceTask.count({ where: { workspaceId, ...(!owner ? { kind: { not: LAUNCH_TASK_KIND }, OR: [{ approvalRequest: null }, { approvalRequest: { subjectKind: { notIn: [...LAUNCH_APPROVAL_SUBJECTS] } } }] } : {}) } }) : undefined;
         const assignedTasks = work ? await transaction.workspaceTask.count({ where: taskWhere }) : 0;
         const taskRows = work ? await transaction.workspaceTask.findMany({ where: taskWhere, select: { id: true, title: true, status: true, dueDate: true, kind: true, approvalRequest: { select: { id: true, status: true } } }, orderBy: [{ dueDate: { sort: "asc", nulls: "last" } }, { id: "asc" }], take: previewLimit.attention }) : [];
         const shopCount = owner ? await transaction.shop.count({ where: { workspaceId } }) : undefined;
@@ -155,7 +158,7 @@ export function createHomeRepository(database: PrismaClient, config: { now?: () 
             listings, drafts, approvals, ...(work ? { tasks: taskCount! } : {}),
             ...(owner ? { shops: shopCount!, orders: orderCount!, connections: connectionCount! } : {}),
           },
-          recentDrafts, shops, attention, attentionCount: approvals + assignedTasks, milestone: milestoneRecord(workspaceId, selected),
+          recentDrafts, shops, attention, attentionCount: approvals + assignedTasks, milestone: milestoneRecord(workspaceId, !owner && selected && (selected.task.kind === LAUNCH_TASK_KIND || selected.task.approvalRequest && isLaunchApprovalSubject(selected.task.approvalRequest.subjectKind)) ? null : selected),
         };
       });
     },

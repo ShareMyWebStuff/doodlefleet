@@ -11,7 +11,7 @@ import { getPersonalisationService } from "@/lib/personalisation/runtime";
 import { getDatabase } from "@/lib/db";
 import { getWorkspaceAccess, WorkspaceAccessError } from "@/lib/workspaces/access";
 import { createApprovalRepository } from "@/lib/workspaces/approvals";
-import { APPROVAL_STATUS_LABELS as approvalStatusLabel } from "@/lib/workspaces/approval-policy";
+import { APPROVAL_STATUS_LABELS as approvalStatusLabel, isLaunchApprovalSubject } from "@/lib/workspaces/approval-policy";
 import { requireWorkspacePageSession } from "@/lib/workspaces/pages";
 import { workspaceHomeHref } from "@/lib/workspaces/home-links";
 
@@ -36,6 +36,10 @@ async function Review({ params, searchParams }: Props) {
     }
   })();
   const { access, request, options, view } = data;
+  if (isLaunchApprovalSubject(request.subjectKind)) {
+    if (!request.launch) notFound();
+    redirect(`${request.launch.href}${request.subjectKind === "launch_spend" ? "#spend" : "#sign-off"}`);
+  }
   if (request.subjectKind === "listing_publication" && request.listingId) redirect(`/workspaces/${workspaceId}/listings/${request.listingId}/publication/history/${request.id}`);
   if (request.pricing) return <PricingApprovalReview workspaceId={workspaceId} request={request} access={access} view={view} approvers={options?.approvers ?? []} />;
   if (request.supplier) return <SupplierApprovalReview workspaceId={workspaceId} request={request} access={access} view={view} approvers={options?.approvers ?? []} />;

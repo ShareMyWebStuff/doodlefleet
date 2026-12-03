@@ -1,6 +1,6 @@
 import { Suspense } from "react";
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { CompleteTaskForm, EditTaskForm, ReopenTaskForm } from "@/components/seller/task-forms";
 import { WorkFilterError } from "@/components/seller/work-filters";
 import { getDatabase } from "@/lib/db";
@@ -32,6 +32,10 @@ async function WorkTask({ params, searchParams }: Props) {
   })();
   if (!data.ok) return <WorkFilterError workspaceId={workspaceId} message={data.error} />;
   const { options, task, query } = data;
+    if (task.kind === "launch_checklist") {
+      if (!task.launchChecklist) notFound();
+      redirect(`${task.launchChecklist.href}${task.approvalRequest?.subjectKind === "launch_spend" ? "#spend" : task.approvalRequest?.subjectKind === "launch_signoff" ? "#sign-off" : "#defects"}`);
+    }
     const approvalTask = task.kind === "approval";
     const suffix = query ? `?${query}` : "";
     const taskPath = `/workspaces/${workspaceId}/work/${task.id}${suffix}`;

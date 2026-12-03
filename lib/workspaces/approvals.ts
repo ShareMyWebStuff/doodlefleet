@@ -5,8 +5,8 @@ import {
   getVerifiedWorkspaceActor, withWorkspaceAccess, WorkspaceAccessError,
   type WorkspaceAccess, type WorkspaceActor,
 } from "@/lib/workspaces/access";
-import { ApprovalPolicyError, parseApprovalFilters, type ApprovalStatus } from "@/lib/workspaces/approval-policy";
-import { TaskPolicyError, validateTaskDate } from "@/lib/workspaces/task-policy";
+import { ApprovalPolicyError, isLaunchApprovalSubject, LAUNCH_APPROVAL_SUBJECTS, parseApprovalFilters, type ApprovalStatus } from "@/lib/workspaces/approval-policy";
+import { readLaunchWorkContext, TaskPolicyError, validateTaskDate, type LaunchWorkContext } from "@/lib/workspaces/task-policy";
 import { personalisationHash, personalisationRevision, type PersonalisationSnapshot } from "@/lib/personalisation/policy";
 import { supplierInteger, type SupplierApprovalSnapshot } from "@/lib/suppliers/policy";
 import { assertPricingSnapshotReady, pricingHash, pricingInteger, type PricingSnapshot } from "@/lib/pricing/policy";
@@ -24,7 +24,8 @@ type Person = { id: string; name: string };
 type ApprovalEventName = "requested" | "approver_authorized" | "approved" | "changes_requested" | "superseded";
 export type ApprovalRecord = {
   id: string; workspaceId: string; listingId: string | null; titleVersion: number;
-  subjectKind: "title" | "personalisation" | "supplier_spend" | "supplier_quality" | "pricing" | "listing_publication";
+  subjectKind: "title" | "personalisation" | "supplier_spend" | "supplier_quality" | "pricing" | "listing_publication" | "launch_spend" | "launch_signoff";
+  launch: LaunchWorkContext | null;
   personalisation: { templateId: string; revisionId: string; revision: number; currentRevision: number; snapshot: PersonalisationSnapshot } | null;
   supplier: { optionId: string; sampleId: string; inspectionId: string | null; revision: number; currentRevision: number; snapshot: SupplierApprovalSnapshot } | null;
   pricing: { profileId: string; revisionId: string; revision: number; currentRevision: number; snapshot: PricingSnapshot } | null;
@@ -58,7 +59,7 @@ function approvalDate(value: unknown): Date {
   }
 }
 function canAct(request: StoredApproval, access: WorkspaceAccess, actor: WorkspaceActor): boolean {
-  if (request.subjectKind === "listing_publication" || request.approverId !== actor.id) return false;
+  if (request.subjectKind === "listing_publication" || isLaunchApprovalSubject(request.subjectKind) || request.approverId !== actor.id) return false;
   if (access.role === "owner") return request.approverId === access.ownerId;
   return access.role === "reviewer" && request.authorizedById === access.ownerId && request.authorizedAt !== null;
 }
@@ -66,6 +67,7 @@ function record(request: StoredApproval, access: WorkspaceAccess, actor: Workspa
   const liveVersion = currentSubject(request);
   return {
     id: request.id, workspaceId: request.workspaceId, listingId: request.listingId, titleVersion: request.titleVersion,
+    launch: isLaunchApprovalSubject(request.subjectKind) && request.subjectSnapshot && typeof request.subjectSnapshot === "object" && !Array.isArray(request.subjectSnapshot) ? readLaunchWorkContext(request.subjectSnapshot.launchContext, request.workspaceId) : null,
     subjectKind: request.subjectKind as ApprovalRecord["subjectKind"], personalisation: request.personalisationRevision && request.subjectSnapshot ? { templateId: request.personalisationRevision.templateId, revisionId: request.personalisationRevision.id, revision: request.personalisationRevision.number, currentRevision: request.personalisationRevision.template.currentRevision, snapshot: JSON.parse(JSON.stringify(request.subjectSnapshot)) as PersonalisationSnapshot } : null,
     supplier: request.supplierSample && request.subjectSnapshot ? { optionId: request.supplierSample.optionId, sampleId: request.supplierSample.id, inspectionId: request.supplierInspectionId, revision: request.supplierInspection?.number ?? 1, currentRevision: request.subjectKind === "supplier_quality" ? request.supplierSample.currentInspection : 1, snapshot: JSON.parse(JSON.stringify(request.subjectSnapshot)) as SupplierApprovalSnapshot } : null,
     pricing: request.pricingRevision && request.subjectSnapshot ? { profileId: request.pricingRevision.profileId, revisionId: request.pricingRevision.id, revision: request.pricingRevision.number, currentRevision: request.pricingRevision.profile.currentRevision, snapshot: JSON.parse(JSON.stringify(request.subjectSnapshot)) as PricingSnapshot } : null,
@@ -75,16 +77,16 @@ function record(request: StoredApproval, access: WorkspaceAccess, actor: Workspa
     decision: request.decisionActorId && request.decisionActorName && request.decisionAt && (request.status === "approved" || request.status === "changes_requested")
       ? { actorId: request.decisionActorId, actorName: request.decisionActorName, decision: request.status, reason: request.decisionReason ?? "", createdAt: request.decisionAt } : null,
     taskId: request.taskId, canDecide: request.status === "pending" && liveVersion && canAct(request, access, actor),
-    canAuthorize: access.role === "owner" && request.status === "pending" && liveVersion,
+    canAuthorize: access.role === "owner" && !isLaunchApprovalSubject(request.subjectKind) && request.status === "pending" && liveVersion,
     currentTitleVersion: request.listing?.titleVersion ?? request.titleVersion, currentTitle: request.listing?.status === "draft" ? request.listing.title : null,
     authorizedById: request.authorizedById, authorizedAt: request.authorizedAt, createdAt: request.createdAt, events: request.events,
   };
 }
-function currentSubject(request: StoredApproval) { if (request.subjectKind === "listing_publication") return false; if (request.subjectKind === "pricing") return Boolean(request.pricingRevision && request.pricingRevision.number === request.pricingRevision.profile.currentRevision && request.pricingRevision.profile.variant.status !== "archived"); if (request.subjectKind === "supplier_spend" || request.subjectKind === "supplier_quality") return Boolean(request.supplierSample && !request.supplierSample.option.withdrawnAt && (request.subjectKind === "supplier_spend" || request.supplierInspection?.number === request.supplierSample.currentInspection)); return request.subjectKind === "personalisation" ? Boolean(request.personalisationRevision && request.personalisationRevision.number === request.personalisationRevision.template.currentRevision) : Boolean(request.listing && request.listing.status === "draft" && request.listing.titleVersion === request.titleVersion && request.listing.title === request.submittedTitle); }
+function currentSubject(request: StoredApproval) { if (isLaunchApprovalSubject(request.subjectKind)) return false; if (request.subjectKind === "listing_publication") return false; if (request.subjectKind === "pricing") return Boolean(request.pricingRevision && request.pricingRevision.number === request.pricingRevision.profile.currentRevision && request.pricingRevision.profile.variant.status !== "archived"); if (request.subjectKind === "supplier_spend" || request.subjectKind === "supplier_quality") return Boolean(request.supplierSample && !request.supplierSample.option.withdrawnAt && (request.subjectKind === "supplier_spend" || request.supplierInspection?.number === request.supplierSample.currentInspection)); return request.subjectKind === "personalisation" ? Boolean(request.personalisationRevision && request.personalisationRevision.number === request.personalisationRevision.template.currentRevision) : Boolean(request.listing && request.listing.status === "draft" && request.listing.titleVersion === request.titleVersion && request.listing.title === request.submittedTitle); }
 async function findRequest(transaction: Prisma.TransactionClient, access: WorkspaceAccess, actor: WorkspaceActor, id: string): Promise<StoredApproval> {
   if (typeof id !== "string" || !id || id.length > 200) throw new WorkspaceAccessError(404, "Approval request not found.");
   const request = await transaction.approvalRequest.findFirst({
-    where: { id, workspaceId: access.id, ...(access.role === "reviewer" ? { approverId: actor.id } : {}) }, include: reviewInclude,
+    where: { id, workspaceId: access.id, ...(access.role !== "owner" ? { subjectKind: { notIn: [...LAUNCH_APPROVAL_SUBJECTS] } } : {}), ...(access.role === "reviewer" ? { approverId: actor.id } : {}) }, include: reviewInclude,
   });
   if (!request) throw new WorkspaceAccessError(404, "Approval request not found.");
   return request;
@@ -345,7 +347,7 @@ export function createApprovalRepository(database: PrismaClient, config: { now?:
         catch (error) { if (error instanceof ApprovalPolicyError) throw new WorkspaceAccessError(400, error.message); throw error; }
         const requests = await transaction.approvalRequest.findMany({
           where: {
-            workspaceId, ...((access.role === "reviewer" || filters.view === "mine") ? { approverId: actor.id } : {}),
+            workspaceId, ...(access.role !== "owner" ? { subjectKind: { notIn: [...LAUNCH_APPROVAL_SUBJECTS] } } : {}), ...((access.role === "reviewer" || filters.view === "mine") ? { approverId: actor.id } : {}),
             ...(filters.view === "history" ? { status: { not: "pending" } } : filters.view === "mine" ? { status: "pending" } : {}),
           }, include: reviewInclude, orderBy: [{ dueDate: "asc" }, { createdAt: "desc" }, { id: "asc" }],
         });
@@ -360,6 +362,7 @@ export function createApprovalRepository(database: PrismaClient, config: { now?:
         const data = fields(input, ["titleVersion", "personalisationRevision", "supplierRevision", "pricingRevision", "decision", "reason"]);
         const expectedVersion = titleVersion(data.titleVersion);
         const request = await findRequest(transaction, access, actor, id);
+        if (isLaunchApprovalSubject(request.subjectKind)) throw new WorkspaceAccessError(403, "Launch spending and readiness decisions require the owner to validate the exact shop pilot in its launch checklist.");
         if (request.subjectKind === "listing_publication") throw new WorkspaceAccessError(403, "Listing publication sign-off requires the owner to revalidate its exact saved listing in Review for publication.");
         // Authority is rechecked even for retries of a terminal decision.
         if (!canAct(request, access, actor)) throw new WorkspaceAccessError(403, "Only the named, currently authorised merchant approver can decide this request.");
@@ -411,6 +414,7 @@ export function createApprovalRepository(database: PrismaClient, config: { now?:
         const data = fields(input, ["approverId"]);
         if (typeof data.approverId !== "string" || !data.approverId) throw new WorkspaceAccessError(400, "Choose the named approver for this request.");
         const request = await findRequest(transaction, access, actor, id);
+        if (isLaunchApprovalSubject(request.subjectKind)) throw new WorkspaceAccessError(403, "Launch spending and readiness authority belongs to the current workspace owner and cannot be delegated through an ordinary approval.");
         if (request.status !== "pending" || !currentSubject(request)) throw new WorkspaceAccessError(409, "Only a current pending review can have its approver changed.");
         const approver = await namedApprover(transaction, access, data.approverId);
         if (approver.id === request.approverId && (approver.role === "owner" || request.authorizedById === access.ownerId)) return record(request, access, actor);

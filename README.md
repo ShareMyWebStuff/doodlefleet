@@ -1969,6 +1969,53 @@ Production Next/Chrome verification passed **21 checks**, with nine screenshots,
 
 Live Etsy updates were not exercised. Actual merchant credentials, app approval and account-specific provider behaviour remain a separate live check; the fixture workflow cannot change a real shop or incur a fee.
 
+## PP-030: Launch sign-off and recovery record
+
+Open **Work > Jobs and alerts > Etsy publishing queue > Launch checklist** in the merchant workspace. Only its verified owner can inspect this shop/order evidence or authorise spend and launch sign-off; Operator, Reviewer and platform Admin alone do not gain those permissions. All new pages and API operations recheck the current account and workspace grant. The workflow records externally performed actions and makes no Etsy, order, carrier, payment or supplier call.
+
+A pilot pins one shop and an immutable selection of PP-028 Etsy-confirmed live publication jobs, including their exact local revisions and external identities. Selecting a different set creates a new numbered pilot. Earlier evidence and decisions remain readable. Each listing links to the confirmed publication record and its live Etsy URL. Desktop and mobile inspections record hero, price, variants, result, inspected details, evidence reference, authenticated actor and server time. A wrong field creates a critical defect against the affected listing. Known confirmed copy/price or identity changes invalidate inspections of an older basis.
+
+The owner's test-spend authorisation records its permitted external route, permission reference, amount, currency, reason and a separate PP-005 consent record. Explicit zero is different from missing spend. The actual order reference must identify one of the selected listings and its authorised route/spend; tracking evidence separately records the issued reference, carrier, issue date and evidence for that actual order. Placeholder references, publication success and spend consent cannot substitute for order-to-tracking evidence. Use non-sensitive references; do not record buyer addresses, payment details or credentials.
+
+Defects retain severity, responsible person, next action and append-only status history. Recovery records what needed pausing, what was corrected/restored on Etsy and who rechecked the live result and when. A critical defect requires new, matching recovery evidence in its current cycle before resolution. Reopening starts another cycle: an old recheck cannot clear it. Removing or replacing the pilot selection cannot bypass an unresolved critical defect elsewhere in the same shop. Earlier recovery and sign-off decisions remain retained.
+
+Readiness lists actionable blockers. Owner sign-off rechecks the current evidence and fingerprint under the workspace lock and records one exact immutable snapshot through PP-005, with linked PP-004 work records. Concurrent retries create one decision. Ordinary task completion or generic approval decisions cannot authorise spending, resolve a launch defect or approve expansion. The separate server gate is `createLaunchChecklistService(...).eligibility(actor, workspaceId, pilotId)` (also `GET /api/workspaces/[workspaceId]/launch-checklists/[pilotId]/eligibility`); future batch release must call it afresh rather than trusting a historical sign-off flag. It returns `eligible`, current fingerprint, matching sign-off ID and linked blockers. Missing required evidence or a reopened critical defect immediately blocks expansion again. Batch publishing is not implemented here.
+
+Changed-file map:
+
+- `lib/launch-checklists/`: canonical evidence/readiness service, policy, private HTTP/runtime wiring and PP-004/005 adapter.
+- `app/(seller)/workspaces/[workspaceId]/launch-checklists/`, `app/api/workspaces/[workspaceId]/launch-checklists/` and `components/launch-checklists/`: shop/pilot selection, inspection, test-order/tracking, defect recovery, retained decisions and expansion gate.
+- Existing publishing queue/navigation/picker, task/approval routes and workspace task/Home/approval services: working entry points and protection from delegated evidence leaks or generic-decision bypasses. `next.config.ts` excludes private launch routes from development request logging.
+- `prisma/schema.prisma` and `prisma/migrations/20261203020000_shop_launch_checklist/migration.sql`: five additive launch tables and scoped relationships, plus dedicated task/approval subjects; no rewrite of existing shop, catalogue, publication or sync data.
+- `tests/launch-checklist*`, `tests/helpers/launch-checklist*`, `scripts/demo-launch-checklist.mjs`, `package.json`: focused fixtures, regression/migration coverage and the reproducible no-network demonstration.
+
+Apply the supplied, named migration; no interactive migration name or reset is needed:
+
+```powershell
+npm run db:generate
+npm run db:migrate:deploy
+```
+
+The migration is additive and transactional. Run deployment migration against the intended backed-up deployment database as usual. Verification uses a fresh disposable PostgreSQL cluster, including replay from genuine PP-029 data and schema-drift checking; it never uses the configured Railway/local working database.
+
+The shortest fixture walkthrough is:
+
+```powershell
+npm run demo:launch-checklist -- --smoke
+```
+
+It creates a genuine approved catalogue and fixture-confirmed PP-028 Kingfisher publication, records passing desktop/mobile inspections and GBP 15.00 authorised spend, and proves actual order/tracking is still missing. It adds non-sensitive fixture order/tracking references, proves a critical wrong-price defect rejects direct sign-off, records the external correction/live recheck/resolution and signs off once under concurrent confirmation. Finally it reopens the defect, proves expansion is blocked while the old decision remains readable, checks isolation and deletes its disposable data. Live network calls are disabled; no purchase, fee or live Etsy modification can occur.
+
+To follow the screens with prepared disposable fixture data: open the publishing queue, select **Launch checklist**, choose the shop and Kingfisher's confirmed publication, then create the pilot. Record each device inspection and authorise the permitted route/spend. Follow **Actual order evidence** then **Order-to-tracking evidence**. Use **Flag an issue with this listing**, record a critical wrong-price issue and observe the readiness blocker. Record **Recovery and recheck**, then resolve it with evidence and sign off the current pilot. Refresh, open retained sign-off evidence, then reopen the defect and verify expansion is blocked again. Do not make a real test purchase or change a live shop while following the fixture walkthrough.
+
+Verification completed for PP-030: repository lint, typecheck and production build passed. The focused policy/API/migration/logging coverage passed **13 checks**, the existing workspace access/tasks/approvals/Home and task-policy coverage passed **51 checks**, and the native production-build browser run passed **19 checks** with six screenshots, keyboard use and 360px/1280px layouts. The four-stage disposable CLI walkthrough passed and removed its data. The migration test replayed genuine PP-029 records, preserved earlier publication/media bytes, redeployed without data changes and found no Prisma schema drift. No browser errors or external provider requests occurred in the launch journey. The complete repository-wide test suite was not run; the relevant regression suites were run. Live orders, charges and Etsy edits were deliberately excluded.
+
+Reproduce the focused regression run after `npm run db:generate`:
+
+```powershell
+node --conditions=react-server --import tsx --test --test-concurrency=1 tests/launch-checklist-policy.test.ts tests/launch-checklist-logging.test.ts tests/launch-checklist-migration.test.ts tests/launch-checklist.integration.test.ts
+```
+
 ## Environment settings
 
 Use different databases **and different auth secrets** for local development, Railway development, and production. Keep each environment's secret stable across its own deployments/replicas. Do not copy `.env.local` or its example database credentials to Railway. Real environment files, generated Prisma Client, and database dumps are ignored by Git; `.env.example` contains placeholders/local examples only.

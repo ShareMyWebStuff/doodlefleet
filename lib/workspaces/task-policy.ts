@@ -100,3 +100,13 @@ export function taskToday(now: Date = new Date()): string {
 export function isTaskOverdue(task: { dueDate: string | null; status: TaskStatus }, now: Date = new Date()): boolean {
   return task.status !== "completed" && task.dueDate !== null && task.dueDate < taskToday(now);
 }
+// Launch evidence includes spend and order checks outside delegated task grants.
+export const LAUNCH_TASK_KIND = "launch_checklist";
+export type LaunchWorkContext = { pilotId: string; shopId: string; checklistId: string; defectId: string | null; href: string };
+export function readLaunchWorkContext(value: unknown, workspaceId: string): LaunchWorkContext | null {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const context = value as Record<string, unknown>;
+  if (![context.pilotId, context.shopId, context.checklistId].every((id) => typeof id === "string" && /^[a-zA-Z0-9_-]{1,200}$/u.test(id))) return null;
+  if (context.defectId !== undefined && context.defectId !== null && (typeof context.defectId !== "string" || !/^[a-zA-Z0-9_-]{1,200}$/u.test(context.defectId))) return null;
+  return { pilotId: context.pilotId as string, shopId: context.shopId as string, checklistId: context.checklistId as string, defectId: context.defectId as string | null ?? null, href: `/workspaces/${encodeURIComponent(workspaceId)}/launch-checklists/${encodeURIComponent(context.pilotId as string)}` };
+}

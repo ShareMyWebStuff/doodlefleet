@@ -242,6 +242,7 @@ model WorkspaceTask {
   approvalRequest   ApprovalRequest?
   launchMilestone   WorkspaceLaunchMilestone?
   briefIssue        BriefIssue?
+  launchDefect      LaunchDefect?
 
   @@unique([id, workspaceId], map: "workspace_tasks_id_workspace_key")
   @@index([workspaceId, status, dueDate], map: "workspace_tasks_workspace_status_due_idx")
@@ -400,6 +401,8 @@ model ApprovalRequest {
   @@index([workspaceId, approverId, status], map: "approval_requests_workspace_approver_status_idx")
   @@map("approval_requests")
   listingPublicationSignoff ListingPublicationSignoff?
+  launchEvidence LaunchEvidence?
+  launchSignoff LaunchSignoff?
 
 }
 
@@ -452,6 +455,7 @@ model Shop {
   etsyAttempts EtsyOAuthAttempt[]
   etsyEvents EtsyConnectionEvent[]
   supplierFulfilment SupplierShopFulfilment?
+  launchPilots LaunchPilot[]
   supplierConnectionEvents SupplierConnectionEvent[]
   mediaPacks MediaPack[]
   productLinks ProductListingLink[]
@@ -3164,6 +3168,124 @@ model EtsySyncEvent {
   job EtsySyncJob @relation(fields:[jobId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
   @@index([jobId,createdAt],map:"etsy_sync_events_job_created_idx")
   @@map("etsy_sync_events")
+}
+
+model LaunchPilot {
+  id String @id @default(uuid()) @db.Uuid
+  workspaceId String @map("workspace_id")
+  shopId String @map("shop_id")
+  number Int
+  version Int @default(1)
+  entries Json @db.JsonB
+  fingerprint String @db.VarChar(64)
+  requestKey String @map("request_key") @db.Uuid
+  actorId String @map("actor_id")
+  actorName String @map("actor_name")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  shop Shop @relation(fields:[shopId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+  evidence LaunchEvidence[]
+  defects LaunchDefect[]
+  signoffs LaunchSignoff[]
+  @@unique([id,workspaceId],map:"launch_pilots_scope_key")
+  @@unique([shopId,number],map:"launch_pilots_shop_number_key")
+  @@unique([workspaceId,requestKey],map:"launch_pilots_request_key")
+  @@index([workspaceId,shopId,createdAt],map:"launch_pilots_shop_created_idx")
+  @@map("launch_pilots")
+}
+
+model LaunchEvidence {
+  id String @id @default(uuid()) @db.Uuid
+  workspaceId String @map("workspace_id")
+  pilotId String @map("pilot_id") @db.Uuid
+  sequence BigInt @default(autoincrement())
+  kind String @db.VarChar(20)
+  listingId String? @map("listing_id")
+  data Json @db.JsonB
+  fingerprint String @db.VarChar(64)
+  requestKey String @map("request_key") @db.Uuid
+  actorId String @map("actor_id")
+  actorName String @map("actor_name")
+  approvalId String? @unique @map("approval_id")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  pilot LaunchPilot @relation(fields:[pilotId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+  approval ApprovalRequest? @relation(fields:[approvalId],references:[id],onDelete:NoAction,onUpdate:NoAction)
+  sourceDefects LaunchDefect[]
+  @@unique([workspaceId,requestKey],map:"launch_evidence_request_key")
+  @@index([pilotId,kind,sequence],map:"launch_evidence_pilot_kind_sequence_idx")
+  @@map("launch_evidence")
+}
+
+model LaunchDefect {
+  id String @id @default(uuid()) @db.Uuid
+  workspaceId String @map("workspace_id")
+  pilotId String @map("pilot_id") @db.Uuid
+  listingId String? @map("listing_id")
+  sourceEvidenceId String? @map("source_evidence_id") @db.Uuid
+  issue String @db.VarChar(30)
+  title String @db.VarChar(200)
+  severity String @db.VarChar(16)
+  status String @default("open") @db.VarChar(20)
+  assigneeId String @map("assignee_id")
+  assigneeName String @map("assignee_name")
+  nextAction String @map("next_action") @db.VarChar(2000)
+  resolution String? @db.VarChar(4000)
+  version Int @default(1)
+  cycle Int @default(1)
+  cycleStartedAt DateTime @map("cycle_started_at") @db.Timestamptz(6)
+  taskId String? @unique @map("task_id")
+  requestKey String @map("request_key") @db.Uuid
+  fingerprint String @db.VarChar(64)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  pilot LaunchPilot @relation(fields:[pilotId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+  sourceEvidence LaunchEvidence? @relation(fields:[sourceEvidenceId],references:[id],onDelete:NoAction,onUpdate:NoAction)
+  task WorkspaceTask? @relation(fields:[taskId],references:[id],onDelete:NoAction,onUpdate:NoAction)
+  events LaunchDefectEvent[]
+  @@unique([id,workspaceId],map:"launch_defects_scope_key")
+  @@unique([workspaceId,requestKey],map:"launch_defects_request_key")
+  @@unique([sourceEvidenceId,issue],map:"launch_defects_source_issue_key")
+  @@index([pilotId,status,severity],map:"launch_defects_pilot_state_idx")
+  @@map("launch_defects")
+}
+
+model LaunchDefectEvent {
+  id String @id @default(uuid()) @db.Uuid
+  workspaceId String @map("workspace_id")
+  defectId String @map("defect_id") @db.Uuid
+  sequence BigInt @default(autoincrement())
+  event String @db.VarChar(30)
+  data Json @db.JsonB
+  requestKey String @map("request_key") @db.Uuid
+  fingerprint String @db.VarChar(64)
+  actorId String @map("actor_id")
+  actorName String @map("actor_name")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  defect LaunchDefect @relation(fields:[defectId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+  @@unique([workspaceId,requestKey],map:"launch_defect_events_request_key")
+  @@index([defectId,sequence],map:"launch_defect_events_defect_sequence_idx")
+  @@map("launch_defect_events")
+}
+
+model LaunchSignoff {
+  id String @id @default(uuid()) @db.Uuid
+  workspaceId String @map("workspace_id")
+  pilotId String @map("pilot_id") @db.Uuid
+  number Int
+  fingerprint String @db.VarChar(64)
+  snapshot Json @db.JsonB
+  approvalId String @unique @map("approval_id")
+  requestKey String @map("request_key") @db.Uuid
+  actorId String @map("actor_id")
+  actorName String @map("actor_name")
+  note String @db.VarChar(4000)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  pilot LaunchPilot @relation(fields:[pilotId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+  approval ApprovalRequest @relation(fields:[approvalId],references:[id],onDelete:NoAction,onUpdate:NoAction)
+  @@unique([pilotId,fingerprint],map:"launch_signoffs_fingerprint_key")
+  @@unique([pilotId,number],map:"launch_signoffs_number_key")
+  @@unique([workspaceId,requestKey],map:"launch_signoffs_request_key")
+  @@map("launch_signoffs")
 }
 
 model EtsyExternalVariation {

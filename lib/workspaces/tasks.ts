@@ -3,10 +3,10 @@ import "server-only";
 import type { Prisma, PrismaClient } from "@/generated/prisma/client";
 import { assertWorkspacePermission, WorkspaceAccessError, withWorkspaceAccess, type WorkspaceAccess, type WorkspaceActor } from "@/lib/workspaces/access";
 import {
-  CHECKLIST_ITEMS, TASK_STATUSES, TaskPolicyError, isTaskOverdue, parseTaskFilters, validateTaskDate,
-  type TaskStatus,
+  CHECKLIST_ITEMS, LAUNCH_TASK_KIND, TASK_STATUSES, TaskPolicyError, isTaskOverdue, parseTaskFilters, readLaunchWorkContext, validateTaskDate,
+  type LaunchWorkContext, type TaskStatus,
 } from "@/lib/workspaces/task-policy";
-import type { ApprovalStatus } from "@/lib/workspaces/approval-policy";
+import { isLaunchApprovalSubject, LAUNCH_APPROVAL_SUBJECTS, type ApprovalStatus } from "@/lib/workspaces/approval-policy";
 
 const personSelect = { id: true, name: true } as const;
 const taskSelect = {
@@ -34,7 +34,8 @@ export type TaskRecord = Omit<StoredTask, "dueDate" | "status" | "listing" | "ki
   assigneeEligible: boolean;
   needsReassignment: boolean;
   listing: StoredTask["listing"] | null;
-  kind: "checklist" | "approval";
+  kind: "checklist" | "approval" | "launch_checklist";
+  launchChecklist: LaunchWorkContext | null;
   approvalRequest: (NonNullable<StoredTask["approvalRequest"]> & { status: ApprovalStatus }) | null;
 };
 type TaskEventName = "created" | "updated" | "assigned" | "status_changed" | "completed" | "reopened";
@@ -129,19 +130,22 @@ function taskRecord(task: StoredTask, eligibleIds: ReadonlySet<string>): TaskRec
   return {
     ...task, status: task.status as TaskStatus, dueDate: calendarDate(task.dueDate), assigneeEligible,
     listing: task.listing?.status === "draft" ? task.listing : null,
-    kind: task.kind as "checklist" | "approval",
+    kind: task.kind as TaskRecord["kind"],
+    launchChecklist: task.kind === LAUNCH_TASK_KIND ? task.events.map((event) => readLaunchWorkContext((event.details as Record<string, unknown> | null)?.launchContext, task.workspaceId)).find((context) => context !== null) ?? null : null,
     approvalRequest: task.approvalRequest ? { ...task.approvalRequest, status: task.approvalRequest.status as ApprovalStatus } : null,
     needsReassignment: task.status !== "completed" && task.assigneeId !== null && !assigneeEligible,
   };
 }
 
 function assertChecklistTask(task: StoredTask) {
+  if (task.kind === LAUNCH_TASK_KIND || task.approvalRequest && isLaunchApprovalSubject(task.approvalRequest.subjectKind)) throw new WorkspaceAccessError(403, "Use the shop launch checklist to change this work item. Ordinary task completion cannot resolve a defect, authorise spending or approve launch readiness.");
   if (task.kind === "approval") {
     throw new WorkspaceAccessError(403, "Use the approval request to record a decision or resolve this task.");
   }
 }
 
 async function recordFor(transaction: Prisma.TransactionClient, access: WorkspaceAccess, task: StoredTask): Promise<TaskRecord> {
+  if (access.role !== "owner" && (task.kind === LAUNCH_TASK_KIND || task.approvalRequest && isLaunchApprovalSubject(task.approvalRequest.subjectKind))) throw new WorkspaceAccessError(404, "Task not found.");
   const eligible = await eligibleAssignees(transaction, access);
   return taskRecord(task, new Set(eligible.map((person) => person.id)));
 }
@@ -231,7 +235,7 @@ export function createTaskRepository(database: PrismaClient, config: { now?: () 
           throw error;
         }
         const eligible = new Set((await eligibleAssignees(transaction, access)).map((person) => person.id));
-        const all = (await transaction.workspaceTask.findMany({ where: { workspaceId }, select: taskSelect })).map((task) => taskRecord(task, eligible));
+        const all = (await transaction.workspaceTask.findMany({ where: { workspaceId, ...(access.role === "owner" ? {} : { kind: { not: LAUNCH_TASK_KIND }, OR: [{ approvalRequest: null }, { approvalRequest: { subjectKind: { notIn: [...LAUNCH_APPROVAL_SUBJECTS] } } }] }) }, select: taskSelect })).map((task) => taskRecord(task, eligible));
         const today = now();
         const tasks = all.filter((task) => {
           if (filters.view === "mine" && task.assigneeId !== actor.id) return false;
