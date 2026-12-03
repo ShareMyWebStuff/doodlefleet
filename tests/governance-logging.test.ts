@@ -29,3 +29,15 @@ test("PP042 history and retention subjects are omitted from development request 
   assert.equal(nextConfig.logging && nextConfig.logging.browserToTerminal, false);
   assert.equal(ignoreLoggingIncomingRequests({ url: "/dashboard" }, nextConfig.logging), false);
 });
+
+test("PP043 recipient capabilities and handover subjects stay out of request logs", () => {
+  const token = "PRIVATE-RECIPIENT-CAPABILITY";
+  for (const path of [
+    "/handovers",
+    `/handover/${token}`,
+    `/api/handover/download?token=${token}`,
+    "/workspaces/private-workspace/handovers/private-package/close",
+    "/api/workspaces/private-workspace/handovers/private-package/closure",
+    "/api/workspaces/private-workspace/handovers/restores",
+  ]) assert.equal(ignoreLoggingIncomingRequests({ url: path }, nextConfig.logging), true, path);
+});

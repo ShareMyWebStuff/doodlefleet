@@ -2,6 +2,7 @@ import "server-only";
 
 import type { Prisma, PrismaClient } from "@/generated/prisma/client";
 import { resolvePersonalWorkspace } from "@/lib/data/workspaces";
+import { assertNotRestoreTarget } from "@/lib/restore/isolation";
 
 export type WorkspaceActor = {
   id: string;
@@ -32,8 +33,11 @@ function assertVerifiedActor(actor: WorkspaceActor) {
 
 // The caller supplies a session user, never a user ID or role from form data.
 // A fresh database read also catches bans, verification and platform-role changes.
-export async function getVerifiedWorkspaceActor(database: Pick<Prisma.TransactionClient, "user">, actor: WorkspaceActor) {
+export async function getVerifiedWorkspaceActor(database: Pick<Prisma.TransactionClient, "user"> & Partial<Pick<Prisma.TransactionClient, "$queryRaw">>, actor: WorkspaceActor) {
   assertVerifiedActor(actor);
+  // Isolated backup rehearsals retain real source references and queue rows.
+  // They must never use those references for workspace work or private files.
+  if (database.$queryRaw) await assertNotRestoreTarget(database as Pick<Prisma.TransactionClient, "$queryRaw">);
   const current = await database.user.findUnique({
     where: { id: actor.id },
     select: { id: true, name: true, email: true, emailVerified: true, role: true, banned: true },

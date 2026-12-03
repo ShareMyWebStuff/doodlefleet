@@ -1,5 +1,6 @@
 import "server-only";
 
+import { assertHandoverConnectionOpen } from "@/lib/handover/fence";
 import type { PrismaClient } from "@/generated/prisma/client";
 import { createPrintShrimpCrypto, type PrintShrimpCrypto } from "@/lib/supplier-connections/crypto";
 import { readPrintShrimpConfiguration } from "@/lib/supplier-connections/config";
@@ -19,6 +20,7 @@ export function createSupplierOrderCredentialSession(configuration: { database: 
       async function credential() {
         return database.$transaction(async (tx) => {
           await lockWorkspace(tx, workspaceId);
+          await assertHandoverConnectionOpen(tx, workspaceId, expected.connectionId);
           await getSupplierOrderAccessInTransaction(tx, actor, workspaceId, shopId, now());
           const assigned = await tx.supplierShopFulfilment.findFirst({ where: { workspaceId, shopId, connectionId: expected.connectionId } });
           const account = assigned ? await tx.supplierAccountConnection.findFirst({ where: { id: expected.connectionId, workspaceId, provider: "printshrimp", generation: expected.generation } }) : null;

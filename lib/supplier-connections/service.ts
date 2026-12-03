@@ -1,4 +1,5 @@
 import "server-only";
+import { assertHandoverConnectionOpen } from "@/lib/handover/fence";
 import { createHash, randomUUID } from "node:crypto";
 import { Prisma, type PrismaClient, type SupplierAccountConnection, type SupplierShopFulfilment } from "@/generated/prisma/client";
 import { getVerifiedWorkspaceActor, withWorkspaceAccess, WorkspaceAccessError, type WorkspaceAccess, type WorkspaceActor } from "@/lib/workspaces/access";
@@ -63,6 +64,15 @@ export function createSupplierConnectionService(options: { database: PrismaClien
   const { database, provider, crypto } = options, healthTtlMs = options.healthTtlMs ?? SUPPLIER_HEALTH_TTL_MS;
   if (!Number.isSafeInteger(healthTtlMs) || healthTtlMs < 1 || healthTtlMs > SUPPLIER_HEALTH_TTL_MS) throw new Error("Use a supplier health lifetime of at most 24 hours.");
   function now() { const at = new Date((options.now?.() ?? new Date()).getTime()); if (!Number.isFinite(at.getTime())) throw new SupplierConnectionValidationError("time", "Use a valid server time."); return at; }
+  async function withOpenConnection<T>(actor: WorkspaceActor, workspaceId: string, work: (tx: Prisma.TransactionClient, access: WorkspaceAccess) => Promise<T>) {
+    return withWorkspaceAccess(database, actor, workspaceId, "manage", async (tx, access) => {
+      await assertHandoverConnectionOpen(tx, workspaceId);
+      return work(tx, access);
+    });
+  }
+  async function connectionOpen(actor: WorkspaceActor, workspaceId: string) {
+    return withOpenConnection(actor, workspaceId, async () => undefined);
+  }
   function credentialReadable(row: SupplierAccountConnection | null) { if (!row?.encryptedCredential) return false; try { const key = crypto.decrypt(row.encryptedCredential, context(row.workspaceId, row.id, row.generation)); assertPrintShrimpApiKey(key); return true; } catch { return false; } }
   async function event(tx: Prisma.TransactionClient, access: WorkspaceAccess, actor: WorkspaceActor, shopId: string | null, connectionId: string | null, name: string, details: Prisma.InputJsonObject, at: Date) {
     const person = await getVerifiedWorkspaceActor(tx, actor);
@@ -92,12 +102,18 @@ export function createSupplierConnectionService(options: { database: PrismaClien
       if (latest?.checked_at) accountAutoPayment = { status: latest.setting_count > 1n ? "conflicting" : latest.setting === "on" ? "on" : latest.setting === "off" ? "off" : "unverified", checkedAt: latest.checked_at, expiresAt: latest.expires_at };
     }
     const release = evaluateSupplierRelease({ workspaceId: access.id, shopId, ownerId: access.ownerId, configuration: current, account: accountView, fallback: responsible, at, healthTtlMs, credentialReadable: credentialReadable(stored), accountAutoPayment });
+    try { await assertHandoverConnectionOpen(tx, access.id, stored?.id); }
+    catch (error) {
+      if (!(error instanceof WorkspaceAccessError) || error.status !== 409) throw error;
+      release.eligible = false;
+      release.holds.push({ code: "handover_closed", reason: "Workspace offboarding has paused supplier connections. Review the retained handover closure before any new submission.", href: `/workspaces/${access.id}/handovers` });
+    }
     const events = await tx.supplierConnectionEvent.findMany({ where: { workspaceId: access.id, OR: [{ shopId }, { shopId: null }] }, select: { id: true, shopId: true, event: true, actorName: true, details: true, createdAt: true }, orderBy: [{ createdAt: "desc" }, { id: "desc" }], take: 50 });
     const publicEvents = events.map((record) => ({ ...record, details: record.event === "connect_started" ? { provider: "printshrimp", generation: (record.details as { generation?: number }).generation ?? null } : record.details }));
     return { access, shop: local, account: accountView, configuration: current, people: choices, release, events: publicEvents };
   }
   async function finish(actor: WorkspaceActor, workspaceId: string, shopId: string, claim: { id: string; generation: number; operationId: string }, result: ReturnType<typeof verification> | null, error: unknown) {
-    return withWorkspaceAccess(database, actor, workspaceId, "manage", async (tx, access) => {
+    return withOpenConnection(actor, workspaceId, async (tx, access) => {
       await shop(tx, workspaceId, shopId); const row = await account(tx, workspaceId), at = now();
       if (!row || row.id !== claim.id || row.generation !== claim.generation || row.operationId !== claim.operationId) return view(tx, access, shopId, at);
       if (!row.operationExpiresAt || row.operationExpiresAt <= at) {
@@ -140,7 +156,7 @@ export function createSupplierConnectionService(options: { database: PrismaClien
     async connect(actor: WorkspaceActor, workspaceId: string, shopId: string, value: unknown) {
       const input = fields(value, ["accountReference", "apiKey", "requestKey"]), accountReference = text(input.accountReference, "accountReference"), requestKey = uuid(input.requestKey, "requestKey"); assertPrintShrimpApiKey(input.apiKey);
       const apiKey = input.apiKey, fingerprint = hash({ accountReference, credentialDigest: createHash("sha256").update(apiKey).digest("hex") });
-      const claim = await withWorkspaceAccess(database, actor, workspaceId, "manage", async (tx, access) => {
+      const claim = await withOpenConnection(actor, workspaceId, async (tx, access) => {
         await shop(tx, workspaceId, shopId); const row = await account(tx, workspaceId), at = now();
         const receipt = await tx.supplierConnectionEvent.findFirst({ where: { workspaceId, event: "connect_started", details: { path: ["requestKey"], equals: requestKey } }, select: { connectionId: true, details: true } });
         if (receipt) {
@@ -164,11 +180,11 @@ export function createSupplierConnectionService(options: { database: PrismaClien
       });
       if (claim.duplicate) return claim.result;
       let result: ReturnType<typeof verification> | null = null, error: unknown = null;
-      try { result = verification(await provider.verify(apiKey)); } catch (failed) { error = failed; }
+      try { await connectionOpen(actor, workspaceId); result = verification(await provider.verify(apiKey)); } catch (failed) { error = failed; }
       return finish(actor, workspaceId, shopId, claim, result, error);
     },
     async check(actor: WorkspaceActor, workspaceId: string, shopId: string) {
-      const claim = await withWorkspaceAccess(database, actor, workspaceId, "manage", async (tx, access) => {
+      const claim = await withOpenConnection(actor, workspaceId, async (tx, access) => {
         await shop(tx, workspaceId, shopId); const row = await account(tx, workspaceId), at = now();
         if (!row?.encryptedCredential || row.status === "disconnected") throw new SupplierConnectionValidationError("connection", "Connect the workspace supplier account before checking it.", 409);
         if (row.operationId && row.operationExpiresAt && row.operationExpiresAt > at) throw new SupplierConnectionValidationError("connection", "A supplier account check is already in progress.", 409);
@@ -178,7 +194,7 @@ export function createSupplierConnectionService(options: { database: PrismaClien
         return { id: row.id, generation: row.generation, operationId, encryptedCredential: row.encryptedCredential };
       });
       let result: ReturnType<typeof verification> | null = null, error: unknown = null;
-      try { const apiKey = crypto.decrypt(claim.encryptedCredential, context(workspaceId, claim.id, claim.generation)); assertPrintShrimpApiKey(apiKey); result = verification(await provider.verify(apiKey)); } catch (failed) { error = failed; }
+      try { await connectionOpen(actor, workspaceId); const apiKey = crypto.decrypt(claim.encryptedCredential, context(workspaceId, claim.id, claim.generation)); assertPrintShrimpApiKey(apiKey); result = verification(await provider.verify(apiKey)); } catch (failed) { error = failed; }
       return finish(actor, workspaceId, shopId, claim, result, error);
     },
     disconnect(actor: WorkspaceActor, workspaceId: string, shopId: string) { return withWorkspaceAccess(database, actor, workspaceId, "manage", async (tx, access) => {
@@ -191,7 +207,7 @@ export function createSupplierConnectionService(options: { database: PrismaClien
     }); },
     saveShop(actor: WorkspaceActor, workspaceId: string, shopId: string, value: unknown) {
       const input = fields(value, ["expectedVersion", "connectionId", "submissionOwner", "paymentOwner", "paymentMode", "fallbackOwnerId", "submissionRoute", "directForwarding"]), fingerprint = hash({ action: "save", ...input });
-      return withWorkspaceAccess(database, actor, workspaceId, "manage", async (tx, access) => {
+      return withOpenConnection(actor, workspaceId, async (tx, access) => {
         await shop(tx, workspaceId, shopId); const row = await tx.supplierShopFulfilment.findUnique({ where: { shopId } }), checked = currentSettings(row, input.expectedVersion, fingerprint), at = now();
         if (checked.duplicate) return view(tx, access, shopId, at);
         const connected = await account(tx, workspaceId), connectionId = input.connectionId === null ? null : uuid(input.connectionId, "connectionId");
@@ -207,7 +223,7 @@ export function createSupplierConnectionService(options: { database: PrismaClien
     },
     confirmRouting(actor: WorkspaceActor, workspaceId: string, shopId: string, value: unknown) {
       const input = fields(value, ["expectedVersion", "reference", "checkedAt"]), fingerprint = hash({ action: "confirm_routing", ...input });
-      return withWorkspaceAccess(database, actor, workspaceId, "manage", async (tx, access) => {
+      return withOpenConnection(actor, workspaceId, async (tx, access) => {
         await shop(tx, workspaceId, shopId); const row = await tx.supplierShopFulfilment.findUnique({ where: { shopId } }), checked = currentSettings(row, input.expectedVersion, fingerprint), at = now(); if (checked.duplicate) return view(tx, access, shopId, at);
         const linked = await account(tx, workspaceId); if (!row || !linked || row.connectionId !== linked.id) throw new SupplierConnectionValidationError("connectionId", "Save this shop's supplier assignment before confirming routing.", 409);
         if (row.submissionRoute === "unknown" || ["unknown", "conflicting"].includes(row.directForwarding)) throw new SupplierConnectionValidationError("routing", "Resolve the unknown or conflicting route externally, save the observed setting, then explicitly confirm it.");
@@ -222,7 +238,7 @@ export function createSupplierConnectionService(options: { database: PrismaClien
     },
     recordFunding(actor: WorkspaceActor, workspaceId: string, shopId: string, value: unknown) {
       const input = fields(value, ["expectedVersion", "status", "reference", "checkedAt", "expiresAt", "autoPayment"]), fingerprint = hash({ action: "record_funding", ...input });
-      return withWorkspaceAccess(database, actor, workspaceId, "manage", async (tx, access) => {
+      return withOpenConnection(actor, workspaceId, async (tx, access) => {
         await shop(tx, workspaceId, shopId); const row = await tx.supplierShopFulfilment.findUnique({ where: { shopId } }), checked = currentSettings(row, input.expectedVersion, fingerprint), at = now(); if (checked.duplicate) return view(tx, access, shopId, at);
         const linked = await account(tx, workspaceId); if (!row || !linked || row.connectionId !== linked.id || row.paymentMode === "unconfigured") throw new SupplierConnectionValidationError("paymentMode", "Save this shop's assigned supplier account and payment mode before recording funding.", 409);
         const status = choice(input.status, "status", ["confirmed", "failed"] as const), reference = text(input.reference, "reference", 2000), checkedTime = checkedAt(input.checkedAt, at), expiresAt = time(input.expiresAt, "expiresAt"), autoPayment = choice(input.autoPayment, "autoPayment", ["on", "off"] as const);

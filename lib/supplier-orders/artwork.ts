@@ -1,5 +1,6 @@
 import "server-only";
 
+import { assertHandoverConnectionOpen } from "@/lib/handover/fence";
 import { createHash, randomBytes } from "node:crypto";
 import type { Prisma, PrismaClient } from "@/generated/prisma/client";
 import { artworkUuid } from "@/lib/artwork/policy";
@@ -27,6 +28,7 @@ export function createSupplierArtworkDelivery(configuration: { database: PrismaC
     if (typeof token !== "string" || !/^[A-Za-z0-9_-]{43}$/u.test(token)) unavailable();
     const row = await tx.supplierSubmissionFile.findFirst({ where: { intentId, lineId, tokenHash: hash(token) }, include: { intent: true, render: true, line: { include: { receipt: { include: { order: true } } } } } });
     if (!row || row.expiresAt <= now()) unavailable(410);
+    await assertHandoverConnectionOpen(tx, row.workspaceId, row.intent.connectionId);
     const { intent, render, line } = row;
     const deliveryState = ["running", "submitted", "needs_reconciliation"].includes(intent.status) || intent.status === "queued" && intent.phase === "reconciling";
     if (!intent.sendStartedAt || !deliveryState || intent.workspaceId !== row.workspaceId || intent.orderId !== line.receipt.orderId || !line.receipt.isPaid || ["cancelled", "refunded", "partially_refunded", "unpaid"].includes(line.receipt.order.status) || line.isDigital || line.mappingStatus !== "matched") unavailable(409);

@@ -117,6 +117,7 @@ model AdminRoleAudit {
 // The unique owner key preserves PP-002 personal workspace provisioning.
 // Delegated grants belong to a workspace, never to the platform role.
 model Workspace {
+  restoreRehearsals WorkspaceRestoreRehearsal[]
   retentionPolicies GovernanceRetentionPolicy[]
   retentionPreviews GovernanceRetentionPreview[]
   retentionHolds GovernanceRetentionHold[]
@@ -173,6 +174,10 @@ model Workspace {
   // Retaining the legacy owner on resources also proves workspace assignment.
   @@unique([id, ownerId])
   @@map("workspaces")
+ handoverGrants HandoverGrant[]
+ handoverPackages HandoverPackage[]
+ handoverClosure HandoverClosure?
+
 }
 
 model WorkspaceMembership {
@@ -4656,4 +4661,115 @@ model GovernanceRetentionMutation {
  @@unique([workspaceId,requestKey],map:"governance_retention_mutations_request_key")
  @@map("governance_retention_mutations")
  workspace Workspace @relation(fields:[workspaceId],references:[id],onDelete:NoAction,onUpdate:NoAction)
+}
+
+// PP-043 named-recipient packages and resumable workspace service closure.
+model HandoverGrant {
+ id String @id @default(uuid()) @db.Uuid
+ workspaceId String @map("workspace_id")
+ userId String @map("user_id")
+ expiresAt DateTime @map("expires_at") @db.Timestamptz(6)
+ revokedAt DateTime? @map("revoked_at") @db.Timestamptz(6)
+ revokedById String? @map("revoked_by_id")
+ grantedById String @map("granted_by_id")
+ grantedByName String @map("granted_by_name")
+ reason String @db.VarChar(2000)
+ requestKey String @map("request_key") @db.Uuid
+ createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+ workspace Workspace @relation(fields:[workspaceId],references:[id],onDelete:NoAction,onUpdate:NoAction)
+ @@unique([workspaceId,requestKey],map:"handover_grants_request_key")
+ @@index([workspaceId,userId,expiresAt],map:"handover_grants_access_idx")
+ @@map("handover_grants")
+}
+model HandoverPackage {
+ id String @id @default(uuid()) @db.Uuid
+ workspaceId String @map("workspace_id")
+ title String @db.VarChar(200)
+ status String @default("ready") @db.VarChar(20)
+ recipientId String @map("recipient_id")
+ recipientName String @map("recipient_name")
+ creatorId String @map("creator_id")
+ creatorName String @map("creator_name")
+ grantId String? @map("grant_id") @db.Uuid
+ manifest Json @db.JsonB
+ packageBytes Bytes @map("package_bytes") @db.ByteA
+ sha256 String @db.VarChar(64)
+ byteSize Int @map("byte_size")
+ tokenHash String @unique @map("token_hash") @db.VarChar(64)
+ tokenRevokedAt DateTime? @map("token_revoked_at") @db.Timestamptz(6)
+ expiresAt DateTime @map("expires_at") @db.Timestamptz(6)
+ revision Int @default(1)
+ lastLinkRequestKey String @map("last_link_request_key") @db.Uuid
+ requestKey String @map("request_key") @db.Uuid
+ fingerprint String @db.VarChar(64)
+ createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+ workspace Workspace @relation(fields:[workspaceId],references:[id],onDelete:NoAction,onUpdate:NoAction)
+ closure HandoverClosure?
+ @@unique([id,workspaceId],map:"handover_packages_scope_key")
+ @@unique([workspaceId,requestKey],map:"handover_packages_request_key")
+ @@index([workspaceId,createdAt],map:"handover_packages_history_idx")
+ @@map("handover_packages")
+}
+model HandoverClosure {
+ id String @id @default(uuid()) @db.Uuid
+ workspaceId String @unique @map("workspace_id")
+ handoverId String @unique @map("handover_id") @db.Uuid
+ status String @default("closing") @db.VarChar(16)
+ actorId String @map("actor_id")
+ actorName String @map("actor_name")
+ plan Json @db.JsonB
+ fingerprint String @db.VarChar(64)
+ requestKey String @map("request_key") @db.Uuid
+ createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+ completedAt DateTime? @map("completed_at") @db.Timestamptz(6)
+ workspace Workspace @relation(fields:[workspaceId],references:[id],onDelete:NoAction,onUpdate:NoAction)
+ handover HandoverPackage @relation(fields:[handoverId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+ steps HandoverClosureStep[]
+ @@unique([handoverId,workspaceId],map:"handover_closures_handover_scope_key")
+ @@unique([id,workspaceId],map:"handover_closures_scope_key")
+ @@unique([workspaceId,requestKey],map:"handover_closures_request_key")
+ @@map("handover_closures")
+}
+model HandoverClosureStep {
+ id String @id @default(uuid()) @db.Uuid
+ workspaceId String @map("workspace_id")
+ closureId String @map("closure_id") @db.Uuid
+ kind String @db.VarChar(20)
+ subjectId String @map("subject_id") @db.VarChar(200)
+ status String @default("pending") @db.VarChar(16)
+ attempts Int @default(0)
+ error String? @db.VarChar(200)
+ completedAt DateTime? @map("completed_at") @db.Timestamptz(6)
+ closure HandoverClosure @relation(fields:[closureId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+ @@unique([closureId,kind,subjectId],map:"handover_closure_steps_identity_key")
+ @@map("handover_closure_steps")
+}
+
+// PP-043 trusted-operator isolated restore evidence, never a customer export.
+model WorkspaceRestoreRehearsal {
+ id String @id @default(uuid()) @db.Uuid
+ workspaceId String @map("workspace_id")
+ actorId String @map("actor_id")
+ actorName String @map("actor_name")
+ backupId String @map("backup_id") @db.Uuid
+ manifestSha256 String @map("manifest_sha256") @db.VarChar(64)
+ outcome String @db.VarChar(16)
+ counts Json @db.JsonB
+ relationships Json @db.JsonB
+ assets Json @db.JsonB
+ mismatches Json @db.JsonB
+ ranAt DateTime @map("ran_at") @db.Timestamptz(6)
+ completedAt DateTime @map("completed_at") @db.Timestamptz(6)
+ workspace Workspace @relation(fields:[workspaceId],references:[id],onDelete:NoAction,onUpdate:NoAction)
+ @@index([workspaceId,ranAt],map:"workspace_restore_rehearsals_history_idx")
+ @@map("workspace_restore_rehearsals")
+}
+
+// PP-043 target-only guard; never included in the private database snapshot.
+model RestoreIsolation {
+ id Int @id @default(1)
+ workspaceId String @map("workspace_id")
+ backupId String @map("backup_id") @db.Uuid
+ createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+ @@map("restore_isolation")
 }

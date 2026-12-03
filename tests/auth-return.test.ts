@@ -6,6 +6,14 @@ import { safeInvitationReturnTo } from "../lib/auth/return-to";
 const invitationPath = `/invitations/${"0123456789abcdef".repeat(4)}`;
 const serviceInvitationPath = `/service-invitations/${"abcdef0123456789".repeat(4)}`;
 
+test("handover recipients can return to one exact local capability path after authentication", () => {
+  const handover = `/handover/${"aB0_-".repeat(8)}abc`;
+  assert.equal(safeInvitationReturnTo(handover), handover);
+  for (const invalid of [`https://example.com${handover}`, `//example.com${handover}`, encodeURIComponent(handover), `${handover}?next=/admin`, `${handover}#download`, `${handover}/../admin`, `${handover}\n`, handover.replace("aB0_-", "%2f"), "/handover/short"]) {
+    assert.equal(safeInvitationReturnTo(invalid), "/dashboard");
+  }
+});
+
 test("authentication can return to an exact local invitation page", () => {
   assert.equal(safeInvitationReturnTo(invitationPath), invitationPath);
   assert.equal(safeInvitationReturnTo(serviceInvitationPath), serviceInvitationPath);

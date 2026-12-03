@@ -2624,6 +2624,85 @@ node --conditions=react-server --import tsx --test --test-concurrency=1 tests/go
 
 Changed-file map: `lib/governance/` contains current-authority checks, canonical history projection, safe audit appends, retention/retry services and HTTP/runtime adapters; `components/governance/` and the Activity pages/APIs provide the journey. Seller layout/header/navigation expose it. Private artwork/case download services add safe audit outcomes, the supplier worker adds a rejected-attempt event, and auth/Next logging suppress sensitive request data. Prisma schema/two migrations, focused fixtures/tests, `scripts/demo-activity-retention.mjs`, the npm command and this documentation complete PP-042.
 
+## PP-043 - Restore, export and offboarding
+
+PP-042 is complete on this branch at `d7ed8a0` (`Audit and privacy controls`), independently of this change. PP-043 reuses its append-only safe audit records, current-session authority, retention controls and protected file routes. No PP-042 prerequisite work is outstanding.
+
+**Exports and handover** appears in the active workspace navigation for its Owner or an active Operator with a separate, expiring handover grant. The Owner grants that authority on the handover page; ordinary membership, history access and platform Admin status do not grant it. The personal entry is `/handovers`; the explicit context is `/workspaces/[workspaceId]/handovers`.
+
+The review shows catalogue products/SKUs, exact completed master versions, open case summaries, outstanding tasks and external jobs. Select agreed artwork versions, cases and a named verified workspace recipient before confirming package creation. Download is a private, checksum-verified `.tar.gz`, containing:
+
+- `manifest.json`, mapping internal record IDs and versions to archive paths, byte sizes and SHA-256 checksums;
+- `catalogue.json`, retaining product/variant IDs and stable SKUs;
+- `cases.json`, containing only selected open-case internal references and safe status summaries;
+- `work.json`, containing outstanding workspace tasks and selected-case work references;
+- the exact selected private artwork bytes under immutable version filenames.
+
+Unselected versions, other workspaces, case attachments, buyer enquiry/reply text, addresses, personalisation and credentials are excluded explicitly. The manifest does not recursively checksum itself: the retained whole-archive SHA-256 covers it. Packages have a 128 MiB uncompressed-content and compressed-archive limit and are stored privately in PostgreSQL, rather than exposing public storage URLs. Artwork uses the existing private storage adapter and its 100 MiB per-master limit.
+
+The raw recipient capability is shown only when a link is first issued; its hash is stored. Copy the link to the named recipient, who must sign in with their verified account and retain current workspace access. A capability alone grants no access. Links expire after 1 to 168 hours; issuing a replacement invalidates the previous link. Every page and actual archive request rechecks recipient membership, issuer authority, expiry and closure. Retry after a lost creation response retrieves the same package without recovering a raw token; explicitly issue a replacement link if needed. Handover routes, capabilities and queries are excluded from request logs. If the original package creator's authority expires, is revoked or replaced, delivery stops; the Owner must review and generate a fresh package. Link renewal rejects that case explicitly.
+
+Safe audit history records handover authority grants/revocations, package creation/failure, replacement links, downloads, closure requests, credential revocation/failure and the single completed closure. Backup creation and passed/failed rehearsals use the same actor/workspace/subject/version/time/outcome pattern. No archive payload, raw capability or credential enters the audit.
+
+Exporting keeps access open. Open a saved package and choose **Review closure** separately. The preview names outstanding work, current owners, in-flight requests, connections, delegated grants, memberships and private links. Give every outstanding item a disposition and the merchant Owner who retains responsibility. This records the agreed follow-up; it does not complete tasks or approve a case. Explicit confirmation starts one durable closure per workspace, immediately expires its handover links and fences provider operations. Its checkpoints:
+
+1. discard this workspace's encrypted Etsy and PrintShrimp credentials, invalidate pending consent and increment connection generations;
+2. revoke workspace-specific delegated access, pending invitations, proof links/reminders and non-owner memberships;
+3. record one completed closure, preserving the merchant's records and private originals.
+
+A failed step remains visible beside completed steps. Refreshing restores the original confirmed dispositions; retry runs only outstanding steps against that same closure. The final access step is atomic, including when the initiating Operator revokes their own membership. The next protected request denies their former access. Owner access, personal workspaces and independently authorised access/connections in other workspaces remain intact. Database guards prevent a late token-refresh response from restoring credentials. Queued jobs and provider calls recheck the durable fence even while closure needs attention.
+
+Credential revocation here means discarding PeppyPress's local credential copies and stopping their use. It does not revoke an entire provider account or issue a remote stop/refund. A request already sent cannot be undone by closure: the preview requires an Owner disposition for its reconciliation. This slice does not reopen a closed service connection.
+
+### Restore a saved backup safely
+
+Restore is a trusted database-operator command, never a browser request accepting database URLs or filesystem paths. It requires a named verified workspace Owner and access to the source PostgreSQL/private storage. The backup is a **complete private relational database snapshot** plus the selected workspace's completed master files. It is not the recipient package and must never be shared with a recipient: it includes other database rows, auth data and encrypted credentials. Backup files use private directory/file permissions; restrict their Windows ACLs to the operator as well. Metadata is bounded at 512 MiB; individual master files retain the PP-013 limit. Other private file classes, such as renders and case photos, are outside this rehearsal's file manifest.
+
+The saved manifest contains per-table row counts/digests, foreign-key relationships and artwork version/file checksums. Its SHA-256 is anchored in source audit history. Restore accepts only a distinct local PostgreSQL database with matching migrations and no business rows, plus a separate empty private file directory. The local role must be able to set `session_replication_role` while importing the snapshot. The operation never resets a database or deletes an existing directory. It compares real restored rows, relationship definitions/edges, version counts and retained file bytes. Missing or corrupted files produce a failed rehearsal naming the exact version.
+
+Use a dedicated local target instance. Provision and migrate that empty target using the same code revision before running restore; do not run the web app or any worker against it. `RESTORE_TARGET_DATABASE_URL` supplies its URL through the environment, never the command arguments. The source `DATABASE_URL` and existing PP-013 R2 settings come from the operator environment or `.env.local`/`.env`, with explicit environment values taking precedence. Example operator commands, after target provisioning:
+
+```powershell
+npm run restore:workspace -- backup --workspace WORKSPACE_ID --actor OWNER_ID --directory D:\private-backups\pp043-rehearsal
+npm run restore:workspace -- restore --workspace WORKSPACE_ID --actor OWNER_ID --directory D:\private-backups\pp043-rehearsal --target-storage D:\private-restores\pp043-assets
+npm run restore:workspace -- verify --workspace WORKSPACE_ID --actor OWNER_ID --directory D:\private-backups\pp043-rehearsal --target-storage D:\private-restores\pp043-assets
+npm run restore:workspace -- history --workspace WORKSPACE_ID --actor OWNER_ID
+```
+
+The restore installs a target-only isolation marker before committing imported rows. Current workspace access, private files and provider sessions refuse that target so copied jobs/credentials cannot use source storage or providers through these paths. The command never starts business traffic. Each rehearsal retains actor, workspace, backup, time, counts and exact mismatches in the source's immutable history; the workspace page exposes scoped asset evidence and schema coverage, while global row totals remain in trusted operator output.
+
+### Migration and local verification
+
+Apply the two named additive migrations without an interactive migration-name prompt:
+
+```powershell
+npm run db:migrate:deploy
+npm run db:generate
+```
+
+`20261204070000_workspace_handover` adds explicit handover grants, private packages, durable closure/checkpoints and credential-restoration guards. `20261204080000_restore_rehearsal` adds immutable rehearsal history and the isolated-target marker. Neither migration closes a workspace, removes a business row or revokes a credential. The working database was not migrated during verification.
+
+The shortest reproducible walkthrough needs no live R2, Etsy or supplier credentials:
+
+```powershell
+npm run demo:restore -- --smoke
+npm run demo:handover -- --smoke
+```
+
+The first creates two disposable databases, saves and actually restores two T-Rex master versions, checks 208 tables and 364 relationships, then corrupts one restored file and identifies its exact version while the saved backup/source bytes remain intact. The second creates a catalogue, an original/replacement master and damaged-print case; a named Operator packages only the agreed original for the Owner. It verifies the manifest, expires the recipient link on explicit closure, injects a credential-revocation failure, proves an already-queued supplier intent cannot send, then retries the same closure. An independent connection and the Operator's personal workspace still work. Both demos clean up their isolated data and disable live provider requests.
+
+For two browser profiles on disposable data: in the Owner profile, open **Exports and handover**, grant a current Operator handover authority and leave an independent second workspace open. In the Operator profile select the catalogue's agreed original version, the open damaged-print case and the Owner recipient, then generate and copy the recipient link. Open it as Owner and download the archive; compare each manifest checksum. Return as Operator, open the saved package's closure preview, record the Owner dispositions and explicitly confirm. Refresh to inspect checkpoints; retry any failed step. The earlier recipient URL and revoked workspace access now fail, while the independent workspace remains usable. Restore rehearsal evidence appears after the operator CLI runs for that workspace.
+
+Focused automated checks, after client generation:
+
+```powershell
+node --conditions=react-server --import tsx --test --test-concurrency=1 tests/handover-archive.test.ts tests/handover-guards.integration.test.ts tests/handover.integration.test.ts tests/restore.integration.test.ts
+```
+
+Verification passed: `npm run lint`, `npm run typecheck` and `npm run build`; **163 unique automated checks** (135 existing access/provider/governance/auth-return regressions, 23 new handover/restore checks, two genuine migration-preservation/schema-drift checks and three logging checks). Both disposable demos passed. A production-build browser run passed **17 checks**, including keyboard entry, 360px layout, recipient archive checksums, injected revocation failure, full-refresh disposition preservation, explicit retry, self-revocation and independent workspace access. Seven screenshots had no horizontal overflow; no browser errors or external requests occurred. All owned fixture databases, private HTTP servers, Next processes and browser profiles were cleaned. The whole repository-wide test suite and live-provider revocation were not run; remote revocation is outside the implemented local credential-discard flow.
+
+Changed-file map: `lib/handover/`, `components/handover/`, the personal/workspace handover pages, recipient page and APIs provide export/closure; `lib/restore/`, its operator command and migration provide real backup/restore verification. Seller layout/header/navigation expose the entry. Etsy/supplier connection, order/file-session services and workspace access add closure/restore fences. Prisma schema/two migrations, auth return/logging configuration, focused fixtures/tests, both demos, npm commands and this documentation complete the change.
+
 ## Environment settings
 
 Use different databases **and different auth secrets** for local development, Railway development, and production. Keep each environment's secret stable across its own deployments/replicas. Do not copy `.env.local` or its example database credentials to Railway. Real environment files, generated Prisma Client, and database dumps are ignored by Git; `.env.example` contains placeholders/local examples only.
