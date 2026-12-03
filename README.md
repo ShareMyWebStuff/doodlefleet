@@ -2878,6 +2878,12 @@ The measured fixture uses 72 x 90 RGBA masters, the private in-memory adapter an
 
 Verification: `npm run lint`, `npm run typecheck` and the final production build passed. **88 automated checks passed**: 78 existing render/listing/readiness/proof/alert/privacy regressions and ten focused measurement checks, including the two UTC/BST precision cases. The real local render demo, final 30-request production benchmark and 23-check keyboard runner passed. The full repository suite, live provider and pilot-environment checks were not run. The working database was not migrated.
 
+## PP-045 - Prove the pilot end to end
+
+The Launch checklist now includes fixed **Rehearsal** and **Live pilot** runs with standard Kingfisher and personalised nursery journeys, source-linked timelines, exact released-file hashes, actual matched costs and recorded failure-scenario outcomes. The PP-030 expansion gate now also requires both confirmed live journeys; earlier fixture/manual checklist evidence alone cannot authorise live expansion. Earlier sign-off records remain history.
+
+Run `npm run demo:pilot-rehearsal -- --smoke` for the isolated authenticated application-route rehearsal. It uses disposable PostgreSQL, private fixture storage and fixture providers, with no live orders, charges or buyer notifications. See [the PP-045 verification guide](docs/verification/pp045.md) for migration steps, source provenance, the walkthrough, check results and evidence still required for live sign-off.
+
 The checked-in, sanitised acceptance record is [docs/verification/pp063-local-results.json](docs/verification/pp063-local-results.json). It records all four journey outcomes, measurement windows, cache/sample conditions, environment, source-safe metrics and open manual checks without file bytes, buyer payloads or credentials. Individual reruns print their temporary JSON/screenshot report locations.
 
 Focused measurement regressions after client generation:

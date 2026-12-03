@@ -1,8 +1,9 @@
 import "server-only";
+import { pilotProviderAuthority, recordPilotOrigin } from "@/lib/pilot-runs/origin";
 import { randomUUID } from "node:crypto";
 import type { Prisma, PrismaClient } from "@/generated/prisma/client";
 import { assertWorkspacePermission, getWorkspaceAccess, lockWorkspace, WorkspaceAccessError, type WorkspaceActor } from "@/lib/workspaces/access";
-import type { EtsyReceiptContext, EtsyReceiptPageEntry, EtsyReceiptSession } from "@/lib/etsy/receipt-provider";
+import type { EtsyReceipt, EtsyReceiptContext, EtsyReceiptPageEntry, EtsyReceiptSession } from "@/lib/etsy/receipt-provider";
 import { EtsyProviderError } from "@/lib/etsy/provider";
 import { EtsyConfigurationError } from "@/lib/etsy/config";
 import { EtsyCredentialError } from "@/lib/etsy/crypto";
@@ -27,13 +28,24 @@ export function createEtsyReceiptWorker(configuration:{database:PrismaClient;wit
   async function mutate<T>(claim:EtsyReceiptClaim,work:(tx:Prisma.TransactionClient,state:Awaited<ReturnType<typeof current>>)=>Promise<T>){return database.$transaction(async(tx)=>work(tx,await current(tx,claim)));}
   async function checkGrant(claim:EtsyReceiptClaim){const state=await authorised(claim);if(checkConnection)receiptContextMatches(state.job,await checkConnection(state.actor,state.job.workspaceId,state.job.shopId));return state;}
   async function pages(claim:EtsyReceiptClaim,phase:string){return mutate(claim,(tx,state)=>tx.etsyReceiptPage.findMany({where:{jobId:state.job.id,scanEpoch:state.job.scanEpoch,phase},orderBy:{offset:"asc"}}));}
+  async function persistWithOrigin(tx:Prisma.TransactionClient,job:ReceiptJob,source:EtsyReceipt,session:EtsyReceiptSession){
+    const at=now(),result=await persistReceipt(tx,job,source,at);
+    if(result.disposition!=="persisted")return result;
+    const row=await tx.etsyOrderReceipt.findFirst({where:{workspaceId:job.workspaceId,shopId:job.shopId,receiptId:source.receiptId},include:{transactions:true}});
+    // An ignored older response cannot certify the newer retained record.
+    if(!row||row.sourceHash!==receiptHash(source))return result;
+    const authority=pilotProviderAuthority(session,"etsy"),scope={workspaceId:job.workspaceId,shopId:job.shopId,source:"etsy_api",externalShopId:job.externalShopId,at};
+    await recordPilotOrigin(tx,{...scope,subjectKind:"etsy_receipt",subjectId:row.id,fingerprint:row.sourceHash,externalReference:row.receiptId},authority);
+    for(const line of row.transactions){const observed=source.transactions.find((item)=>item.transactionId===line.transactionId);if(observed&&line.sourceHash===receiptHash(observed))await recordPilotOrigin(tx,{...scope,subjectKind:"etsy_line",subjectId:line.id,fingerprint:line.sourceHash,externalReference:line.transactionId},authority);}
+    return result;
+  }
   async function restart(claim:EtsyReceiptClaim,message:string){return mutate(claim,async(tx,state)=>{const exhausted=state.job.restartCount>=2;await tx.etsyReceiptJob.update({where:{id:state.job.id},data:{scanEpoch:{increment:1},phase:"ingesting",nextOffset:0,expectedCount:null,pageCount:0,processedCount:0,skippedUnpaidCount:0,restartCount:{increment:1},lastError:message,errorKind:"pagination_changed",updatedAt:now()}});await tx.etsyReceiptCursor.update({where:{shopId:state.job.shopId},data:{lastError:message,errorKind:"pagination_changed",updatedAt:now()}});return exhausted?"needs_attention" as const:"queued" as const;});}
   function headersValid(job:ReceiptJob,headers:EtsyReceiptPageEntry[]){if(headers.some((entry)=>entry.shopId!==job.externalShopId||entry.sellerUserId!==job.etsyUserId)||new Set(headers.map((entry)=>entry.receiptId)).size!==headers.length)throw new ReceiptWorkError("Etsy returned duplicate or foreign-shop receipt identifiers.","identity_changed");}
   async function execute(claim:EtsyReceiptClaim,session:EtsyReceiptSession):Promise<"queued"|"completed"|"needs_attention">{
     const state=await authorised(claim),job=state.job;
     if(job.mode==="receipt"){
       const source=await session.getReceipt(job.receiptId!);if(!source)throw new ReceiptWorkError("This Etsy receipt is temporarily unavailable. Its retained order and transaction history were not cancelled or removed.","receipt_unavailable",job.receiptId);
-      await checkGrant(claim);const result=await mutate(claim,(tx,current)=>persistReceipt(tx,current.job,source,now()));await configuration.hooks?.afterReceipt?.(source.receiptId);await mutate(claim,(tx,current)=>tx.etsyReceiptJob.update({where:{id:current.job.id},data:{phase:"verified",processedCount:result.disposition==="persisted"?1:0,skippedUnpaidCount:result.disposition==="skipped_unpaid"?1:0,updatedAt:now()}}));return "completed";
+      await checkGrant(claim);const result=await mutate(claim,(tx,current)=>persistWithOrigin(tx,current.job,source,session));await configuration.hooks?.afterReceipt?.(source.receiptId);await mutate(claim,(tx,current)=>tx.etsyReceiptJob.update({where:{id:current.job.id},data:{phase:"verified",processedCount:result.disposition==="persisted"?1:0,skippedUnpaidCount:result.disposition==="skipped_unpaid"?1:0,updatedAt:now()}}));return "completed";
     }
     if(job.phase==="verified")return "completed";
     const phase=job.phase==="verifying"?"verifying":"ingesting",page=await session.listReceipts({minLastModified:Math.floor(job.windowStart.getTime()/1000),maxLastModified:Math.floor(job.windowEnd.getTime()/1000),offset:job.nextOffset,limit:pageSize});headersValid(job,page.receipts);
@@ -41,7 +53,7 @@ export function createEtsyReceiptWorker(configuration:{database:PrismaClient;wit
     const previous=await pages(claim,phase),seen=new Set(previous.flatMap((row)=>(row.entries as PageKey[]).map((entry)=>entry.receiptId)));
     if(job.expectedCount!==null&&job.expectedCount!==page.count||page.receipts.some((entry)=>seen.has(entry.receiptId)))return restart(claim,"Etsy's modified-order window changed while paging. Restarting the same bounded window without advancing the successful cursor.");
     const entries:PageKey[]=[];
-    for(const header of page.receipts){if(phase==="ingesting"){const receipt=await session.getReceipt(header.receiptId);if(!receipt)throw new ReceiptWorkError("A receipt in this page is temporarily unavailable. The safe page cursor was retained for retry.","receipt_unavailable",header.receiptId);await checkGrant(claim);const result=await mutate(claim,(tx,current)=>persistReceipt(tx,current.job,receipt,now()));entries.push(result);await configuration.hooks?.afterReceipt?.(header.receiptId);}else entries.push({receiptId:header.receiptId,updatedTimestamp:header.updatedTimestamp});}
+    for(const header of page.receipts){if(phase==="ingesting"){const receipt=await session.getReceipt(header.receiptId);if(!receipt)throw new ReceiptWorkError("A receipt in this page is temporarily unavailable. The safe page cursor was retained for retry.","receipt_unavailable",header.receiptId);await checkGrant(claim);const result=await mutate(claim,(tx,current)=>persistWithOrigin(tx,current.job,receipt,session));entries.push(result);await configuration.hooks?.afterReceipt?.(header.receiptId);}else entries.push({receiptId:header.receiptId,updatedTimestamp:header.updatedTimestamp});}
     await configuration.hooks?.beforePageCommit?.(job.nextOffset);await checkGrant(claim);
     const completed=await mutate(claim,async(tx,current)=>{if(current.job.nextOffset!==job.nextOffset||current.job.scanEpoch!==job.scanEpoch||current.job.phase!==job.phase)throw new ReceiptWorkError("This page checkpoint was superseded by another safe pass.","lost");const fingerprint=receiptHash({offset:job.nextOffset,count:page.count,nextOffset:page.nextOffset,entries}),prior=await tx.etsyReceiptPage.findUnique({where:{jobId_scanEpoch_phase_offset:{jobId:job.id,scanEpoch:job.scanEpoch,phase,offset:job.nextOffset}}});if(prior&&prior.fingerprint!==fingerprint)throw new ReceiptWorkError("The retried page no longer matches its retained checkpoint.","pagination_changed");if(!prior)await tx.etsyReceiptPage.create({data:{workspaceId:job.workspaceId,jobId:job.id,scanEpoch:job.scanEpoch,phase,offset:job.nextOffset,providerCount:page.count,nextOffset:page.nextOffset,entries:receiptJson(entries),fingerprint,committedAt:now()}});
       const done=page.nextOffset===null;

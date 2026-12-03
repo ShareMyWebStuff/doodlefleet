@@ -1,4 +1,5 @@
 import "server-only";
+import { recordPilotOrigin } from "@/lib/pilot-runs/origin";
 import { randomUUID } from "node:crypto";
 import type { Prisma } from "@/generated/prisma/client";
 import { transactionHash as hash, TransactionError, type TransactionEntryRecord, type TransactionOrderOption, type TransactionPartRecord } from "./policy";
@@ -69,5 +70,6 @@ export async function writeTransactionEntry(tx: Prisma.TransactionClient, input:
     await tx.transactionEntry.update({ where: { id: row.id }, data: { currentAllocation: 1 } });
   }
   await transactionEvent(tx, { workspaceId: input.workspaceId, shopId: input.shopId, entryId: row.id, event: input.sourceBound ? "source_recorded" : "entry_recorded", actor: input.actor, at: input.at, data: { reference, category: entry.category, status: entry.status, amountMinor: entry.amountMinor, currency: entry.currency, occurredAt: data.occurredAt, fingerprint, moneyMoved: false } });
+  await recordPilotOrigin(tx,{workspaceId:input.workspaceId,shopId:input.shopId,subjectKind:"transaction",subjectId:row.id,fingerprint:row.fingerprint,source:"local_ledger",externalReference:row.referenceKey,at:input.at});
   return { row, created: true };
 }

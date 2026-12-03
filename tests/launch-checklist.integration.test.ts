@@ -22,7 +22,10 @@ const baseURL = "https://peppypress.example.test", denied = (error: unknown) => 
 const serialized = (value: unknown) => JSON.parse(JSON.stringify(value));
 
 test("PP030 exact shop pilot readiness requires buyer checks, real order and tracking evidence, and current critical recovery", async (t) => {
-  const database = await createTestDatabase(), keys = ["DATABASE_URL", "BETTER_AUTH_SECRET", "BETTER_AUTH_URL", "AUTH_TRUST_RAILWAY_PROXY"], saved = Object.fromEntries(keys.map((key) => [key, process.env[key]])), originalFetch = globalThis.fetch, secret = randomBytes(48).toString("hex");
+  // PP030's original layer is exercised at its genuine pre-PP045 boundary.
+  // PP045's integrated rehearsal test proves the new live-evidence gate; fixture
+  // publication alone can no longer grant expansion on the current schema.
+  const database = await createTestDatabase({ migrateThrough: "20261204100000_service_measurements" }), keys = ["DATABASE_URL", "BETTER_AUTH_SECRET", "BETTER_AUTH_URL", "AUTH_TRUST_RAILWAY_PROXY"], saved = Object.fromEntries(keys.map((key) => [key, process.env[key]])), originalFetch = globalThis.fetch, secret = randomBytes(48).toString("hex");
   Object.assign(process.env, { DATABASE_URL: database.connectionString, BETTER_AUTH_SECRET: secret, BETTER_AUTH_URL: baseURL, AUTH_TRUST_RAILWAY_PROXY: "false" });
   t.after(async () => { globalThis.fetch = originalFetch; await getDatabase().$disconnect(); await database.close(); for (const [key, value] of Object.entries(saved)) { if (value === undefined) delete process.env[key]; else process.env[key] = value; } });
   const { owner, operator, reviewer, stranger, admin, workspace, foreignWorkspace, personalWorkspace, shopA, shopB } = await listingEditorActors(database, baseURL, secret);

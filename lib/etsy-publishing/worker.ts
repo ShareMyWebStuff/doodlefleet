@@ -1,4 +1,5 @@
 import "server-only";
+import { pilotProviderAuthority, recordPilotOrigin } from "@/lib/pilot-runs/origin";
 import { createHash, randomUUID } from "node:crypto";
 import { Prisma, type PrismaClient } from "@/generated/prisma/client";
 import { getWorkspaceAccess, assertWorkspacePermission, lockWorkspace, WorkspaceAccessError, type WorkspaceActor } from "@/lib/workspaces/access";
@@ -109,7 +110,7 @@ export function createEtsyPublishingWorker(configuration:{database:PrismaClient;
       await verifyContent(session,row,plan,before);await update(claim,{phase:"activating",activationAttemptedAt:now()});await requireDraft(session,id);await session.activate(id);
     }
     await update(claim,{phase:"verifying"});const final=await session.getListing(id);if(final.state!=="active")throw new PublishingWorkError("Etsy has not confirmed this listing as active. Retry this retained listing; no second draft will be created.","not_active");await verifyContent(session,row,plan,final);const inventory=await session.getInventory(id);
-    await mutate(claim,async(tx,saved)=>{await retainIdentity(tx,saved,final,inventory);const at=now();await tx.etsyPublishJob.update({where:{id:saved.id},data:{status:"published",phase:"completed",remoteState:"active",externalListingUrl:safeUrl(final.url),verifiedAt:at,leaseId:null,leaseExpiresAt:null,lastError:null,errorKind:null,updatedAt:at}});await tx.listing.update({where:{id:saved.listingId},data:{status:"active",updatedAt:at}});await publishEvent(tx,saved,"etsy_active_verified",{externalListingId:id,signoffId:saved.signoffId},at);});return {id:claim.id,status:"published" as const};
+    await mutate(claim,async(tx,saved)=>{await retainIdentity(tx,saved,final,inventory);const at=now();await tx.etsyPublishJob.update({where:{id:saved.id},data:{status:"published",phase:"completed",remoteState:"active",externalListingUrl:safeUrl(final.url),verifiedAt:at,leaseId:null,leaseExpiresAt:null,lastError:null,errorKind:null,updatedAt:at}});await tx.listing.update({where:{id:saved.listingId},data:{status:"active",updatedAt:at}});await publishEvent(tx,saved,"etsy_active_verified",{externalListingId:id,signoffId:saved.signoffId},at);await recordPilotOrigin(tx,{workspaceId:saved.workspaceId,shopId:saved.shopId,subjectKind:"etsy_publication",subjectId:saved.id,fingerprint:saved.fingerprint,source:"etsy_api",externalShopId:saved.externalShopId,externalReference:id,at},pilotProviderAuthority(session,"etsy"));});return {id:claim.id,status:"published" as const};
   }
   async function verifyContent(session:EtsyPublishSession,row:StoredPublishJob,plan:ReturnType<typeof publicationWritePlan>,remote:EtsyListingEvidence){
     if(!listingEvidenceMatches(remote,plan.draft,row.externalShopId)||remote.quantity!==plan.draft.quantity)throw new PublishingWorkError("Etsy's listing readback differs from the exact approved buyer-facing values or total quantity.","content_mismatch");

@@ -1,4 +1,5 @@
 import "server-only";
+import { inheritPilotProviderSession } from "@/lib/pilot-runs/origin";
 
 import { assertHandoverConnectionOpen } from "@/lib/handover/fence";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
@@ -290,7 +291,7 @@ export function createEtsyConnectionService(config: { database: PrismaClient; pr
       // endpoint is unavailable. The adapter separately refuses any POST.
       return withListingSession("receipts", actor, workspaceId, shopId, expected, (token, context, hooks) => {
         const session = shipmentProvider.session(token, { ...context, etsyUserId: token.split(".", 1)[0] }, { ...hooks, grantedScopes: hooks.grantedScopes.filter((scope) => (ETSY_RECEIPT_SCOPES as readonly string[]).includes(scope)) });
-        return { context: session.context, getReceiptShipmentEvidence: session.getReceiptShipmentEvidence };
+        return inheritPilotProviderSession({ context: session.context, getReceiptShipmentEvidence: session.getReceiptShipmentEvidence }, session);
       }, work, guard);
     },
     assertReadListingsAllowed(actor: WorkspaceActor, workspaceId: string, shopId: string) {

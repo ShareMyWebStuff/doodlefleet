@@ -1,4 +1,5 @@
 import "server-only";
+import { registerPilotProviderSession } from "@/lib/pilot-runs/origin";
 
 import { assertEtsyConfigured, ETSY_PUBLISH_SCOPES, type EtsyConfiguration } from "@/lib/etsy/config";
 import { ETSY_API_ORIGIN } from "@/lib/etsy/provider";
@@ -225,7 +226,7 @@ export function createEtsyPublishProvider(configuration: EtsyConfiguration, opti
         return { complete: true, candidates, automaticIdentityProven: false };
       },
     };
-    return session;
+    return registerPilotProviderSession(session, { provider: "etsy", injectedTransport: options.fetch !== undefined, externalShopId: shopId });
   } };
 }
 export type EtsyPublishProvider = ReturnType<typeof createEtsyPublishProvider>;

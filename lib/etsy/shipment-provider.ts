@@ -1,4 +1,5 @@
 import "server-only";
+import { registerPilotProviderSession } from "@/lib/pilot-runs/origin";
 
 import { assertEtsyConfigured, etsyShipmentEndpointApproval, ETSY_SHIPMENT_SCOPES, type EtsyConfiguration } from "./config";
 import { EtsyProviderError, ETSY_API_ORIGIN } from "./provider";
@@ -105,7 +106,7 @@ export function createEtsyShipmentProvider(configuration: EtsyConfiguration, opt
       if (new Set(transactions.map((item) => item.transactionId)).size !== transactions.length) invalid();
       return { receiptId, shopId: context.externalShopId, sellerUserId: context.etsyUserId, status: text(raw.status, 100), isPaid: boolean(raw.is_paid), isShipped: boolean(raw.is_shipped), updatedTimestamp: integer(raw.updated_timestamp ?? raw.update_timestamp, 10_000_000_000), shipments, transactions };
     }
-    return {
+    const session: EtsyShipmentSession = {
       context,
       async getReceiptShipmentEvidence(receiptId) { const selected = id(receiptId), raw = await request("GET", path(selected) + "?legacy=false"); return raw === null ? null : parse(raw, selected); },
       async createShipment(receiptId, value, writeHooks = {}) {
@@ -115,5 +116,6 @@ export function createEtsyShipmentProvider(configuration: EtsyConfiguration, opt
         catch { throw new EtsyShipmentError("outcome_unknown", "create_shipment"); }
       },
     };
+    return registerPilotProviderSession(session, { provider: "etsy", injectedTransport: options.fetch !== undefined, externalShopId: context.externalShopId });
   } };
 }

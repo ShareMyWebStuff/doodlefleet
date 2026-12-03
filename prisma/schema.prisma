@@ -461,6 +461,7 @@ model ApprovalNotification {
 }
 
 model Shop {
+  pilotEvidenceOrigins PilotEvidenceOrigin[]
   transactionFinanceGrants TransactionFinanceGrant[]
   transactionEntries TransactionEntry[]
   transactionEvents TransactionEvent[]
@@ -506,6 +507,7 @@ model Shop {
 }
 
 model Order {
+  pilotObservations PilotScenarioObservation[]
   boundFinancialEntries TransactionEntry[] @relation("TransactionBoundOrder")
   financialAllocationParts TransactionAllocationPart[] @relation("TransactionAllocatedOrder")
   id        String   @id
@@ -2910,6 +2912,7 @@ model ListingPublicationSignoff {
 }
 
 model EtsyPublishJob {
+  pilotJourneys PilotJourney[]
   id String @id @default(uuid()) @db.Uuid
   workspaceId String @map("workspace_id")
   listingId String @map("listing_id")
@@ -3224,6 +3227,7 @@ model EtsySyncEvent {
 }
 
 model LaunchPilot {
+  runs PilotRun[]
   id String @id @default(uuid()) @db.Uuid
   workspaceId String @map("workspace_id")
   shopId String @map("shop_id")
@@ -3247,7 +3251,113 @@ model LaunchPilot {
   @@map("launch_pilots")
 }
 
+// PP045 stores evidence bindings, never buyer payloads or provider credentials.
+model PilotRun {
+  id String @id @default(uuid()) @db.Uuid
+  workspaceId String @map("workspace_id")
+  pilotId String @map("pilot_id") @db.Uuid
+  number Int
+  mode String @db.VarChar(12)
+  spendEvidenceId String? @map("spend_evidence_id") @db.Uuid
+  actorId String @map("actor_id")
+  actorName String @map("actor_name")
+  requestKey String @map("request_key") @db.Uuid
+  fingerprint String @db.VarChar(64)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  pilot LaunchPilot @relation(fields:[pilotId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+  spendEvidence LaunchEvidence? @relation(fields:[spendEvidenceId],references:[id],onDelete:NoAction,onUpdate:NoAction)
+  journeys PilotJourney[]
+  observations PilotScenarioObservation[]
+  completions PilotRunCompletion[]
+  @@unique([id,workspaceId],map:"pilot_runs_scope_key")
+  @@unique([pilotId,number],map:"pilot_runs_number_key")
+  @@unique([workspaceId,requestKey],map:"pilot_runs_request_key")
+  @@map("pilot_runs")
+}
+
+model PilotJourney {
+  id String @id @default(uuid()) @db.Uuid
+  workspaceId String @map("workspace_id")
+  runId String @map("run_id") @db.Uuid
+  kind String @db.VarChar(16)
+  lineId String @map("line_id") @db.Uuid
+  publicationJobId String @map("publication_job_id") @db.Uuid
+  actorId String @map("actor_id")
+  actorName String @map("actor_name")
+  requestKey String @map("request_key") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  run PilotRun @relation(fields:[runId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+  line EtsyOrderTransaction @relation(fields:[lineId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+  publicationJob EtsyPublishJob @relation(fields:[publicationJobId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+  @@unique([runId,kind],map:"pilot_journeys_kind_key")
+  @@unique([runId,lineId],map:"pilot_journeys_line_key")
+  @@unique([workspaceId,requestKey],map:"pilot_journeys_request_key")
+  @@map("pilot_journeys")
+}
+
+model PilotScenarioObservation {
+  id String @id @default(uuid()) @db.Uuid
+  workspaceId String @map("workspace_id")
+  runId String @map("run_id") @db.Uuid
+  scenario String @db.VarChar(30)
+  orderId String @map("order_id")
+  lineId String? @map("line_id") @db.Uuid
+  priorVersionId String? @map("prior_version_id") @db.Uuid
+  result String @db.VarChar(12)
+  observed Json @db.JsonB
+  fingerprint String @db.VarChar(64)
+  ownerId String @map("owner_id")
+  ownerName String @map("owner_name")
+  nextAction String @map("next_action") @db.VarChar(2000)
+  actorId String @map("actor_id")
+  actorName String @map("actor_name")
+  requestKey String @map("request_key") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  run PilotRun @relation(fields:[runId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+  order Order @relation(fields:[orderId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+  line EtsyOrderTransaction? @relation(fields:[lineId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+  @@unique([workspaceId,requestKey],map:"pilot_scenario_observations_request_key")
+  @@index([runId,scenario,createdAt],map:"pilot_scenario_observations_latest_idx")
+  @@map("pilot_scenario_observations")
+}
+
+model PilotRunCompletion {
+  id String @id @default(uuid()) @db.Uuid
+  workspaceId String @map("workspace_id")
+  runId String @map("run_id") @db.Uuid
+  fingerprint String @db.VarChar(64)
+  snapshot Json @db.JsonB
+  actorId String @map("actor_id")
+  actorName String @map("actor_name")
+  requestKey String @map("request_key") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  run PilotRun @relation(fields:[runId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+  @@unique([runId,fingerprint],map:"pilot_run_completions_fingerprint_key")
+  @@unique([workspaceId,requestKey],map:"pilot_run_completions_request_key")
+  @@map("pilot_run_completions")
+}
+
+model PilotEvidenceOrigin {
+  id String @id @default(uuid()) @db.Uuid
+  workspaceId String @map("workspace_id")
+  shopId String @map("shop_id")
+  subjectKind String @map("subject_kind") @db.VarChar(40)
+  subjectId String @map("subject_id") @db.VarChar(200)
+  sourceVersion String @map("source_version") @db.VarChar(160)
+  fingerprint String @db.VarChar(64)
+  origin String @db.VarChar(12)
+  source String @db.VarChar(80)
+  externalShopId String? @map("external_shop_id") @db.VarChar(80)
+  externalReference String? @map("external_reference") @db.VarChar(240)
+  recordedAt DateTime @default(now()) @map("recorded_at") @db.Timestamptz(6)
+  shop Shop @relation(fields:[shopId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+  @@unique([workspaceId,subjectKind,subjectId,sourceVersion],map:"pilot_evidence_origins_subject_key")
+  @@index([workspaceId,shopId,subjectKind],map:"pilot_evidence_origins_scope_idx")
+  @@map("pilot_evidence_origins")
+}
+
 model LaunchEvidence {
+  pilotRuns PilotRun[]
   id String @id @default(uuid()) @db.Uuid
   workspaceId String @map("workspace_id")
   pilotId String @map("pilot_id") @db.Uuid
@@ -3468,6 +3578,8 @@ model EtsyOrderReceipt {
 }
 
 model EtsyOrderTransaction {
+  pilotJourneys PilotJourney[]
+  pilotObservations PilotScenarioObservation[]
   boundFinancialEntries TransactionEntry[] @relation("TransactionBoundLine")
   financialAllocationParts TransactionAllocationPart[] @relation("TransactionAllocatedLine")
   id String @id @default(uuid()) @db.Uuid

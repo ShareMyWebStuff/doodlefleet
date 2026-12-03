@@ -1,0 +1,308 @@
+{
+  "generatedAt": "2026-12-03T21:07:12.441Z",
+  "environment": {
+    "node": "v24.10.0",
+    "next": "16.4.6",
+    "platform": "win32",
+    "architecture": "x64",
+    "entryPoints": "Production HTTP route handlers with verified Better Auth fixture sessions",
+    "database": "Disposable embedded PostgreSQL",
+    "storage": "Private in-memory fixture adapter",
+    "providers": "Local Etsy and PrintShrimp fixtures; live fetch disabled"
+  },
+  "mode": "rehearsal",
+  "workspaceId": "5fa69f73-d21c-4593-b326-b94cf9659261",
+  "pilotId": "7f345cab-9cfa-4265-93ab-45d5bb12d83e",
+  "runId": "01d04aae-4273-4bec-914b-22e3b7f85591",
+  "completed": true,
+  "liveSignoffOutstanding": true,
+  "authenticatedHandlerRequests": 82,
+  "liveProviderRequests": 0,
+  "journeys": [
+    {
+      "kind": "standard",
+      "sku": "KINGFISHER-A4-UNFRAMED",
+      "receiptId": "39500001",
+      "lineId": "c15a2f29-28c3-42b0-a3bb-b7e7a1113cf2",
+      "stages": [
+        {
+          "key": "artwork",
+          "source": "PP-013 / PP-020 / PP-031",
+          "reference": "2b550c53-f40e-415c-8959-8b8a9358d441",
+          "at": "2026-12-03T07:00:00.000Z",
+          "elapsedMs": null,
+          "status": "confirmed",
+          "checksum": "f30123a029fff5008a775eb8d32a8c88c7074fdef098cd3a7ab657608391c943",
+          "origin": null
+        },
+        {
+          "key": "listing",
+          "source": "PP-026 / PP-028",
+          "reference": "2672fb27-9afb-41fb-a6bc-d9e834606b3b:v1",
+          "at": "2026-12-03T12:00:01.000Z",
+          "elapsedMs": 18001000,
+          "status": "confirmed",
+          "checksum": "014abcbfa80112033135a77e5840f4ea6e7054b81460179679319426fa35a2de",
+          "origin": "rehearsal"
+        },
+        {
+          "key": "receipt",
+          "source": "PP-031",
+          "reference": "39500001/49500001",
+          "at": "2026-12-03T12:00:04.000Z",
+          "elapsedMs": 3000,
+          "status": "confirmed",
+          "checksum": "0f73eaea668be7bad0fb88f6b32c0ff5d2e284de23f0b7f45574ce5c832193bd",
+          "origin": "rehearsal"
+        },
+        {
+          "key": "production_file",
+          "source": "PP-015 / PP-034",
+          "reference": "4db10172-85dc-4452-a1b9-91c5c3bd4f4a",
+          "at": "2026-12-03T12:00:07.002Z",
+          "elapsedMs": 3002,
+          "status": "confirmed",
+          "checksum": "f4a0f3e3fb41cdde520e63fea98187ef4833c91a0201e03d59a2c4b56c934901",
+          "origin": null
+        },
+        {
+          "key": "supplier",
+          "source": "PP-034",
+          "reference": "cf7c9123-0a68-4361-856b-cddbea25d701",
+          "at": "2026-12-03T12:00:07.002Z",
+          "elapsedMs": 0,
+          "status": "confirmed",
+          "checksum": "f90e29cf13b46b7c00f5e74bb5ba3572672d39a648a96d7718f1766191fa1720",
+          "origin": "rehearsal"
+        },
+        {
+          "key": "dispatch_d4c62220-70c7-41a7-b6de-791615b61143",
+          "source": "PP-035",
+          "reference": "76100001",
+          "at": "2026-12-03T12:00:08.003Z",
+          "elapsedMs": 1001,
+          "status": "confirmed",
+          "checksum": "15636cdfaf8ae8bbfb900c76dc1d240ca0de6b392a2d1dd7f0f5f78fdfc6c4ed",
+          "origin": "rehearsal"
+        },
+        {
+          "key": "cost_supplier_production",
+          "source": "PP-038 / PP-039",
+          "reference": "SUPPLIER_PRODUCTION-PILOT-39500001",
+          "at": "2026-12-03T12:00:09.004Z",
+          "elapsedMs": 1001,
+          "status": "confirmed",
+          "checksum": "fcc655cae7d76c9503e0065f95c19d716d94b9e82eddfd33df5206263b261f1a",
+          "origin": null
+        },
+        {
+          "key": "cost_supplier_postage",
+          "source": "PP-038 / PP-039",
+          "reference": "SUPPLIER_POSTAGE-PILOT-39500001",
+          "at": "2026-12-03T12:00:09.004Z",
+          "elapsedMs": 0,
+          "status": "confirmed",
+          "checksum": "17066096ad1fea0b695673ea4789e3257dfba265b12677a6f8216d386a1b24eb",
+          "origin": null
+        },
+        {
+          "key": "cost_marketplace_fee",
+          "source": "PP-038 / PP-039",
+          "reference": "MARKETPLACE_FEE-PILOT-39500001",
+          "at": "2026-12-03T12:00:09.004Z",
+          "elapsedMs": 0,
+          "status": "confirmed",
+          "checksum": "5417e89108f660c3947cfe97fe4e141f4cef7a2fe64e0535bfcb750694ef3d4a",
+          "origin": null
+        }
+      ]
+    },
+    {
+      "kind": "personalised",
+      "sku": "NURSERY-READINESS-A4",
+      "receiptId": "39500002",
+      "lineId": "dfd216e0-9039-4350-94d9-97886f38d0f8",
+      "stages": [
+        {
+          "key": "artwork",
+          "source": "PP-013 / PP-020 / PP-031",
+          "reference": "2b550c53-f40e-415c-8959-8b8a9358d441",
+          "at": "2026-12-03T07:00:00.000Z",
+          "elapsedMs": null,
+          "status": "confirmed",
+          "checksum": "f30123a029fff5008a775eb8d32a8c88c7074fdef098cd3a7ab657608391c943",
+          "origin": null
+        },
+        {
+          "key": "listing",
+          "source": "PP-026 / PP-028",
+          "reference": "53a5073d-b59c-495f-9960-8184a813661b:v1",
+          "at": "2026-12-03T12:00:02.000Z",
+          "elapsedMs": 18002000,
+          "status": "confirmed",
+          "checksum": "600566db84a34611c0c733a964c829caaf6a5a0e801a2c7ae616be05ee75031e",
+          "origin": "rehearsal"
+        },
+        {
+          "key": "receipt",
+          "source": "PP-031",
+          "reference": "39500002/49500002",
+          "at": "2026-12-03T12:00:06.000Z",
+          "elapsedMs": 4000,
+          "status": "confirmed",
+          "checksum": "d5f84abb5581b82a3786d17817197d128e2cad4c0a892d66200323567edd0656",
+          "origin": "rehearsal"
+        },
+        {
+          "key": "production_file",
+          "source": "PP-033 / PP-034",
+          "reference": "06a3499f-ded7-47c8-a569-09fce16007dd",
+          "at": "2026-12-03T12:00:07.002Z",
+          "elapsedMs": 1002,
+          "status": "confirmed",
+          "checksum": "9ce30613da610518bb78bf7cd6f72b76b4c633e052661a2c018711e2651f8d43",
+          "origin": null
+        },
+        {
+          "key": "supplier",
+          "source": "PP-034",
+          "reference": "af594c53-e806-48c6-af28-92ee77bf7b14",
+          "at": "2026-12-03T12:00:09.004Z",
+          "elapsedMs": 2002,
+          "status": "confirmed",
+          "checksum": "b28b1d9910f60c6fbcf0db1ee73ab9f08f16b786b44288893704e4acde7c7690",
+          "origin": "rehearsal"
+        },
+        {
+          "key": "dispatch_a53c2c2f-1bba-4dda-97f0-96aed3508eb8",
+          "source": "PP-035",
+          "reference": "76100002",
+          "at": "2026-12-03T12:00:10.005Z",
+          "elapsedMs": 1001,
+          "status": "confirmed",
+          "checksum": "310f169461b7790b12de6057347009e789a89bdc03021c15edb436fb98434956",
+          "origin": "rehearsal"
+        },
+        {
+          "key": "cost_supplier_production",
+          "source": "PP-038 / PP-039",
+          "reference": "SUPPLIER_PRODUCTION-PILOT-39500002",
+          "at": "2026-12-03T12:00:11.006Z",
+          "elapsedMs": 1001,
+          "status": "confirmed",
+          "checksum": "24f7ee61a146bc3da654ae09e011b39e287539f9b1ed01f12e23a44fc6d49619",
+          "origin": null
+        },
+        {
+          "key": "cost_supplier_postage",
+          "source": "PP-038 / PP-039",
+          "reference": "SUPPLIER_POSTAGE-PILOT-39500002",
+          "at": "2026-12-03T12:00:11.006Z",
+          "elapsedMs": 0,
+          "status": "confirmed",
+          "checksum": "d468af9333a140a37aaa2ca5fad384bb772b7d74d4ccaca680c60493c8c2146c",
+          "origin": null
+        },
+        {
+          "key": "cost_marketplace_fee",
+          "source": "PP-038 / PP-039",
+          "reference": "MARKETPLACE_FEE-PILOT-39500002",
+          "at": "2026-12-03T12:00:11.006Z",
+          "elapsedMs": 0,
+          "status": "confirmed",
+          "checksum": "2bacd1902ff98dae3f40320d0d350db911f55d1c5bdf0f06a60b571e4e3a08b5",
+          "origin": null
+        }
+      ]
+    }
+  ],
+  "scenarios": [
+    {
+      "scenario": "queued_cancellation",
+      "result": "passed",
+      "actor": "supplier-connection-owner",
+      "at": "2026-12-03T12:00:17.009Z",
+      "ownerId": "BHG7ZLpj7jNhpp3VAnKbnZO7HE32MzQG",
+      "nextAction": "The fixture outcome is verified against its retained workflow records.",
+      "observed": {
+        "lineId": "a2028511-4b4c-4bf5-a1f6-030126754355",
+        "stages": [
+          "local_held"
+        ],
+        "orderId": "10696a8a-6abb-4e34-af3f-00813be48d48",
+        "intentId": "95c93462-6596-4b81-9042-d7344241c9bd",
+        "receiptId": "39500004",
+        "fileReleased": false,
+        "intentStatus": "held",
+        "cancelledQuantity": 1,
+        "requestFingerprint": "61a944cd9a0cf4457c68f27119538913ee8f7a62bb94b80a8c3409843ad708de",
+        "workerHonouredHold": true,
+        "supplierWriteStarted": false
+      }
+    },
+    {
+      "scenario": "supplier_timeout",
+      "result": "passed",
+      "actor": "supplier-connection-owner",
+      "at": "2026-12-03T12:00:13.007Z",
+      "ownerId": "BHG7ZLpj7jNhpp3VAnKbnZO7HE32MzQG",
+      "nextAction": "The fixture outcome is verified against its retained workflow records.",
+      "observed": {
+        "orderId": "3dce7d6b-0742-4810-9106-91a62c7614a3",
+        "intentId": "ff17cf08-6493-45ce-ba38-be52be80cb35",
+        "receiptId": "39500003",
+        "createAttempts": 1,
+        "supplierOrderId": "62d7e5a2-7ccb-4ed4-803d-9fe410960421",
+        "externalReference": "PP-ff17cf08-6493-45ce-ba38-be52be80cb35",
+        "recoveredOriginal": true,
+        "requestFingerprint": "02236db9106f5ee62ca53646930ae2a39cc3d2a84f50962dd2ab9d41f6f5f1a9",
+        "heldForReconciliation": false,
+        "uncertainOutcomeRecorded": true
+      }
+    },
+    {
+      "scenario": "paid_replay",
+      "result": "passed",
+      "actor": "supplier-connection-owner",
+      "at": "2026-12-03T12:00:11.006Z",
+      "ownerId": "BHG7ZLpj7jNhpp3VAnKbnZO7HE32MzQG",
+      "nextAction": "The fixture outcome is verified against its retained workflow records.",
+      "observed": {
+        "orderId": "8378235e-5845-4fea-82c4-1087e830b986",
+        "lineCount": 1,
+        "receiptId": "39500001",
+        "receiptCount": 1,
+        "financialEntries": 8,
+        "observationCount": 2,
+        "submissionIntents": 1,
+        "requestFingerprint": "5eb8499b01ef508d090030922555dac9c7dcc6133e7e7fad6562afb363699445",
+        "distinctTransactions": 1,
+        "completedReceiptPulls": 3,
+        "supplierConfirmations": 1,
+        "supplierCreateAttempts": 1,
+        "distinctChargeReferences": 8,
+        "databaseExternalReferencesUnique": true
+      }
+    },
+    {
+      "scenario": "proof_correction",
+      "result": "passed",
+      "actor": "supplier-connection-owner",
+      "at": "2026-12-03T12:00:11.006Z",
+      "ownerId": "BHG7ZLpj7jNhpp3VAnKbnZO7HE32MzQG",
+      "nextAction": "The fixture outcome is verified against its retained workflow records.",
+      "observed": {
+        "lineId": "dfd216e0-9039-4350-94d9-97886f38d0f8",
+        "orderId": "fec7e1ef-7759-4885-9de2-5204125b4d05",
+        "receiptId": "39500002",
+        "approvedHash": "9ce30613da610518bb78bf7cd6f72b76b4c633e052661a2c018711e2651f8d43",
+        "releasedHash": "9ce30613da610518bb78bf7cd6f72b76b4c633e052661a2c018711e2651f8d43",
+        "currentVersionId": "0bf43076-9695-4282-abee-bfdb8722379a",
+        "requestFingerprint": "d41759a176e099a728d701dc01993d9bc3abce39baa5f73b3ad082c4d58b1733",
+        "supersededVersionId": "348ae498-5659-45bc-beba-79c600cb6bc5",
+        "currentSourceMatches": true,
+        "oldApprovalCannotReleaseCurrent": true
+      }
+    }
+  ]
+}

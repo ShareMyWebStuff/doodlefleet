@@ -1,4 +1,5 @@
 import "server-only";
+import { registerPilotProviderSession } from "@/lib/pilot-runs/origin";
 
 import { assertEtsyConfigured, ETSY_RECEIPT_SCOPES, type EtsyConfiguration } from "@/lib/etsy/config";
 import type { EtsyPublishContext } from "@/lib/etsy/publish-provider";
@@ -124,7 +125,7 @@ export function createEtsyReceiptProvider(configuration: EtsyConfiguration, opti
     if (typeof accessToken !== "string" || accessToken.length < 3 || accessToken.length > 16_384 || /[\u0000-\u0020\u007f]/u.test(accessToken) || accessToken.split(".", 1)[0] !== context.etsyUserId) throw new EtsyProviderError("forbidden");
     const request = createEtsyReceiptRequest(configuration, accessToken, hooks, options);
     const receiptPath = (receiptId: string) => `/v3/application/shops/${context.externalShopId}/receipts/${id(receiptId)}`;
-    return {
+    const session: EtsyReceiptSession = {
       context,
       async listReceipts(window) {
         const minimum = timestamp(window.minLastModified), maximum = timestamp(window.maxLastModified), offset = integer(window.offset), limit = integer(window.limit ?? 100, 100, 1);
@@ -148,6 +149,7 @@ export function createEtsyReceiptProvider(configuration: EtsyConfiguration, opti
         return { ...retained, isShipped: boolean(raw.is_shipped), countryIso, totals: { grandTotal: optionalMoney(raw.grandtotal), subtotal: optionalMoney(raw.subtotal), totalPrice: optionalMoney(raw.total_price), shipping: optionalMoney(raw.total_shipping_cost), tax: optionalMoney(raw.total_tax_cost), vat: optionalMoney(raw.total_vat_cost), discount: optionalMoney(raw.discount_amt), giftWrap: optionalMoney(raw.gift_wrap_price) }, refunds: values(raw.refunds ?? [], maximumTransactions).map((value) => { const refund = object(value); return { amount: money(refund.amount), createdTimestamp: timestamp(refund.created_timestamp), status: refund.status === null || refund.status === undefined ? null : text(refund.status, 80).trim().toLowerCase() }; }), transactions };
       },
     };
+    return registerPilotProviderSession(session, { provider: "etsy", injectedTransport: options.fetch !== undefined, externalShopId: context.externalShopId });
   } };
 }
 

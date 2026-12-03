@@ -1,4 +1,5 @@
 import "server-only";
+import { registerPilotProviderSession } from "@/lib/pilot-runs/origin";
 
 import { assertPrintShrimpApiKey, PRINTSHRIMP_API_ORIGIN } from "@/lib/supplier-connections/provider";
 
@@ -174,13 +175,14 @@ export function createPrintShrimpOrderProvider(options: { fetch?: typeof globalT
         })(), new Promise<never>((_, reject) => { timer = setTimeout(() => { controller.abort(); reject(new PrintShrimpOrderError(method === "POST" ? "outcome_unknown" : "transient")); }, timeoutMs); })]);
       } finally { if (timer) clearTimeout(timer); controller.abort(); }
     }
-    return {
+    const session = {
       async create(value: PrintShrimpOrderPayload): Promise<PrintShrimpRemoteOrder> { const payload = validatePrintShrimpOrderPayload(value), result = await request("POST", PRINTSHRIMP_CREATE_ORDER_URL, { externalReference: payload.external_order_number }, payload); if (!result) throw new PrintShrimpOrderError("outcome_unknown"); return result; },
       lookup(input: { externalReference: string; orderId?: string }): Promise<PrintShrimpRemoteOrder | null> {
         const externalReference = inputText(input.externalReference, 100), orderId = input.orderId === undefined ? undefined : inputText(input.orderId, 160), query = new URLSearchParams(orderId ? { order_id: orderId } : { external_order_number: externalReference });
         return request("GET", PRINTSHRIMP_GET_ORDER_URL + "?" + query, { externalReference, ...(orderId ? { orderId } : {}) });
       },
     };
+    return registerPilotProviderSession(session, { provider: "printshrimp", injectedTransport: options.fetch !== undefined });
   } };
 }
 export type PrintShrimpOrderProvider = ReturnType<typeof createPrintShrimpOrderProvider>;

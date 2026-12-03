@@ -37,17 +37,18 @@ export async function main(args = process.argv.slice(2)) {
     const defectId = data.defects[0].id;
     tick(); data = await service.recordRecovery(owner, workspace.id, id, { defectId, pausedScope: "Expansion and further Kingfisher release paused until corrected.", restoredOnEtsy: "Fixture: restored the owner-approved GBP buyer price on the exact pilot listing.", recheckReference: "Fixture live recheck 030-RECOVERY: approved price, hero and variants match.", recheckedLive: true, requestKey: randomUUID() });
     tick(); data = await service.defectEvent(owner, workspace.id, id, defectId, { expectedVersion: data.defects.find((item) => item.id === defectId).version, status: "resolved", assigneeId: owner.id, nextAction: "Owner reviews the current pilot evidence.", resolution: "Recorded correction and passed live recheck resolve this critical price defect.", requestKey: randomUUID() });
-    assert.equal(data.readiness.ready, true);
+    assert.equal(data.readiness.ready, false);
+    assert.ok(data.readiness.blockers.some((item) => item.code === "pilot_live_evidence_missing"));
     const signoffInput = { fingerprint: data.readiness.fingerprint, note: "Owner reviewed this exact Kingfisher pilot, actual fixture tracking and completed recovery.", confirmed: true, requestKey: randomUUID() };
-    const [signed, duplicate] = await Promise.all([service.signoff(owner, workspace.id, id, signoffInput), service.signoff(owner, workspace.id, id, signoffInput)]);
-    assert.equal(signed.signoffs.length, 1); assert.equal(duplicate.signoffs[0].id, signed.signoffs[0].id);
-    assert.equal((await service.eligibility(owner, workspace.id, id)).eligible, true);
-    console.log("3. Correction, live recheck and resolution clear the blockers. Concurrent confirmation creates one exact sign-off; expansion eligibility passes after refresh.");
+    for (const input of [signoffInput, signoffInput]) await assert.rejects(() => service.signoff(owner, workspace.id, id, input), (error) => error.status === 409);
+    assert.equal(data.signoffs.length, 0);
+    assert.equal((await service.eligibility(owner, workspace.id, id)).eligible, false);
+    console.log("3. The recorded defect is resolved. PP045 still blocks live expansion because fixture tracking cannot prove both live pilot journeys. Run npm run demo:pilot-rehearsal for the complete rehearsal.");
     data = await service.get(owner, workspace.id, id);
     tick(); data = await service.defectEvent(owner, workspace.id, id, defectId, { expectedVersion: data.defects.find((item) => item.id === defectId).version, status: "open", assigneeId: owner.id, nextAction: "Investigate the price issue seen again after sign-off.", resolution: "Fixture owner reopened the issue after a later buyer check.", requestKey: randomUUID() });
-    assert.equal((await service.eligibility(owner, workspace.id, id)).eligible, false); assert.equal(data.signoffs.length, 1); assert.equal(data.signoffs[0].isCurrent, false);
+    assert.equal((await service.eligibility(owner, workspace.id, id)).eligible, false); assert.equal(data.signoffs.length, 0);
     await assert.rejects(() => service.get(stranger, workspace.id, id), (error) => error.status === 403);
-    console.log("4. Reopening the critical defect blocks expansion immediately and retains the earlier approval and recovery history. Another seller cannot read the evidence.");
+    console.log("4. Reopening the critical defect adds its independent blocker and retains recovery history. Another seller cannot read the evidence.");
     console.log("Launch checklist fixture passed. No purchase, charge or live Etsy change occurred.");
   } catch {
     console.error("The disposable launch fixture failed. Run the focused launch-checklist tests for diagnostics; private order evidence and credentials are not printed."); process.exitCode = 1;
