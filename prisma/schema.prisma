@@ -3803,12 +3803,153 @@ model SupplierSubmissionIntent {
   grant SupplierFulfilmentGrant? @relation(fields:[grantId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
   events SupplierSubmissionEvent[]
   files SupplierSubmissionFile[]
+  tracking SupplierTrackingState?
   @@unique([id,workspaceId],map:"supplier_submission_intents_scope_key")
   @@unique([orderId,workspaceId],map:"supplier_submission_intents_order_scope_key")
   @@unique([workspaceId,requestKey],map:"supplier_submission_intents_request_key")
   @@unique([connectionId,supplierOrderId],map:"supplier_submission_intents_supplier_key")
   @@index([status,nextAttemptAt],map:"supplier_submission_intents_queue_idx")
   @@map("supplier_submission_intents")
+}
+
+// PP035 keeps supplier dispatch facts separate from Etsy receipt notifications.
+model ShopDispatchGrant {
+  id String @id @default(uuid()) @db.Uuid
+  workspaceId String @map("workspace_id")
+  shopId String @map("shop_id")
+  userId String @map("user_id")
+  expiresAt DateTime @map("expires_at") @db.Timestamptz(6)
+  reason String @db.VarChar(2000)
+  grantedById String @map("granted_by_id")
+  grantedByName String @map("granted_by_name")
+  requestKey String @map("request_key") @db.Uuid
+  revokedAt DateTime? @map("revoked_at") @db.Timestamptz(6)
+  revokedById String? @map("revoked_by_id")
+  revokedByName String? @map("revoked_by_name")
+  revokeReason String? @map("revoke_reason") @db.VarChar(2000)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  @@unique([id,workspaceId],map:"shop_dispatch_grants_scope_key")
+  @@unique([workspaceId,requestKey],map:"shop_dispatch_grants_request_key")
+  @@index([workspaceId,shopId,userId,expiresAt],map:"shop_dispatch_grants_access_idx")
+  @@map("shop_dispatch_grants")
+}
+model SupplierTrackingState {
+  id String @id @default(uuid()) @db.Uuid
+  workspaceId String @map("workspace_id")
+  intentId String @unique @map("intent_id") @db.Uuid
+  stage String @default("unknown") @db.VarChar(30)
+  stageRank Int @default(0) @map("stage_rank")
+  supplierStatus String? @map("supplier_status") @db.VarChar(100)
+  carrier String? @db.VarChar(100)
+  trackingNumber String? @map("tracking_number") @db.VarChar(150)
+  lastConfirmedAt DateTime? @map("last_confirmed_at") @db.Timestamptz(6)
+  lastCheckedAt DateTime? @map("last_checked_at") @db.Timestamptz(6)
+  lastError String? @map("last_error") @db.VarChar(2000)
+  errorKind String? @map("error_kind") @db.VarChar(60)
+  pollStatus String @default("queued") @map("poll_status") @db.VarChar(30)
+  nextPollAt DateTime @default(now()) @map("next_poll_at") @db.Timestamptz(6)
+  requesterId String @map("requester_id")
+  requesterName String @map("requester_name")
+  grantId String? @map("grant_id") @db.Uuid
+  leaseId String? @map("lease_id") @db.Uuid
+  leaseExpiresAt DateTime? @map("lease_expires_at") @db.Timestamptz(6)
+  attemptCount Int @default(0) @map("attempt_count")
+  retryCount Int @default(0) @map("retry_count")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  intent SupplierSubmissionIntent @relation(fields:[intentId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+  parcels SupplierParcel[]
+  observations SupplierTrackingObservation[]
+  @@unique([id,workspaceId],map:"supplier_tracking_states_scope_key")
+  @@unique([intentId,workspaceId],map:"supplier_tracking_states_intent_scope_key")
+  @@index([pollStatus,nextPollAt],map:"supplier_tracking_states_queue_idx")
+  @@map("supplier_tracking_states")
+}
+model SupplierParcel {
+  id String @id @default(uuid()) @db.Uuid
+  workspaceId String @map("workspace_id")
+  stateId String @map("state_id") @db.Uuid
+  reference String @db.VarChar(150)
+  revision Int @default(1)
+  stage String @db.VarChar(30)
+  carrier String @db.VarChar(100)
+  trackingNumber String @map("tracking_number") @db.VarChar(150)
+  scope Json @db.JsonB
+  scopeHash String @map("scope_hash") @db.VarChar(64)
+  source String @db.VarChar(30)
+  checkedAt DateTime @map("checked_at") @db.Timestamptz(6)
+  evidence String @db.VarChar(2000)
+  dispatchedAt DateTime? @map("dispatched_at") @db.Timestamptz(6)
+  deliveredAt DateTime? @map("delivered_at") @db.Timestamptz(6)
+  deliveryEvidence String? @map("delivery_evidence") @db.VarChar(2000)
+  actorId String @map("actor_id")
+  actorName String @map("actor_name")
+  requestKey String @map("request_key") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  state SupplierTrackingState @relation(fields:[stateId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+  dispatch EtsyDispatchIntent?
+  @@unique([id,workspaceId],map:"supplier_parcels_scope_key")
+  @@unique([stateId,reference],map:"supplier_parcels_reference_key")
+  @@unique([workspaceId,requestKey],map:"supplier_parcels_request_key")
+  @@map("supplier_parcels")
+}
+model SupplierTrackingObservation {
+  id String @id @default(uuid()) @db.Uuid
+  sequence BigInt @unique @default(autoincrement())
+  workspaceId String @map("workspace_id")
+  stateId String @map("state_id") @db.Uuid
+  parcelId String? @map("parcel_id") @db.Uuid
+  event String @db.VarChar(50)
+  actorId String @map("actor_id")
+  actorName String @map("actor_name")
+  requestKey String? @map("request_key") @db.Uuid
+  data Json @db.JsonB
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  state SupplierTrackingState @relation(fields:[stateId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+  @@unique([workspaceId,requestKey],map:"supplier_tracking_observations_request_key")
+  @@index([stateId,sequence],map:"supplier_tracking_observations_history_idx")
+  @@map("supplier_tracking_observations")
+}
+model EtsyDispatchIntent {
+  id String @id @default(uuid()) @db.Uuid
+  workspaceId String @map("workspace_id")
+  parcelId String @unique @map("parcel_id") @db.Uuid
+  stateId String @map("state_id") @db.Uuid
+  orderId String @map("order_id")
+  shopId String @map("shop_id")
+  receiptId String @map("receipt_id") @db.VarChar(80)
+  externalShopId String @map("external_shop_id") @db.VarChar(80)
+  etsyUserId String @map("etsy_user_id") @db.VarChar(80)
+  connectionId String @map("connection_id")
+  connectionGeneration Int @map("connection_generation")
+  requesterId String @map("requester_id")
+  requesterName String @map("requester_name")
+  readGrantId String? @map("read_grant_id") @db.Uuid
+  dispatchGrantId String? @map("dispatch_grant_id") @db.Uuid
+  requestKey String @map("request_key") @db.Uuid
+  fingerprint String @db.VarChar(64)
+  payload Json @db.JsonB
+  status String @default("queued") @db.VarChar(30)
+  sendStartedAt DateTime? @map("send_started_at") @db.Timestamptz(6)
+  etsyShipmentId String? @map("etsy_shipment_id") @db.VarChar(80)
+  lastConfirmedAt DateTime? @map("last_confirmed_at") @db.Timestamptz(6)
+  lastCheckedAt DateTime? @map("last_checked_at") @db.Timestamptz(6)
+  lastError String? @map("last_error") @db.VarChar(2000)
+  errorKind String? @map("error_kind") @db.VarChar(60)
+  leaseId String? @map("lease_id") @db.Uuid
+  leaseExpiresAt DateTime? @map("lease_expires_at") @db.Timestamptz(6)
+  attemptCount Int @default(0) @map("attempt_count")
+  nextAttemptAt DateTime @default(now()) @map("next_attempt_at") @db.Timestamptz(6)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  parcel SupplierParcel @relation(fields:[parcelId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+  @@unique([id,workspaceId],map:"etsy_dispatch_intents_scope_key")
+  @@unique([parcelId,workspaceId],map:"etsy_dispatch_intents_parcel_scope_key")
+  @@unique([workspaceId,requestKey],map:"etsy_dispatch_intents_request_key")
+  @@unique([shopId,receiptId,etsyShipmentId],map:"etsy_dispatch_intents_remote_key")
+  @@index([status,nextAttemptAt],map:"etsy_dispatch_intents_queue_idx")
+  @@map("etsy_dispatch_intents")
 }
 model SupplierSubmissionEvent {
   id String @id @default(uuid()) @db.Uuid

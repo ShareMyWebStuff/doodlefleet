@@ -13,18 +13,21 @@ export async function main(args = process.argv.slice(2)) {
   const stop = () => { stopping = true; idle.abort(); };
   process.once("SIGINT", stop); process.once("SIGTERM", stop);
   try {
-    const [{ createDatabaseClient }, { getEtsyReceiptWorker }, { getSupplierOrderWorker }] = await Promise.all([import("../lib/prisma-client.ts"), import("../lib/etsy-receipts/runtime.ts"), import("../lib/supplier-orders/runtime.ts")]);
+    const [{ createDatabaseClient }, { getEtsyReceiptWorker }, { getSupplierOrderWorker }, { getSupplierTrackingWorker }] = await Promise.all([import("../lib/prisma-client.ts"), import("../lib/etsy-receipts/runtime.ts"), import("../lib/supplier-orders/runtime.ts"), import("../lib/supplier-tracking/runtime.ts")]);
     database = createDatabaseClient(process.env.DATABASE_URL);
     const worker = getEtsyReceiptWorker({ database });
     const supplier = getSupplierOrderWorker({ database });
+    const tracking = getSupplierTrackingWorker({ database });
     console.log("Order worker started. Supplier writes require a confirmed intent and fresh shop authority.");
     while (!stopping) {
       const result = await worker.runOnce();
       if (result.claimed) console.log("Receipt reconciliation processed persisted work. Open All orders for the saved result.");
       const submission = await supplier.runOnce();
       if (submission.claimed) console.log("Supplier intent processed. Open the private order release page for the saved outcome.");
+      const shipment = await tracking.runOnce();
+      if (shipment.claimed) console.log("Supplier tracking processed. Open the private order tracking page for the saved evidence.");
       if (args.includes("--once")) break;
-      if (!result.claimed && !submission.claimed && !stopping) await delay(2000, undefined, { signal: idle.signal }).catch(() => {});
+      if (!result.claimed && !submission.claimed && !shipment.claimed && !stopping) await delay(2000, undefined, { signal: idle.signal }).catch(() => {});
     }
     console.log("Etsy receipt worker stopped; persisted checkpoints and unfinished claims remain recoverable.");
   } catch {

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { createPrintShrimpOrderProvider, PRINTSHRIMP_CREATE_ORDER_URL, PRINTSHRIMP_GET_ORDER_URL, type PrintShrimpOrderPayload } from "../../lib/supplier-orders/provider";
 
-type RawOrder = { order_id: string; external_order_number: string; status: string; paid: boolean; created_at: string; items: { id: string; sku: string | null; size: string; type: string; paper_type: string | null; variant: string | null; fulfillable: boolean }[] };
+type RawOrder = { order_id: string; external_order_number: string; status: string; paid: boolean; created_at: string; tracking?: string | null; tracking_courier?: string | null; items: { id: string; sku: string | null; size: string; type: string; paper_type: string | null; variant: string | null; fulfillable: boolean }[] };
 /** Real documented adapter over a local transport, never a live supplier. */
 export function supplierOrderTransport(configuration: { now?: () => Date; checkArtwork?: (url: string, product: PrintShrimpOrderPayload["products"][number]) => Promise<void> } = {}) {
   const orders = new Map<string, RawOrder>(), calls: { method: string; path: string; reference: string | null; orderId: string | null }[] = [], submissions: PrintShrimpOrderPayload[] = [], hidden = new Set<string>();
@@ -37,6 +37,7 @@ export function supplierOrderTransport(configuration: { now?: () => Date; checkA
     hide(reference: string) { hidden.add(reference); }, reveal(reference: string) { hidden.delete(reference); },
     failNextRead(status = 503) { readFailure = status; },
     pay(reference: string) { const row = orders.get(reference); assert.ok(row); row.paid = true; row.status = "Paid"; },
+    observe(reference: string, input: { status: string; paid?: boolean; tracking?: string | null; carrier?: string | null }) { const row = orders.get(reference); assert.ok(row); row.status = input.status; if (input.paid !== undefined) row.paid = input.paid; if (input.tracking !== undefined) row.tracking = input.tracking; if (input.carrier !== undefined) row.tracking_courier = input.carrier; },
     blockNextCreateResponse() { let entered!: () => void; let release!: () => void; const started = new Promise<void>((resolve) => { entered = resolve; }), wait = new Promise<void>((resolve) => { release = resolve; }); pendingBlock = { entered, wait }; return { started, release }; },
   };
 }
