@@ -2,7 +2,7 @@ import "server-only";
 
 import type { Listing, Prisma, PrismaClient } from "@/generated/prisma/client";
 import {
-  getVerifiedWorkspaceActor, withWorkspaceAccess, WorkspaceAccessError,
+  assertWorkspacePermission, getVerifiedWorkspaceActor, withWorkspaceAccess, WorkspaceAccessError,
   type WorkspaceAccess, type WorkspaceActor,
 } from "@/lib/workspaces/access";
 import { ApprovalPolicyError, PRIVATE_APPROVAL_SUBJECTS, isLaunchApprovalSubject, LAUNCH_APPROVAL_SUBJECTS, parseApprovalFilters, type ApprovalStatus } from "@/lib/workspaces/approval-policy";
@@ -285,6 +285,17 @@ export async function updateListingForApproval(
   return transaction.listing.findUniqueOrThrow({ where: { id } });
 }
 
+// Shared by workspace and cross-client reads after fresh scoped authority.
+export async function listWorkspaceApprovalsInTransaction(transaction: Prisma.TransactionClient, access: WorkspaceAccess, actor: WorkspaceActor, input?: unknown): Promise<ApprovalRecord[]> {
+  assertWorkspacePermission(access, "approvals:read");
+  const filters = parseApprovalFilters(input), workspaceId = access.id;
+  const requests = await transaction.approvalRequest.findMany({
+    where: { workspaceId, ...(access.role !== "owner" ? { subjectKind: { notIn: access.role === "reviewer" ? [...LAUNCH_APPROVAL_SUBJECTS] : [...PRIVATE_APPROVAL_SUBJECTS] } } : {}), ...((access.role === "reviewer" || filters.view === "mine") ? { approverId: actor.id } : {}), ...(access.role === "reviewer" ? { OR: [{ subjectKind: { not: "order_refund" } }, { authorizedById: access.ownerId, authorizedAt: { not: null } }] } : {}), ...(filters.view === "history" ? { status: { not: "pending" } } : filters.view === "mine" ? { status: "pending" } : {}) },
+    include: reviewInclude, orderBy: [{ dueDate: "asc" }, { createdAt: "desc" }, { id: "asc" }],
+  });
+  return requests.map((request) => record(request, access, actor));
+}
+
 export function createApprovalRepository(database: PrismaClient, config: { now?: () => Date } = {}) {
   const clock = config.now ?? (() => new Date());
   function now() {
@@ -349,13 +360,7 @@ export function createApprovalRepository(database: PrismaClient, config: { now?:
         let filters;
         try { filters = parseApprovalFilters(input); }
         catch (error) { if (error instanceof ApprovalPolicyError) throw new WorkspaceAccessError(400, error.message); throw error; }
-        const requests = await transaction.approvalRequest.findMany({
-          where: {
-            workspaceId, ...(access.role !== "owner" ? { subjectKind: { notIn: access.role === "reviewer" ? [...LAUNCH_APPROVAL_SUBJECTS] : [...PRIVATE_APPROVAL_SUBJECTS] } } : {}), ...((access.role === "reviewer" || filters.view === "mine") ? { approverId: actor.id } : {}), ...(access.role==="reviewer"?{OR:[{subjectKind:{not:"order_refund"}},{authorizedById:access.ownerId,authorizedAt:{not:null}}]}:{}),
-            ...(filters.view === "history" ? { status: { not: "pending" } } : filters.view === "mine" ? { status: "pending" } : {}),
-          }, include: reviewInclude, orderBy: [{ dueDate: "asc" }, { createdAt: "desc" }, { id: "asc" }],
-        });
-        return { requests: requests.map((request) => record(request, access, actor)) };
+        return { requests: await listWorkspaceApprovalsInTransaction(transaction, access, actor, filters) };
       });
     },
     get(actor: WorkspaceActor, workspaceId: string, id: string): Promise<ApprovalRecord> {

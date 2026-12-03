@@ -15,6 +15,7 @@ function formError(error: unknown): ApprovalFormState {
 }
 
 function refreshApproval(workspaceId: string, requestId: string, listingId: string | null, taskId: string, templateId?: string, supplier?: { optionId: string; sampleId: string }, pricingProfileId?: string) {
+  revalidatePath("/service/assigned-work");
   revalidatePath(`/workspaces/${workspaceId}/approvals`);
   revalidatePath(`/workspaces/${workspaceId}/approvals/${requestId}`);
   if (listingId) revalidatePath(`/workspaces/${workspaceId}/listings/${listingId}`);

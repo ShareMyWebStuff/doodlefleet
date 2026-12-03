@@ -16,8 +16,26 @@ function taskFormError(error: unknown): TaskFormState {
 }
 
 function refreshTask(workspaceId: string, id: string) {
+  revalidatePath("/service/assigned-work");
   revalidatePath(`/workspaces/${workspaceId}/work`);
   revalidatePath(`/workspaces/${workspaceId}/work/${id}`);
+}
+
+type TaskContext = { workspaceId: string; id: string };
+function matchesTaskContext(context: TaskContext, data: FormData) {
+  return data.get("workspaceId") === context.workspaceId && data.get("id") === context.id;
+}
+export async function saveTaskInContext(context: TaskContext, previous: TaskFormState, data: FormData): Promise<TaskFormState> {
+  if (!matchesTaskContext(context, data)) return { error: "The task does not match the merchant displayed on this form. Reopen the correct work item." };
+  return saveTask(previous, data);
+}
+export async function completeTaskInContext(context: TaskContext, previous: TaskFormState, data: FormData): Promise<TaskFormState> {
+  if (!matchesTaskContext(context, data)) return { error: "The task does not match the merchant displayed on this form. Reopen the correct work item." };
+  return completeTask(previous, data);
+}
+export async function reopenTaskInContext(context: TaskContext, previous: TaskFormState, data: FormData): Promise<TaskFormState> {
+  if (!matchesTaskContext(context, data)) return { error: "The task does not match the merchant displayed on this form. Reopen the correct work item." };
+  return reopenTask(previous, data);
 }
 
 export async function createChecklistTask(_previous: TaskFormState, data: FormData): Promise<TaskFormState> {

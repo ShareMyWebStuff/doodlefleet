@@ -12,6 +12,8 @@ datasource db {
 // Auth model fields generated/verified with Better Auth 1.7.29 and Admin roles.
 // SQL mappings retain existing user IDs, ownership columns, and table names.
 model User {
+  buyerProofViewGrants BuyerProofViewGrant[]
+  assignedClientWorkExports AssignedClientWorkExport[]
   id            String    @id
   name          String
   email         String    @unique
@@ -117,6 +119,7 @@ model AdminRoleAudit {
 // The unique owner key preserves PP-002 personal workspace provisioning.
 // Delegated grants belong to a workspace, never to the platform role.
 model Workspace {
+  buyerProofViewGrants BuyerProofViewGrant[]
   serviceInvoices ServiceInvoice[]
   serviceDeliveredWork ServiceDeliveredWork[]
   renderAttemptMeasurements RenderAttemptMeasurement[]
@@ -3585,6 +3588,7 @@ model EtsyOrderReceipt {
 }
 
 model EtsyOrderTransaction {
+  proofViewGrants BuyerProofViewGrant[]
   pilotJourneys PilotJourney[]
   pilotObservations PilotScenarioObservation[]
   boundFinancialEntries TransactionEntry[] @relation("TransactionBoundLine")
@@ -5140,4 +5144,44 @@ model ServiceInvoiceEvent {
   invoice ServiceInvoice @relation(fields:[invoiceId,engagementId],references:[id,engagementId],onDelete:NoAction,onUpdate:NoAction)
   @@unique([engagementId,requestKey],map:"service_invoice_events_request_key")
   @@map("service_invoice_events")
+}
+
+
+// PP041 access is intentionally read-only and bound to one current membership.
+model BuyerProofViewGrant {
+  id String @id @default(uuid()) @db.Uuid
+  workspaceId String @map("workspace_id")
+  lineId String @map("line_id") @db.Uuid
+  userId String @map("user_id")
+  membershipCreatedAt DateTime @map("membership_created_at") @db.Timestamptz(6)
+  membershipAuditId String? @map("membership_audit_id")
+  expiresAt DateTime @map("expires_at") @db.Timestamptz(6)
+  revokedAt DateTime? @map("revoked_at") @db.Timestamptz(6)
+  grantedById String @map("granted_by_id")
+  grantedByName String @map("granted_by_name")
+  revokedById String? @map("revoked_by_id")
+  reason String @db.VarChar(2000)
+  requestKey String @map("request_key") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  workspace Workspace @relation(fields:[workspaceId],references:[id],onDelete:NoAction,onUpdate:NoAction)
+  line EtsyOrderTransaction @relation(fields:[lineId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+  user User @relation(fields:[userId],references:[id],onDelete:NoAction,onUpdate:NoAction)
+  @@unique([workspaceId,requestKey],map:"buyer_proof_view_grants_request_key")
+  @@index([workspaceId,userId,expiresAt],map:"buyer_proof_view_grants_active_idx")
+  @@map("buyer_proof_view_grants")
+}
+model AssignedClientWorkExport {
+  id String @id @default(uuid()) @db.Uuid
+  actorId String @map("actor_id")
+  requestKey String @map("request_key") @db.Uuid
+  fingerprint String @db.VarChar(64)
+  filters Json @db.JsonB
+  bindings Json @db.JsonB
+  snapshot Json @db.JsonB
+  expiresAt DateTime @map("expires_at") @db.Timestamptz(6)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  actor User @relation(fields:[actorId],references:[id],onDelete:NoAction,onUpdate:NoAction)
+  @@unique([actorId,requestKey],map:"assigned_client_work_exports_request_key")
+  @@index([actorId,createdAt],map:"assigned_client_work_exports_actor_date_idx")
+  @@map("assigned_client_work_exports")
 }

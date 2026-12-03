@@ -1,0 +1,150 @@
+{
+  "generatedAt": "2026-12-03T22:54:53.983Z",
+  "environment": {
+    "node": "v24.10.0",
+    "next": "16.4.6",
+    "platform": "win32",
+    "architecture": "x64",
+    "application": "Production next start with disposable PostgreSQL and external-network fences",
+    "browser": "Headless Chrome, same Operator browser context with independent merchant tabs"
+  },
+  "ok": true,
+  "checks": [
+    {
+      "name": "Desk excludes the third merchant before totals and paging; keyboard entry carries merchant and return filters at 360px and desktop"
+    },
+    {
+      "name": "Two tabs in the same Operator session retain separate bound merchants; completing CosyHousePrints leaves Botanical unchanged and restores filters/page"
+    },
+    {
+      "name": "Revocation denies a stale browser form and already prepared combined export on fresh requests; desk removes the merchant and its totals"
+    },
+    {
+      "name": "The second merchant tab and Operator personal workspace still work after independent client revocation"
+    }
+  ],
+  "focus": [
+    {
+      "label": "Open CosyHousePrints task from filtered second page",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true
+    },
+    {
+      "label": "Open similarly named Botanical Prints task in second tab",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true
+    },
+    {
+      "label": "CosyHousePrints completion evidence",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true
+    },
+    {
+      "label": "Complete only the CosyHousePrints task",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true
+    },
+    {
+      "label": "Return to the same filtered service desk page",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true
+    },
+    {
+      "label": "Prepare all matching rows beyond the visible page",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true
+    },
+    {
+      "label": "Previously open CosyHousePrints completion form",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true
+    },
+    {
+      "label": "Attempt stale task write after revocation",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true
+    },
+    {
+      "label": "Other merchant completion after CosyHousePrints revocation",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true
+    },
+    {
+      "label": "Complete Botanical Prints using its own existing tab",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true
+    }
+  ],
+  "accessibility": [
+    {
+      "name": "Find work",
+      "role": "textbox",
+      "required": false
+    }
+  ],
+  "viewports": [
+    {
+      "stage": "desk-page-two-360",
+      "width": 360,
+      "document": 345,
+      "body": 345
+    },
+    {
+      "stage": "desk-page-two-1280",
+      "width": 1280,
+      "document": 1265,
+      "body": 1265
+    },
+    {
+      "stage": "cosy-task-360",
+      "width": 360,
+      "document": 345,
+      "body": 345
+    },
+    {
+      "stage": "cosy-task-1280",
+      "width": 1280,
+      "document": 1265,
+      "body": 1265
+    }
+  ],
+  "browserMutationRequests": 4,
+  "browserErrors": [],
+  "blockedExternalRequests": 0,
+  "summary": {
+    "authorisedMerchantsInitially": 2,
+    "inaccessibleMerchants": 1,
+    "initialTaskRows": 32,
+    "secondPageRows": 7,
+    "sameSessionTabs": 3,
+    "viewportWidths": [
+      360,
+      1280
+    ],
+    "completedOnlyFirstMerchantBeforeRevocation": true,
+    "staleFormDenied": true,
+    "preparedExportDeniedAfterRevocation": true,
+    "remainingMerchantRows": 16,
+    "otherMerchantAndPersonalWorkspaceAccessible": true,
+    "externalProviderRequests": 0
+  },
+  "runtimeCleaned": true,
+  "manualChecks": [
+    "NVDA/JAWS or VoiceOver spoken output and reading order",
+    "High-contrast/forced-colours, zoom and magnification",
+    "Touch interaction"
+  ],
+  "screenshots": [
+    "desk-after-revocation-360.png"
+  ]
+}

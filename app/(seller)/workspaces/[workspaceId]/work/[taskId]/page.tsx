@@ -1,4 +1,6 @@
 import { Suspense } from "react";
+import { ServiceDeskReturn } from "@/components/assigned-client-work/return-link";
+import { withDeskReturnTo } from "@/lib/assigned-client-work/links";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { CompleteTaskForm, EditTaskForm, ReopenTaskForm } from "@/components/seller/task-forms";
@@ -22,8 +24,9 @@ async function WorkTask({ params, searchParams }: Props) {
     try {
       const options = await repository.options(user, workspaceId);
       const task = await repository.get(user, workspaceId, taskId);
-      const query = taskQueryString(parseTaskFilters(await searchParams));
-      return { ok: true as const, options, task, query };
+      const { deskReturnTo, ...workFilters } = await searchParams;
+      const query = taskQueryString(parseTaskFilters(workFilters));
+      return { ok: true as const, options, task, query, deskReturnTo };
     } catch (error) {
       if (error instanceof TaskPolicyError) return { ok: false as const, error: error.message };
       if (error instanceof WorkspaceAccessError) notFound();
@@ -31,15 +34,15 @@ async function WorkTask({ params, searchParams }: Props) {
     }
   })();
   if (!data.ok) return <WorkFilterError workspaceId={workspaceId} message={data.error} />;
-  const { options, task, query } = data;
-    if (task.approvalRequest?.subjectKind === "order_refund") redirect(`/workspaces/${workspaceId}/approvals/${task.approvalRequest.id}`);
+  const { options, task, query, deskReturnTo } = data;
+    if (task.approvalRequest?.subjectKind === "order_refund") redirect(withDeskReturnTo(`/workspaces/${workspaceId}/approvals/${task.approvalRequest.id}`, deskReturnTo));
     if (task.kind === "customer_case") {
       if (!task.customerCase) notFound();
-      redirect(task.customerCase.href);
+      redirect(withDeskReturnTo(task.customerCase.href, deskReturnTo));
     }
     if (task.kind === "order_hold") {
       if (!task.orderHold) notFound();
-      redirect(task.orderHold.href);
+      redirect(withDeskReturnTo(task.orderHold.href, deskReturnTo));
     }
     if (task.kind === "launch_checklist") {
       if (!task.launchChecklist) notFound();
@@ -50,6 +53,7 @@ async function WorkTask({ params, searchParams }: Props) {
     const taskPath = `/workspaces/${workspaceId}/work/${task.id}${suffix}`;
     const source = CHECKLIST_ITEMS.find((item) => item.id === task.checklistSourceId);
     return <main id="main-content" tabIndex={-1} className="mx-auto w-full max-w-7xl flex-1 px-4 py-10 sm:px-6 lg:px-8">
+      <ServiceDeskReturn workspaceId={workspaceId} merchantName={options.access.name} returnTo={deskReturnTo} />
       <div className="flex flex-wrap gap-5">
         <Link href={workspaceHomeHref(workspaceId, options.access.ownerId, user.id)} prefetch={false} className="inline-flex min-h-11 items-center text-primary underline underline-offset-4">Return to Home</Link>
         <Link href={`/workspaces/${workspaceId}/work${suffix}`} prefetch={false} className="inline-flex min-h-11 items-center text-primary underline underline-offset-4">Back to My work</Link>
@@ -74,13 +78,13 @@ async function WorkTask({ params, searchParams }: Props) {
             <p className="text-sm text-muted-foreground">Resolve this work item through the linked approval. Completing a task does not grant approval.</p>
             {task.approvalRequest ? <Link href={`/workspaces/${workspaceId}/approvals/${task.approvalRequest.id}`} prefetch={false} className="inline-flex min-h-11 items-center font-medium text-primary underline underline-offset-4">Open approval request</Link>
               : <p role="status" className="text-sm text-muted-foreground">The linked approval request is unavailable.</p>}
-          </div> : task.status === "completed" ? <><p className="mt-3 text-sm text-muted-foreground">Reopen this task to make changes. Previous completion evidence will be retained.</p><ReopenTaskForm key={`${task.id}:${task.version}`} workspaceId={workspaceId} task={task} /></> : <EditTaskForm key={`${task.id}:${task.version}`} workspaceId={workspaceId} workspaceName={options.access.name} task={task} assignees={options.assignees} />}
+          </div> : task.status === "completed" ? <><p className="mt-3 text-sm text-muted-foreground">Reopen this task to make changes. Previous completion evidence will be retained.</p><ReopenTaskForm workspaceName={options.access.name} key={`${task.id}:${task.version}`} workspaceId={workspaceId} task={task} /></> : <EditTaskForm key={`${task.id}:${task.version}`} workspaceId={workspaceId} workspaceName={options.access.name} task={task} assignees={options.assignees} />}
         </section>
         <section className="min-w-0 rounded-xl border bg-card p-6" aria-labelledby="evidence-heading">
           <h2 id="evidence-heading" className="text-xl font-semibold">Expected evidence</h2>
           <p className="mt-3 whitespace-pre-wrap [overflow-wrap:anywhere]">{task.expectedEvidence}</p>
           <p className="mt-3 text-sm text-muted-foreground">{approvalTask ? "The decision and its evidence are recorded through the linked approval request." : task.evidenceRequired ? "Evidence is required before this task can be completed." : "Evidence is optional for this task."}</p>
-          {!approvalTask && task.status !== "completed" && <CompleteTaskForm key={`${task.id}:${task.version}`} workspaceId={workspaceId} task={task} />}
+          {!approvalTask && task.status !== "completed" && <CompleteTaskForm workspaceName={options.access.name} key={`${task.id}:${task.version}`} workspaceId={workspaceId} task={task} />}
           {task.completions.length > 0 && <div className="mt-6 border-t pt-5"><h3 className="font-semibold">Completion evidence history</h3><ul className="mt-4 space-y-5">{task.completions.map((completion) => <li key={completion.id} className="rounded-lg bg-muted p-4">
             <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">{completion.evidence || "Completed without evidence (optional task)."}</p>
             <p className="mt-3 text-sm text-muted-foreground">Recorded by {completion.actorName} · <time dateTime={completion.createdAt.toISOString()}>{completion.createdAt.toISOString().replace("T", " ").slice(0, 19)} UTC</time></p>

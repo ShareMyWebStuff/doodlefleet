@@ -1,0 +1,34 @@
+{
+  "generatedAt": "2026-12-03T22:49:59Z",
+  "command": "npm run demo:assigned-client-work -- --smoke",
+  "ok": true,
+  "environment": {
+    "node": "v24.10.0",
+    "next": "16.4.6",
+    "platform": "win32",
+    "architecture": "x64",
+    "database": "Disposable local PostgreSQL",
+    "providers": "Disabled; genuine Better Auth accounts and local invitation capture"
+  },
+  "mode": "fixture",
+  "authorisedMerchantsInitially": 2,
+  "inaccessibleMerchants": 1,
+  "taskRowsBefore": 32,
+  "secondPageRows": 7,
+  "cosyTaskCompleted": true,
+  "otherMerchantTaskUnchanged": true,
+  "restoredFilters": {
+    "kind": "task",
+    "view": "mine",
+    "q": "assets",
+    "page": 2
+  },
+  "combinedExportRows": 32,
+  "staleTaskWriteStatus": 403,
+  "revokedExportDownloadStatus": 403,
+  "remainingMerchantRows": 16,
+  "personalWorkspaceStillAccessible": true,
+  "authenticatedHandlerRequests": 13,
+  "externalProviderRequests": 0,
+  "runtimeCleaned": true
+}

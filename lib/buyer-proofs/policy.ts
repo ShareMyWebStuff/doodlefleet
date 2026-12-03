@@ -27,6 +27,7 @@ export type BuyerProofVersionRecord = {
   reminder: { id: string; dueAt: Date; status: string; sentAt: Date | null; lastError: string | null } | null;
 };
 export type BuyerProofDetail = {
+  readOnly?: boolean; viewGrant?: { id: string; expiresAt: Date };
   access: WorkspaceAccess; orderId: string; lineId: string; transactionId: string; receiptId: string; shopName: string; sku: string | null;
   quantity: number; cancelled: boolean; currentVersion: number | null; currentVersionId: string | null; status: string; nextAction: string;
   correctionRequired: boolean; revisionCount: number; revisionAllowance: number; reminderHours: number;

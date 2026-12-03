@@ -216,6 +216,18 @@ export async function createWorkspaceTaskInTransaction(
   return recordFor(transaction, access, await storedTask(transaction, workspaceId, task.id));
 }
 
+// Compose a queue only after the caller has locked and rechecked this workspace.
+// The cross-client desk and merchant queue share the same record visibility.
+export async function listWorkspaceTasksInTransaction(transaction: Prisma.TransactionClient, access: WorkspaceAccess, actor: WorkspaceActor, at: Date): Promise<TaskRecord[]> {
+  assertWorkspacePermission(access, "tasks:read");
+  const workspaceId = access.id, eligible = new Set((await eligibleAssignees(transaction, access)).map((person) => person.id));
+  const caseTaskIds = access.role === "operator" ? await visibleCustomerCaseTaskIds(transaction, workspaceId, actor, at) : [];
+  const rows = await transaction.workspaceTask.findMany({ where: { workspaceId, ...(access.role === "owner" ? {} : { OR: [{ kind: { notIn: [...OWNER_ONLY_TASK_KINDS] }, OR: [{ approvalRequest: null }, { approvalRequest: { subjectKind: { notIn: [...PRIVATE_APPROVAL_SUBJECTS] } } }] }, { kind: CUSTOMER_CASE_TASK_KIND, id: { in: caseTaskIds } }] }) }, select: taskSelect });
+  const tasks: TaskRecord[] = [];
+  for (const task of rows) tasks.push(task.kind === CUSTOMER_CASE_TASK_KIND ? await recordFor(transaction, access, task, actor, at) : taskRecord(task, eligible));
+  return tasks;
+}
+
 export function createTaskRepository(database: PrismaClient, config: { now?: () => Date } = {}) {
   const clock = config.now ?? (() => new Date());
   function now() {
@@ -241,10 +253,7 @@ export function createTaskRepository(database: PrismaClient, config: { now?: () 
           if (error instanceof TaskPolicyError) throw new WorkspaceAccessError(400, error.message);
           throw error;
         }
-        const eligible = new Set((await eligibleAssignees(transaction, access)).map((person) => person.id));
-        const caseTaskIds=access.role==="operator"?await visibleCustomerCaseTaskIds(transaction,workspaceId,actor,now()):[];
-        const rows=await transaction.workspaceTask.findMany({where:{workspaceId,...(access.role==="owner"?{}:{OR:[{kind:{notIn:[...OWNER_ONLY_TASK_KINDS]},OR:[{approvalRequest:null},{approvalRequest:{subjectKind:{notIn:[...PRIVATE_APPROVAL_SUBJECTS]}}}]},{kind:CUSTOMER_CASE_TASK_KIND,id:{in:caseTaskIds}}]})},select:taskSelect});
-        const all=[] as TaskRecord[];for(const task of rows)all.push(task.kind===CUSTOMER_CASE_TASK_KIND?await recordFor(transaction,access,task,actor,now()):taskRecord(task,eligible));
+        const all = await listWorkspaceTasksInTransaction(transaction, access, actor, now());
         const today = now();
         const tasks = all.filter((task) => {
           if (filters.view === "mine" && task.assigneeId !== actor.id) return false;

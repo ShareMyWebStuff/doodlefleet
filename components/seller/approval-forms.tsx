@@ -31,8 +31,8 @@ export function RequestApprovalForm({ workspaceId, listingId, titleVersion, appr
   </form>;
 }
 
-export function ApprovalDecisionForm({ workspaceId, requestId, titleVersion, proposedTitle, personalisationRevision, supplierRevision, supplierLabel, pricingRevision, requireApprovalReason = false, approvalLabel = "Approve this version", allowApproval = true }: {
-  workspaceId: string; requestId: string; titleVersion: number; proposedTitle: string; personalisationRevision?: number; supplierRevision?: number; supplierLabel?: string; pricingRevision?: number; requireApprovalReason?: boolean; approvalLabel?: string; allowApproval?: boolean;
+export function ApprovalDecisionForm({ workspaceId, workspaceName, requestId, titleVersion, proposedTitle, personalisationRevision, supplierRevision, supplierLabel, pricingRevision, requireApprovalReason = false, approvalLabel = "Approve this version", allowApproval = true }: {
+  workspaceId: string; workspaceName?: string; requestId: string; titleVersion: number; proposedTitle: string; personalisationRevision?: number; supplierRevision?: number; supplierLabel?: string; pricingRevision?: number; requireApprovalReason?: boolean; approvalLabel?: string; allowApproval?: boolean;
 }) {
   const [state, action, pending] = useActionState(decideListingApproval, {});
   const [decision, setDecision] = useState(allowApproval ? "approved" : "changes_requested");
@@ -42,6 +42,7 @@ export function ApprovalDecisionForm({ workspaceId, requestId, titleVersion, pro
     {pricingRevision !== undefined && <input type="hidden" name="pricingRevision" value={pricingRevision} />}
     {supplierRevision !== undefined && <input type="hidden" name="supplierRevision" value={supplierRevision} />}
     {personalisationRevision !== undefined && <input type="hidden" name="personalisationRevision" value={personalisationRevision} />}
+    {workspaceName && <p className="text-sm font-semibold">Deciding for {workspaceName}</p>}
     <p className="text-sm [overflow-wrap:anywhere]">Your decision applies to {pricingRevision !== undefined ? `pricing revision ${pricingRevision}` : supplierRevision !== undefined ? `${supplierLabel ?? "supplier review"} revision ${supplierRevision}` : personalisationRevision !== undefined ? `design and policy revision ${personalisationRevision}` : `version ${titleVersion}`}: <strong>{proposedTitle}</strong>.</p>
     <fieldset disabled={pending} className="space-y-4">
       <label className="block text-sm font-medium">Decision<select name="decision" value={decision} onChange={(event) => setDecision(event.target.value)} className={inputClass}><option value="approved" disabled={!allowApproval}>{approvalLabel}</option><option value="changes_requested">Request changes</option></select></label>
@@ -52,13 +53,14 @@ export function ApprovalDecisionForm({ workspaceId, requestId, titleVersion, pro
   </form>;
 }
 
-export function AuthoriseApproverForm({ workspaceId, requestId, approverId: initialApproverId, approvers }: {
-  workspaceId: string; requestId: string; approverId: string; approvers: ApproverChoice[];
+export function AuthoriseApproverForm({ workspaceId, workspaceName, requestId, approverId: initialApproverId, approvers }: {
+  workspaceId: string; workspaceName?: string; requestId: string; approverId: string; approvers: ApproverChoice[];
 }) {
   const [state, action, pending] = useActionState(authoriseRequestApprover, {});
   const [approverId, setApproverId] = useState(approvers.some((person) => person.id === initialApproverId) ? initialApproverId : approvers[0]?.id ?? "");
   return <form action={action} className="mt-4 space-y-3">
     <input type="hidden" name="workspaceId" value={workspaceId} /><input type="hidden" name="requestId" value={requestId} />
+    {workspaceName && <p className="text-sm font-semibold">Authorising for {workspaceName}</p>}
     <label className="block text-sm font-medium">Named approver<select name="approverId" value={approverId} onChange={(event) => setApproverId(event.target.value)} disabled={pending} className={inputClass}>{approvers.map((person) => <option key={person.id} value={person.id}>{person.name} · {person.role}</option>)}</select></label>
     <p className="text-sm text-muted-foreground">A Reviewer receives authority for this request only. Replacing the approver removes the previous person’s decision authority.</p>
     <Button type="submit" variant="outline" disabled={pending || !approverId} aria-busy={pending} className="min-h-11">{pending ? "Saving…" : "Authorise this approver"}</Button>

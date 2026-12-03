@@ -25,6 +25,8 @@
     "verify:journeys": "node --conditions=react-server --import tsx scripts/accessibility-journeys.mjs",
     "benchmark:listings": "node --conditions=react-server --import tsx scripts/benchmark-listing-library.mjs",
     "demo:service-measurements": "node --conditions=react-server --import tsx scripts/demo-service-measurements.mjs",
+    "demo:assigned-client-work": "node --conditions=react-server --import tsx scripts/demo-assigned-client-work.mjs",
+    "verify:assigned-client-work": "node --conditions=react-server --import tsx scripts/verify-assigned-client-work.mjs",
     "demo:service-invoices": "node --conditions=react-server --import tsx scripts/demo-service-invoices.mjs",
     "verify:service-invoices": "node --conditions=react-server --import tsx scripts/verify-service-invoices.mjs",
     "alerts:worker": "node --conditions=react-server --import tsx scripts/alerts-worker.mjs",

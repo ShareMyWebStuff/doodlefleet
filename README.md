@@ -2953,3 +2953,9 @@ The Prisma config's Effect dependency is overridden to patched 3.22.1, keeping P
 **Work > Service invoices** lets the explicitly assigned engagement representative record delivered work, prepare or record an invoice, request the named merchant's approval of exact extras, issue an immutable invoice and record separate payments or credits. Merchants receive their read-only invoice and exact extra-charge decision view. PP-008 accepted agreement allowances and PP-038 money conventions are reused; invoice charges/credits and settlements have separate reporting categories and do not affect merchant order contribution or Etsy payouts.
 
 Run `npm run demo:service-invoices -- --smoke` for the disposable GBP75 invoice journey (GBP60 package, two included revisions, one approved GBP15 extra, GBP10 credit, GBP40 payment and GBP25 outstanding). See [the PP-040 guide](docs/verification/pp040.md) for migration steps, coordinator assignment, changed files, verification and the two-profile walkthrough. The fixtures make no live charge, refund, supplier or marketplace request.
+
+## PP-041 - Cross-client service desk
+
+**Assigned client work** combines only currently authorised merchant tasks, approval requests and explicitly assigned proof previews. Source links retain their merchant context and return filters/page. Every write and private CSV download rechecks the original workspace and record grants; revocation cannot be bypassed through a stale form, proof URL or previously prepared combined export.
+
+Run `npm run demo:assigned-client-work -- --smoke` for the isolated authenticated fixture, or build then run `npm run verify:assigned-client-work -- --smoke` for the production two-tab browser journey. See [the PP-041 guide](docs/verification/pp041.md) for migration steps, proof view grants, verification and the shortest revocation walkthrough.

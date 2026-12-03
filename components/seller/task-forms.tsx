@@ -1,7 +1,7 @@
 "use client";
 
 import { useActionState, useState } from "react";
-import { createChecklistTask, saveTask, completeTask, reopenTask, type TaskFormState } from "@/app/(seller)/workspaces/[workspaceId]/work/actions";
+import { createChecklistTask, saveTaskInContext, completeTaskInContext, reopenTaskInContext, type TaskFormState } from "@/app/(seller)/workspaces/[workspaceId]/work/actions";
 import { Button } from "@/components/ui/button";
 import { CHECKLIST_ITEMS, TASK_STATUSES, TASK_STATUS_LABELS } from "@/lib/workspaces/task-policy";
 
@@ -73,7 +73,7 @@ function TaskIdentity({ workspaceId, task }: { workspaceId: string; task: { id: 
 }
 
 export function EditTaskForm({ workspaceId, workspaceName, task, assignees }: { workspaceId: string; workspaceName: string; task: EditableTask; assignees: Assignee[] }) {
-  const [state, action, pending] = useActionState(saveTask, {});
+  const [state, action, pending] = useActionState(saveTaskInContext.bind(null, { workspaceId, id: task.id }), {});
   const [values, setValues] = useState<TaskValues & { status: string; nextAction: string }>({
     title: task.title, expectedEvidence: task.expectedEvidence, evidenceRequired: task.evidenceRequired,
     assigneeId: assignees.some((person) => person.id === task.assignee?.id) ? task.assignee!.id : "",
@@ -97,11 +97,12 @@ export function EditTaskForm({ workspaceId, workspaceName, task, assignees }: { 
   </form>;
 }
 
-export function CompleteTaskForm({ workspaceId, task }: { workspaceId: string; task: { id: string; version: number; evidenceRequired: boolean } }) {
-  const [state, action, pending] = useActionState(completeTask, {});
+export function CompleteTaskForm({ workspaceId, workspaceName, task }: { workspaceId: string; workspaceName?: string; task: { id: string; version: number; evidenceRequired: boolean } }) {
+  const [state, action, pending] = useActionState(completeTaskInContext.bind(null, { workspaceId, id: task.id }), {});
   const [evidence, setEvidence] = useState("");
   return <form action={action} className="mt-4 space-y-4">
     <TaskIdentity workspaceId={workspaceId} task={task} />
+    <p className="text-sm font-medium [overflow-wrap:anywhere]">Completing work for {workspaceName ?? workspaceId}</p>
     <label className="block text-sm font-medium">Completion evidence{task.evidenceRequired ? " (required)" : " (optional)"}
       <textarea name="evidence" required={task.evidenceRequired} maxLength={4000} rows={4} value={evidence} onChange={(event) => setEvidence(event.target.value)} disabled={pending} className={inputClass} placeholder="Identify the asset received or reference an existing file." />
     </label>
@@ -110,10 +111,11 @@ export function CompleteTaskForm({ workspaceId, task }: { workspaceId: string; t
   </form>;
 }
 
-export function ReopenTaskForm({ workspaceId, task }: { workspaceId: string; task: { id: string; version: number } }) {
-  const [state, action, pending] = useActionState(reopenTask, {});
+export function ReopenTaskForm({ workspaceId, workspaceName, task }: { workspaceId: string; workspaceName?: string; task: { id: string; version: number } }) {
+  const [state, action, pending] = useActionState(reopenTaskInContext.bind(null, { workspaceId, id: task.id }), {});
   return <form action={action} className="mt-4 space-y-3">
     <TaskIdentity workspaceId={workspaceId} task={task} />
+    <p className="text-sm font-medium [overflow-wrap:anywhere]">Reopening work for {workspaceName ?? workspaceId}</p>
     <Button type="submit" variant="outline" disabled={pending} aria-busy={pending} className="min-h-11">{pending ? "Reopening…" : "Reopen task"}</Button>
     <Feedback state={state} />
   </form>;
