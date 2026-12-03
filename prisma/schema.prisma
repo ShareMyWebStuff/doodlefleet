@@ -117,6 +117,10 @@ model AdminRoleAudit {
 // The unique owner key preserves PP-002 personal workspace provisioning.
 // Delegated grants belong to a workspace, never to the platform role.
 model Workspace {
+  operationalAlertsCheckedAt DateTime? @map("operational_alerts_checked_at") @db.Timestamptz(6)
+  operationalAlerts OperationalAlert[]
+  operationalAlertPreferences OperationalAlertPreference[]
+  operationalAlertDeliveries OperationalAlertDelivery[]
   restoreRehearsals WorkspaceRestoreRehearsal[]
   retentionPolicies GovernanceRetentionPolicy[]
   retentionPreviews GovernanceRetentionPreview[]
@@ -173,6 +177,7 @@ model Workspace {
 
   // Retaining the legacy owner on resources also proves workspace assignment.
   @@unique([id, ownerId])
+  @@index([operationalAlertsCheckedAt,id],map:"operational_alerts_scan_idx")
   @@map("workspaces")
  handoverGrants HandoverGrant[]
  handoverPackages HandoverPackage[]
@@ -4772,4 +4777,59 @@ model RestoreIsolation {
  backupId String @map("backup_id") @db.Uuid
  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
  @@map("restore_isolation")
+}
+
+
+// Operational occurrences are independent from the source job/hold. A unique
+// partial SQL index permits one open occurrence while retaining recovery history.
+model OperationalAlert {
+  id String @id @default(uuid()) @db.Uuid
+  workspaceId String @map("workspace_id")
+  sourceKey String @map("source_key") @db.VarChar(400)
+  type String @db.VarChar(32)
+  subjectType String @map("subject_type") @db.VarChar(48)
+  subjectId String @map("subject_id") @db.VarChar(200)
+  sourceVersion String? @map("source_version") @db.VarChar(200)
+  source Json @db.JsonB
+  status String @default("open") @db.VarChar(16)
+  openedAt DateTime @default(now()) @map("opened_at") @db.Timestamptz(6)
+  lastSeenAt DateTime @default(now()) @map("last_seen_at") @db.Timestamptz(6)
+  resolvedAt DateTime? @map("resolved_at") @db.Timestamptz(6)
+  workspace Workspace @relation(fields:[workspaceId],references:[id],onDelete:NoAction,onUpdate:NoAction)
+  deliveries OperationalAlertDelivery[]
+  @@unique([id, workspaceId],map:"operational_alerts_scope_key")
+  @@index([workspaceId,status,openedAt],map:"operational_alerts_queue_idx")
+  @@map("operational_alerts")
+}
+model OperationalAlertPreference {
+  id String @id @default(uuid()) @db.Uuid
+  workspaceId String @map("workspace_id")
+  userId String @map("user_id")
+  type String @db.VarChar(32)
+  channel String @default("email") @db.VarChar(16)
+  enabled Boolean @default(false)
+  updatedAt DateTime @default(now()) @map("updated_at") @db.Timestamptz(6)
+  workspace Workspace @relation(fields:[workspaceId],references:[id],onDelete:NoAction,onUpdate:NoAction)
+  @@unique([workspaceId,userId,type,channel],map:"operational_alert_preferences_scope_key")
+  @@map("operational_alert_preferences")
+}
+model OperationalAlertDelivery {
+  id String @id @default(uuid()) @db.Uuid
+  workspaceId String @map("workspace_id")
+  alertId String @map("alert_id") @db.Uuid
+  recipientId String @map("recipient_id")
+  channel String @default("email") @db.VarChar(16)
+  status String @default("queued") @db.VarChar(16)
+  attempts Int @default(0)
+  leaseId String? @map("lease_id") @db.Uuid
+  leaseExpiresAt DateTime? @map("lease_expires_at") @db.Timestamptz(6)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  lastAttemptAt DateTime? @map("last_attempt_at") @db.Timestamptz(6)
+  sentAt DateTime? @map("sent_at") @db.Timestamptz(6)
+  outcome String? @db.VarChar(240)
+  workspace Workspace @relation(fields:[workspaceId],references:[id],onDelete:NoAction,onUpdate:NoAction)
+  alert OperationalAlert @relation(fields:[alertId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+  @@unique([alertId,recipientId,channel],map:"operational_alert_deliveries_once_key")
+  @@index([status,createdAt],map:"operational_alert_deliveries_queue_idx")
+  @@map("operational_alert_deliveries")
 }

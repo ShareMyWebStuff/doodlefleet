@@ -41,3 +41,13 @@ test("PP043 recipient capabilities and handover subjects stay out of request log
     "/api/workspaces/private-workspace/handovers/restores",
   ]) assert.equal(ignoreLoggingIncomingRequests({ url: path }, nextConfig.logging), true, path);
 });
+
+test("PP044 alert subjects and preference requests are omitted from request diagnostics", () => {
+  for (const path of [
+    "/workspaces/private-workspace/alerts/private-alert",
+    "/workspaces/private-workspace/jobs?alertType=fulfilment_hold",
+    "/api/workspaces/private-workspace/alerts/private-alert/open",
+    "/api/workspaces/private-workspace/notification-preferences",
+    "/workspaces/private-workspace/settings/notifications",
+  ]) assert.equal(ignoreLoggingIncomingRequests({ url: path }, nextConfig.logging), true, path);
+});

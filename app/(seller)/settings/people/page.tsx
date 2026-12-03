@@ -35,6 +35,7 @@ async function PeopleSettings({ searchParams }: { searchParams: Promise<{ worksp
       <p className="mt-2 text-muted-foreground [overflow-wrap:anywhere]">Owner: {people.owner.name} ({people.owner.email})</p>
       <WorkspacePicker workspaces={workspaces} activeId={workspaceId} userId={user.id} platformRole={user.role} />
       <Link href={`/workspaces/${workspaceId}`} prefetch={false} className="font-medium text-primary underline underline-offset-4">Open workspace drafts</Link>
+      <Link href={`/workspaces/${workspaceId}/settings/notifications`} prefetch={false} className="ml-5 inline-block font-medium text-primary underline underline-offset-4">Notification preferences</Link>
       <div className="mt-6 grid items-start gap-6 lg:grid-cols-2">
         <section className="rounded-xl border bg-card p-6" aria-labelledby="invite-heading">
           <h2 id="invite-heading" className="text-xl font-semibold">Invite a person</h2>

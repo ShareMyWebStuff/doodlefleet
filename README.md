@@ -2703,6 +2703,76 @@ Verification passed: `npm run lint`, `npm run typecheck` and `npm run build`; **
 
 Changed-file map: `lib/handover/`, `components/handover/`, the personal/workspace handover pages, recipient page and APIs provide export/closure; `lib/restore/`, its operator command and migration provide real backup/restore verification. Seller layout/header/navigation expose the entry. Etsy/supplier connection, order/file-session services and workspace access add closure/restore fences. Prisma schema/two migrations, auth return/logging configuration, focused fixtures/tests, both demos, npm commands and this documentation complete the change.
 
+## PP-044 - Operational alerts and notifications
+
+**Work > Jobs and alerts** now includes operational occurrences before the existing render queue. It shows only records the current person can read, with the affected job/shop/order/line references, responsible person, last recorded source update/check and next safe action. Filters for Open/Resolved/All and alert type are kept in the URL. Existing render pagination remains independent. Named Reviewers can open eligible approval alerts without gaining access to artwork, shops or buyer/order records.
+
+Connected source workflows:
+
+| Alert type | Authoritative records and recovery destination |
+| --- | --- |
+| Failed render | PP-014 artwork/print/scene outputs; exact failed job. Private proof renders link to the current proof line for its Owner only. |
+| Failed sync | Etsy sync, publication and receipt jobs. An uncertain write offers **Check Etsy outcome**; the existing source worker reads the remote outcome before considering another write. |
+| Connection needing access | Etsy and PrintShrimp lost/revoked credentials, expired consent or an abandoned check lease. Transient failures do not invent lost authorisation. Links open the current connection screen. |
+| Overdue approval | Pending PP-005 requests after their UTC due date; named eligible non-private reviewers see their authorised requests. Private commercial approvals remain Owner-only in this alert index and use their existing specialised workflow. A due date of today is not overdue. |
+| Fulfilment hold | PP-032 line holds, supplier-submission/payment holds and Etsy dispatch holds; exact order line/release/tracking screen. |
+
+Alerts are an index of source facts, not another authority grant. Every list, direct detail, protected follow-link and queued notification resolves current membership and source-specific permissions again. Owner-only order data stays Owner-only; shop-release grants are checked for supplier/dispatch records. A known alert ID or notification link cannot bypass those checks. Reading an alert never clears a hold, retries work, approves anything or calls a marketplace/supplier API.
+
+One partial unique database key permits one open occurrence per workspace and source epoch. Polls, replayed events and worker restarts update that occurrence. A queued/running recovery attempt keeps it open until the source confirms recovery. Recovery resolves it; a later genuine failure gets a fresh occurrence. Connection successful-check epochs and resolved-hold event sequences distinguish a recovery that happened between worker polls. Resolved metadata stays immutable and retains its earlier owner/check time while its current destination is re-authorised. Deleted source records cannot be opened through retained history.
+
+### Notification preferences and delivery
+
+Open **Settings > Notification preferences** in the active workspace. A verified current member can edit only their own choices, independently in each workspace. Email is opt-in by alert type and defaults off. In-app occurrences remain visible regardless of email preferences. The supported transactional delivery channel is **email through the existing Resend configuration**; no SMS, push or buyer messaging was added. No preference grants record access.
+
+A durable notification intent is unique per occurrence, recipient and channel. Before sending, the worker checks the latest preference, verified account, current workspace/record access, current source epoch and unresolved issue. Revocation, opt-out or recovery suppresses queued delivery. Concurrent workers cannot create duplicate deliveries. Preference request identities also prevent a replay from restoring an older selection after a newer change.
+
+The intent is committed before the network call and uses a stable Resend idempotency key. One delivery attempt is retained as Sent, Failed, Unknown or Suppressed. A known provider rejection is Failed; a lost response, ambiguous provider response, rate limit or abandoned sending lease is Unknown. Neither is silently resent. The alert detail shows delivery separately from the original issue; there is no delivery retry button or automatic blind resend. Operators can inspect the source in-app while checking an uncertain email outcome separately. No automatic buyer reply or source retry is triggered.
+
+Email subject/body contain only a fixed issue category and protected internal alert link. Buyer names, addresses, personalisation, free-form record titles, provider errors, credentials and signed file URLs are excluded. Recipient email is passed only to the delivery adapter. Application logs use fixed diagnostics; SDK debug output is disabled on the adapter instance even if RESEND_DEBUG was set. Audit records retain safe preference versions and delivery actor/reference/time/outcome. The current-access checks cover both the alert page and the actual follow endpoint, then the destination workflow checks again.
+
+### Run and verify locally
+
+Apply the named additive migration and generate the client:
+
+```powershell
+npm run db:migrate:deploy
+npm run db:generate
+```
+
+`20261204090000_operational_alerts` adds occurrence, preference and delivery tables, scoped uniqueness/immutable terminal guards, and a nullable workspace scan timestamp/index for fair background polling. Existing business records are preserved; the migration enables no email preference and creates no alert, provider write or delivery. It does not alter a failed job or hold. Older migration-preservation tests now compare every column present before migration, consistent with the newer tests, and verify the new scan timestamp starts null.
+
+The web app and a dedicated worker can run in separate terminals:
+
+```powershell
+npm run dev
+npm run alerts:worker
+```
+
+For one bounded worker cycle use `npm run alerts:worker -- --once`. It needs `DATABASE_URL` and `BETTER_AUTH_URL`; real email also needs existing `RESEND_API_KEY` and `RESEND_FROM_EMAIL`. Optional `ALERT_WORKER_INTERVAL_MS` defaults to 5000 and accepts 1000-60000. Deploy it as a separate Railway service using the same environment and migrations. Existing `render:worker` and `orders:worker` also reconcile/deliver alerts after their normal cycles, so those deployments can use the addition without starting another service. Multiple workers share the same database deduplication. The alert worker itself needs no R2 credentials and never retries source writes.
+
+The shortest complete isolated walkthrough uses captured local delivery and no live provider credentials:
+
+```powershell
+npm run demo:operational-alerts -- --smoke
+```
+
+It creates real disposable render, sync and order-line source records. A failed render is replayed three times across fresh worker instances: one open alert and one captured opted-in email. A queued retry keeps that occurrence until actual render success; a later opted-out failure remains visible without email. A lost Etsy response offers Check Etsy outcome and resolves by readback while an unrelated hold stays open. A failed email remains a separate outcome. Finally, revoking the Operator after queuing suppresses sending and denies the old protected alert link, while their personal workspace still works. The demo removes its database and disables live external requests.
+
+For the UI journey with disposable source data: opt the Operator into Failed renders under Settings, cause a fixture render failure and run one alert cycle. Open Jobs and alerts, filter Failed renders, inspect the exact occurrence and follow its recovery action. Return after the render actually succeeds and select Resolved. Opt out, create a later failed render, and verify it is still in-app. As Owner inspect a fixture uncertain-sync alert and a separate line hold; resolving the sync must leave the hold open. An alert detail lists separate delivery outcomes, including any captured failure.
+
+Focused checks after client generation:
+
+```powershell
+node --conditions=react-server --import tsx --test --test-concurrency=1 tests/operational-alerts.integration.test.ts tests/operational-alert-guards.integration.test.ts tests/operational-alert-sources.test.ts tests/operational-alert-email.test.ts
+```
+
+Verification passed: `npm run lint`, `npm run typecheck` and `npm run build`; **113 unique automated checks** across 72 earlier workflow/privacy checks, 30 focused operational-alert checks, 10 additional genuine migration-preservation/schema-drift checks and the new request-logging check. The first render migration comparison exposed only the expected new nullable scan column; its test now verifies all frozen legacy columns and passes with the other nine migration checks. No existing business value was changed by migration. The five-stage disposable demo passed.
+
+Final production browser verification passed **16 checks** with six screenshots at desktop/360px: URL filtering/refresh, keyboard opt-in/out, one locally captured send, failed email separate from the source, exact uncertain-sync recovery link, independent holds, fresh later failure, queued-send revocation, denial of old alert links, personal workspace preservation and foreign-workspace denial. There was no horizontal overflow, browser error or external request. All owned databases, object adapters, web servers, Chrome processes and profiles were cleaned up. The working database was not migrated. The full repository-wide suite and live Resend inbox/bounce delivery were not run; fixture delivery and provider-response simulations were used.
+
+Changed-file map: `lib/operational-alerts/` provides safe source projections, current authority, occurrence reconciliation, preferences, durable notification delivery and HTTP/runtime adapters. New alert/preference pages/APIs and `components/operational-alerts/` extend Jobs and alerts. Seller navigation, workspace switching and Settings expose the flow; the sync recovery button names uncertain outcomes explicitly. Prisma schema/migration, worker scripts, npm/environment settings, fixtures/tests and this documentation complete PP-044.
+
 ## Environment settings
 
 Use different databases **and different auth secrets** for local development, Railway development, and production. Keep each environment's secret stable across its own deployments/replicas. Do not copy `.env.local` or its example database credentials to Railway. Real environment files, generated Prisma Client, and database dumps are ignored by Git; `.env.example` contains placeholders/local examples only.

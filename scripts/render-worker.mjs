@@ -18,8 +18,8 @@ export async function main() {
   const stop = () => { stopping = true; idle.abort(); };
   process.once("SIGINT", stop); process.once("SIGTERM", stop);
   try {
-    const [{ createDatabaseClient }, { createR2ArtworkStorage }, { readArtworkConfiguration, assertArtworkConfigured }, { configurePreviewRenderer }, { createRenderWorker }, { getEtsyPublishingWorker }, { getEtsySyncWorker }, { getEtsyReceiptWorker }, { getBuyerProofService }] = await Promise.all([
-      import("../lib/prisma-client.ts"), import("../lib/artwork/storage.ts"), import("../lib/artwork/config.ts"), import("../lib/render-jobs/renderer.ts"), import("../lib/render-jobs/worker.ts"), import("../lib/etsy-publishing/runtime.ts"), import("../lib/etsy-sync/runtime.ts"), import("../lib/etsy-receipts/runtime.ts"), import("../lib/buyer-proofs/runtime.ts"),
+    const [{ createDatabaseClient }, { createR2ArtworkStorage }, { readArtworkConfiguration, assertArtworkConfigured }, { configurePreviewRenderer }, { createRenderWorker }, { getEtsyPublishingWorker }, { getEtsySyncWorker }, { getEtsyReceiptWorker }, { getBuyerProofService }, { getOperationalAlertWorker }] = await Promise.all([
+      import("../lib/prisma-client.ts"), import("../lib/artwork/storage.ts"), import("../lib/artwork/config.ts"), import("../lib/render-jobs/renderer.ts"), import("../lib/render-jobs/worker.ts"), import("../lib/etsy-publishing/runtime.ts"), import("../lib/etsy-sync/runtime.ts"), import("../lib/etsy-receipts/runtime.ts"), import("../lib/buyer-proofs/runtime.ts"), import("../lib/operational-alerts/runtime.ts"),
     ]);
     const storageConfiguration = readArtworkConfiguration(); assertArtworkConfigured(storageConfiguration);
     database = createDatabaseClient(process.env.DATABASE_URL);
@@ -29,6 +29,7 @@ export async function main() {
     const publishing = getEtsyPublishingWorker({ database, storage });
     const syncing = getEtsySyncWorker({ database });
     const receipts = getEtsyReceiptWorker({ database });
+    const alerts = getOperationalAlertWorker({ database });
     const proofs = getBuyerProofService({ database, storage });
     console.log(`Image render worker started with concurrency ${concurrency}.`);
     while (!stopping) {
@@ -42,6 +43,7 @@ export async function main() {
       if (receipt.claimed) console.log("Etsy receipt reconciliation processed persisted work. Open All orders for the saved outcome.");
       const reminder = await proofs.processReminders();
       if (reminder.sent || reminder.suppressed || reminder.failed) console.log("Buyer proof reminders processed. Open the private Proof queue for the retained delivery outcome.");
+      await alerts.runOnce({ workspaceLimit: 10, deliveryLimit: 20 });
       if (args.includes("--once")) break;
       if (!result.claimed && !publication.claimed && !sync.claimed && !receipt.claimed && !reminder.sent && !reminder.suppressed && !stopping) await delay(2000, undefined, { signal: idle.signal }).catch(() => {});
     }

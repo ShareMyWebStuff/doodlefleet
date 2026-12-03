@@ -38,13 +38,17 @@ test("PP-013 additive migration preserves genuine PP-012 shop proof, consent, au
   await database.pool.query("INSERT INTO etsy_oauth_attempts (id,shop_id,workspace_id,actor_id,session_hash,state_hash,app_fingerprint,generation,status,expires_at,created_at) VALUES ($1,'legacy-artwork-shop','legacy-artwork-workspace','legacy-artwork-owner',$2,$3,$4,1,'bound','2026-11-29T10:10:00.123456Z','2026-11-29T10:00:00.123456Z')", [randomUUID(), "b".repeat(64), "c".repeat(64), "a".repeat(64)]);
   await database.pool.query("INSERT INTO etsy_connection_events (id,shop_id,workspace_id,actor_id,actor_name,event,details,created_at) VALUES ('legacy-artwork-event','legacy-artwork-shop','legacy-artwork-workspace','legacy-artwork-owner','Existing merchant','connected','{\"shopId\":\"10101\"}'::jsonb,'2026-11-29T10:03:00.123456Z')");
   const tables = ["user", "workspaces", "shops", "listings", "brand_briefs", "marketplace_connections", "etsy_shop_connections", "etsy_oauth_attempts", "etsy_connection_events"];
+  // Compare every pre-existing column while permitting additive nullable metadata.
+  const columns = new Map<string, string[]>();
+  for (const table of tables) columns.set(table, (await database.pool.query("SELECT column_name FROM information_schema.columns WHERE table_schema='public' AND table_name=$1 ORDER BY ordinal_position", [table])).rows.map((row) => row.column_name));
   async function records() {
     const result: Record<string, unknown[]> = {};
-    for (const table of tables) result[table] = (await database.pool.query(`SELECT to_jsonb(record) AS data FROM "${table}" record`)).rows.map((row) => row.data).sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b)));
+    for (const table of tables) result[table] = (await database.pool.query(`SELECT to_jsonb(record) AS data FROM "${table}" record`)).rows.map((row) => Object.fromEntries(columns.get(table)!.map((column) => [column, row.data[column]]))).sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b)));
     return result;
   }
   const before = await records();
   await database.migrate();
+  assert.deepEqual((await database.pool.query("SELECT operational_alerts_checked_at FROM workspaces WHERE id=$1", ["legacy-artwork-workspace"])).rows, [{ operational_alerts_checked_at: null }], "The additive alert scan metadata must start unset on an existing workspace.");
   assert.deepEqual(await records(), before);
   await database.migrate();
   assert.deepEqual(await records(), before, "Replaying deployment must not replace any merchant or provider records.");

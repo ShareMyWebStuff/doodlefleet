@@ -33,7 +33,10 @@ test("PP-017 additive migration preserves genuine PP-016 templates, previews, ma
   const print = await approvedScenePrint(fixture); const template = await savedSceneTemplate(fixture);
   const oldPreview = await template.service.downloadPreview(actor, workspace.id, template.detail.template.id, { version: 1 });
   const tables = ["user", "workspaces", "artworks", "artwork_uploads", "artwork_versions", "render_jobs", "artwork_renders", "render_job_items", "print_preparations", "print_revisions", "print_render_links", "print_visual_reviews", "print_approvals", "mockup_templates", "mockup_assets", "mockup_tests", "mockup_test_artworks", "mockup_template_versions"];
-  async function records() { const result: Record<string, unknown[]> = {}; for (const table of tables) result[table] = (await database.pool.query(`SELECT to_jsonb(record) AS data FROM "${table}" record`)).rows.map((row) => row.data).sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b))); return result; }
+  // Compare every pre-existing column while permitting additive nullable metadata.
+  const columns = new Map<string, string[]>();
+  for (const table of tables) columns.set(table, (await database.pool.query("SELECT column_name FROM information_schema.columns WHERE table_schema='public' AND table_name=$1 ORDER BY ordinal_position", [table])).rows.map((row) => row.column_name));
+  async function records() { const result: Record<string, unknown[]> = {}; for (const table of tables) result[table] = (await database.pool.query(`SELECT to_jsonb(record) AS data FROM "${table}" record`)).rows.map((row) => Object.fromEntries(columns.get(table)!.map((column) => [column, row.data[column]]))).sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b))); return result; }
   const before = await records(); await database.migrate(); assert.deepEqual(await records(), before); await database.migrate(); assert.deepEqual(await records(), before);
   assert.deepEqual((await template.service.downloadPreview(actor, workspace.id, template.detail.template.id, { version: 1 })).bytes, oldPreview.bytes);
   assert.deepEqual((await print.prints.download(actor, workspace.id, print.detail.preparation.id, { revision: 1, purpose: "full" })).bytes, print.full.bytes);

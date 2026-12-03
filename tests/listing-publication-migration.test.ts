@@ -32,9 +32,12 @@ test("PP026 additive publication review preserves genuine PP025 profile applicat
   const hero = originalDraft.assessment.media.items[0]; assert.ok(hero);
   const originalGallery = await retained.library.downloadMedia(actor, workspace.id, originalDraft.listing.id, hero.id, { versionId: originalDraft.editor.mediaPackVersionId!, checksum: hero.checksum });
   const tables = (await database.pool.query("SELECT table_name FROM information_schema.tables WHERE table_schema='public' AND table_type='BASE TABLE' AND table_name <> '_prisma_migrations' ORDER BY table_name")).rows.map((row) => String(row.table_name));
+  // Compare every pre-existing column while permitting additive nullable metadata.
+  const columns = new Map<string, string[]>();
+  for (const table of tables) columns.set(table, (await database.pool.query("SELECT column_name FROM information_schema.columns WHERE table_schema='public' AND table_name=$1 ORDER BY ordinal_position", [table])).rows.map((row) => row.column_name));
   async function records() {
     const result: Record<string, unknown[]> = {};
-    for (const table of tables) result[table] = (await database.pool.query(`SELECT to_jsonb(record) AS data FROM "${table}" record`)).rows.map((row) => row.data).sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b)));
+    for (const table of tables) result[table] = (await database.pool.query(`SELECT to_jsonb(record) AS data FROM "${table}" record`)).rows.map((row) => Object.fromEntries(columns.get(table)!.map((column) => [column, row.data[column]]))).sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b)));
     return result;
   }
   const before = await records();

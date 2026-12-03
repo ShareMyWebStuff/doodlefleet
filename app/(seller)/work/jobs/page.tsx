@@ -7,7 +7,7 @@ import { requireWorkspacePageSession } from "@/lib/workspaces/pages";
 export const metadata = { title: "Jobs and alerts | PeppyPress", robots: { index: false, follow: false } };
 async function JobsDestination(): Promise<never> {
   const { user } = await requireWorkspacePageSession(); const workspaces = await listAccessibleWorkspaces(getDatabase(), user);
-  const workspace = workspaces.find((entry) => entry.role === "owner") ?? workspaces.find((entry) => entry.role === "operator");
+  const workspace = workspaces.find((entry) => entry.role === "owner") ?? workspaces[0];
   if (!workspace) redirect(user.role === "admin" ? "/admin" : "/dashboard");
   redirect(`/workspaces/${workspace.id}/jobs`);
 }

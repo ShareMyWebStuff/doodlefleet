@@ -24,9 +24,12 @@ test("PP025 additive profiles preserve genuine PP024 draft identity, overrides a
   const legacy = await createDraftRepository(database.prisma).create(actor, workspace.id, { title: "Existing title-only draft before profiles" });
   const originalGallery = await retained.library.downloadMedia(actor, workspace.id, retained.draft.listing.id, retained.draft.assessment.media.items[0].id, { versionId: retained.pack.versions[0].id, checksum: retained.draft.assessment.media.items[0].checksum });
   const tables = (await database.pool.query("SELECT table_name FROM information_schema.tables WHERE table_schema='public' AND table_type='BASE TABLE' AND table_name <> '_prisma_migrations' ORDER BY table_name")).rows.map((row) => String(row.table_name));
+  // Compare every pre-existing column while permitting additive nullable metadata.
+  const columns = new Map<string, string[]>();
+  for (const table of tables) columns.set(table, (await database.pool.query("SELECT column_name FROM information_schema.columns WHERE table_schema='public' AND table_name=$1 ORDER BY ordinal_position", [table])).rows.map((row) => row.column_name));
   async function records() {
     const result: Record<string, unknown[]> = {};
-    for (const table of tables) result[table] = (await database.pool.query(`SELECT to_jsonb(record) AS data FROM "${table}" record`)).rows.map((row) => row.data).sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b)));
+    for (const table of tables) result[table] = (await database.pool.query(`SELECT to_jsonb(record) AS data FROM "${table}" record`)).rows.map((row) => Object.fromEntries(columns.get(table)!.map((column) => [column, row.data[column]]))).sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b)));
     return result;
   }
   const before = await records();

@@ -75,9 +75,12 @@ test("PP-010 preserves genuine PP-009 shop, connection, evidence and accepted br
   await database.pool.query("INSERT INTO brief_decisions (brief_id,version,decision,actor_id,actor_name,comments,created_at) VALUES ('legacy-shop-brief',1,'accepted','legacy-shop-reviewer','Legacy reviewer','Existing accepted wording','2026-11-29T10:08:00.654321Z')");
   await database.pool.query("UPDATE brand_briefs SET current_accepted_version=1 WHERE id='legacy-shop-brief'");
   const tables = ["user", "workspaces", "workspace_memberships", "shops", "marketplace_connections", "listings", "workspace_tasks", "workspace_task_completions", "brand_briefs", "brief_versions", "brief_decisions"];
+  // Compare every pre-existing column while permitting additive nullable metadata.
+  const columns = new Map<string, string[]>();
+  for (const table of tables) columns.set(table, (await database.pool.query("SELECT column_name FROM information_schema.columns WHERE table_schema='public' AND table_name=$1 ORDER BY ordinal_position", [table])).rows.map((row) => row.column_name));
   async function snapshot() {
     const records: Record<string, unknown[]> = {};
-    for (const table of tables) records[table] = (await database.pool.query(`SELECT to_jsonb(record) AS data FROM "${table}" record ORDER BY to_jsonb(record)::text`)).rows;
+    for (const table of tables) records[table] = (await database.pool.query(`SELECT to_jsonb(record) AS data FROM "${table}" record`)).rows.map((row) => ({ data: Object.fromEntries(columns.get(table)!.map((column) => [column, row.data[column]])) })).sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b)));
     return records;
   }
   const before = await snapshot();

@@ -82,9 +82,12 @@ test("PP-011 preserves genuine PP-010 shop ownership evidence, decisions and con
   await database.pool.query("UPDATE shop_checklist_items SET current_accepted_version=1 WHERE id='legacy-setup-policy'");
   await database.pool.query("INSERT INTO shop_checklist_events (id,item_id,version,event,actor_id,actor_name,details,created_at) VALUES ('legacy-setup-event','legacy-setup-policy',1,'accepted','legacy-setup-reviewer','Legacy setup reviewer','{\"shopId\":\"legacy-setup-shop\",\"market\":\"GB\"}'::jsonb,'2026-11-29T10:07:00.654321Z')");
   const tables = ["user", "workspaces", "workspace_memberships", "shops", "marketplace_connections", "listings", "workspace_tasks", "workspace_task_completions", "shop_checklists", "shop_checklist_items", "shop_checklist_versions", "shop_checklist_decisions", "shop_checklist_events"];
+  // Compare every pre-existing column while permitting additive nullable metadata.
+  const columns = new Map<string, string[]>();
+  for (const table of tables) columns.set(table, (await database.pool.query("SELECT column_name FROM information_schema.columns WHERE table_schema='public' AND table_name=$1 ORDER BY ordinal_position", [table])).rows.map((row) => row.column_name));
   async function records() {
     const result: Record<string, unknown[]> = {};
-    for (const table of tables) result[table] = (await database.pool.query(`SELECT to_jsonb(record) AS data FROM "${table}" record ORDER BY to_jsonb(record)::text`)).rows;
+    for (const table of tables) result[table] = (await database.pool.query(`SELECT to_jsonb(record) AS data FROM "${table}" record`)).rows.map((row) => ({ data: Object.fromEntries(columns.get(table)!.map((column) => [column, row.data[column]])) })).sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b)));
     return result;
   }
   const before = await records();
