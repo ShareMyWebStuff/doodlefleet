@@ -21,3 +21,6 @@ export function parseApprovalFilters(input?: unknown): ApprovalFilters {
   if (view !== "all" && view !== "mine" && view !== "history") throw new ApprovalPolicyError("Choose a valid approvals view.");
   return { view };
 }
+
+export const CUSTOMER_REPLACEMENT_SUBJECT="customer_replacement";
+export const PRIVATE_APPROVAL_SUBJECTS=[...LAUNCH_APPROVAL_SUBJECTS,CUSTOMER_REPLACEMENT_SUBJECT] as const;

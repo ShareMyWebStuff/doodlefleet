@@ -103,7 +103,8 @@ export function isTaskOverdue(task: { dueDate: string | null; status: TaskStatus
 // Launch evidence includes spend and order checks outside delegated task grants.
 export const LAUNCH_TASK_KIND = "launch_checklist";
 export const ORDER_HOLD_TASK_KIND = "order_hold";
-export const OWNER_ONLY_TASK_KINDS = [LAUNCH_TASK_KIND, ORDER_HOLD_TASK_KIND] as const;
+export const CUSTOMER_CASE_TASK_KIND = "customer_case";
+export const OWNER_ONLY_TASK_KINDS = [LAUNCH_TASK_KIND, ORDER_HOLD_TASK_KIND, CUSTOMER_CASE_TASK_KIND] as const;
 export function isOwnerOnlyTaskKind(kind: string) { return (OWNER_ONLY_TASK_KINDS as readonly string[]).includes(kind); }
 export type OrderHoldWorkContext = { orderId: string; lineId: string; holdId: string; href: string };
 export function readOrderHoldWorkContext(value: unknown, workspaceId: string): OrderHoldWorkContext | null {
@@ -120,3 +121,6 @@ export function readLaunchWorkContext(value: unknown, workspaceId: string): Laun
   if (context.defectId !== undefined && context.defectId !== null && (typeof context.defectId !== "string" || !/^[a-zA-Z0-9_-]{1,200}$/u.test(context.defectId))) return null;
   return { pilotId: context.pilotId as string, shopId: context.shopId as string, checklistId: context.checklistId as string, defectId: context.defectId as string | null ?? null, href: `/workspaces/${encodeURIComponent(workspaceId)}/launch-checklists/${encodeURIComponent(context.pilotId as string)}` };
 }
+
+export type CustomerCaseWorkContext={caseId:string;shopId:string;href:string};
+export function readCustomerCaseWorkContext(value:unknown,workspaceId:string):CustomerCaseWorkContext|null{if(!value||typeof value!=="object"||Array.isArray(value))return null;const context=value as Record<string,unknown>;if(![context.caseId,context.shopId].every((item)=>typeof item==="string"&&/^[a-zA-Z0-9_-]{1,200}$/u.test(item)))return null;return {caseId:context.caseId as string,shopId:context.shopId as string,href:`/workspaces/${encodeURIComponent(workspaceId)}/customer-cases/${encodeURIComponent(context.caseId as string)}`};}

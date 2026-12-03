@@ -1,12 +1,14 @@
 import "server-only";
 
+import { visibleCustomerCaseTaskIds } from "@/lib/customer-cases/tasks";
+import { casePeople } from "@/lib/customer-cases/data";
 import type { Prisma, PrismaClient } from "@/generated/prisma/client";
 import { assertWorkspacePermission, WorkspaceAccessError, withWorkspaceAccess, type WorkspaceAccess, type WorkspaceActor } from "@/lib/workspaces/access";
 import {
-  CHECKLIST_ITEMS, LAUNCH_TASK_KIND, ORDER_HOLD_TASK_KIND, OWNER_ONLY_TASK_KINDS, isOwnerOnlyTaskKind, readOrderHoldWorkContext, TASK_STATUSES, TaskPolicyError, isTaskOverdue, parseTaskFilters, readLaunchWorkContext, validateTaskDate,
+  CHECKLIST_ITEMS, CUSTOMER_CASE_TASK_KIND, readCustomerCaseWorkContext, LAUNCH_TASK_KIND, ORDER_HOLD_TASK_KIND, OWNER_ONLY_TASK_KINDS, isOwnerOnlyTaskKind, readOrderHoldWorkContext, TASK_STATUSES, TaskPolicyError, isTaskOverdue, parseTaskFilters, readLaunchWorkContext, validateTaskDate,
   type LaunchWorkContext, type OrderHoldWorkContext, type TaskStatus,
 } from "@/lib/workspaces/task-policy";
-import { isLaunchApprovalSubject, LAUNCH_APPROVAL_SUBJECTS, type ApprovalStatus } from "@/lib/workspaces/approval-policy";
+import { PRIVATE_APPROVAL_SUBJECTS, type ApprovalStatus } from "@/lib/workspaces/approval-policy";
 
 const personSelect = { id: true, name: true } as const;
 const taskSelect = {
@@ -34,7 +36,8 @@ export type TaskRecord = Omit<StoredTask, "dueDate" | "status" | "listing" | "ki
   assigneeEligible: boolean;
   needsReassignment: boolean;
   listing: StoredTask["listing"] | null;
-  kind: "checklist" | "approval" | "launch_checklist" | "order_hold";
+  kind: "checklist" | "approval" | "launch_checklist" | "order_hold" | "customer_case";
+  customerCase:ReturnType<typeof readCustomerCaseWorkContext>;
   launchChecklist: LaunchWorkContext | null;
   orderHold: OrderHoldWorkContext | null;
   approvalRequest: (NonNullable<StoredTask["approvalRequest"]> & { status: ApprovalStatus }) | null;
@@ -132,6 +135,7 @@ function taskRecord(task: StoredTask, eligibleIds: ReadonlySet<string>): TaskRec
     ...task, status: task.status as TaskStatus, dueDate: calendarDate(task.dueDate), assigneeEligible,
     listing: task.listing?.status === "draft" ? task.listing : null,
     kind: task.kind as TaskRecord["kind"],
+    customerCase: task.kind===CUSTOMER_CASE_TASK_KIND?task.events.map((event)=>readCustomerCaseWorkContext((event.details as Record<string,unknown>|null)?.caseContext,task.workspaceId)).find((context)=>context!==null)??null:null,
     orderHold: task.kind === ORDER_HOLD_TASK_KIND ? task.events.map((event) => readOrderHoldWorkContext((event.details as Record<string, unknown> | null)?.orderHoldContext, task.workspaceId)).find((context) => context !== null) ?? null : null,
     launchChecklist: task.kind === LAUNCH_TASK_KIND ? task.events.map((event) => readLaunchWorkContext((event.details as Record<string, unknown> | null)?.launchContext, task.workspaceId)).find((context) => context !== null) ?? null : null,
     approvalRequest: task.approvalRequest ? { ...task.approvalRequest, status: task.approvalRequest.status as ApprovalStatus } : null,
@@ -140,14 +144,15 @@ function taskRecord(task: StoredTask, eligibleIds: ReadonlySet<string>): TaskRec
 }
 
 function assertChecklistTask(task: StoredTask) {
-  if (isOwnerOnlyTaskKind(task.kind) || task.approvalRequest && isLaunchApprovalSubject(task.approvalRequest.subjectKind)) throw new WorkspaceAccessError(403, "Use the linked private record to change this work item. Ordinary task completion cannot clear an order hold, resolve a launch defect, authorise spending or approve readiness.");
+  if (isOwnerOnlyTaskKind(task.kind) || task.approvalRequest && (PRIVATE_APPROVAL_SUBJECTS as readonly string[]).includes(task.approvalRequest.subjectKind)) throw new WorkspaceAccessError(403, "Use the linked private record to change this work item. Ordinary task completion cannot clear an order hold, resolve a launch defect, authorise spending or approve readiness.");
   if (task.kind === "approval") {
     throw new WorkspaceAccessError(403, "Use the approval request to record a decision or resolve this task.");
   }
 }
 
-async function recordFor(transaction: Prisma.TransactionClient, access: WorkspaceAccess, task: StoredTask): Promise<TaskRecord> {
-  if (access.role !== "owner" && (isOwnerOnlyTaskKind(task.kind) || task.approvalRequest && isLaunchApprovalSubject(task.approvalRequest.subjectKind))) throw new WorkspaceAccessError(404, "Task not found.");
+async function recordFor(transaction: Prisma.TransactionClient, access: WorkspaceAccess, task: StoredTask, actor?:WorkspaceActor, at=new Date()): Promise<TaskRecord> {
+  if(task.kind===CUSTOMER_CASE_TASK_KIND){if(access.role!=="owner"&&(!actor||!(await visibleCustomerCaseTaskIds(transaction,access.id,actor,at)).includes(task.id)))throw new WorkspaceAccessError(404,"Task not found.");const context=task.events.map((event)=>readCustomerCaseWorkContext((event.details as Record<string,unknown>|null)?.caseContext,access.id)).find(Boolean);return taskRecord(task,new Set(context?(await casePeople(transaction,access.id,context.shopId,at)).map((person)=>person.id):[]));}
+  if (access.role !== "owner" && (isOwnerOnlyTaskKind(task.kind) || task.approvalRequest && (PRIVATE_APPROVAL_SUBJECTS as readonly string[]).includes(task.approvalRequest.subjectKind))) throw new WorkspaceAccessError(404, "Task not found.");
   const eligible = await eligibleAssignees(transaction, access);
   return taskRecord(task, new Set(eligible.map((person) => person.id)));
 }
@@ -237,7 +242,9 @@ export function createTaskRepository(database: PrismaClient, config: { now?: () 
           throw error;
         }
         const eligible = new Set((await eligibleAssignees(transaction, access)).map((person) => person.id));
-        const all = (await transaction.workspaceTask.findMany({ where: { workspaceId, ...(access.role === "owner" ? {} : { kind: { notIn: [...OWNER_ONLY_TASK_KINDS] }, OR: [{ approvalRequest: null }, { approvalRequest: { subjectKind: { notIn: [...LAUNCH_APPROVAL_SUBJECTS] } } }] }) }, select: taskSelect })).map((task) => taskRecord(task, eligible));
+        const caseTaskIds=access.role==="operator"?await visibleCustomerCaseTaskIds(transaction,workspaceId,actor,now()):[];
+        const rows=await transaction.workspaceTask.findMany({where:{workspaceId,...(access.role==="owner"?{}:{OR:[{kind:{notIn:[...OWNER_ONLY_TASK_KINDS]},OR:[{approvalRequest:null},{approvalRequest:{subjectKind:{notIn:[...PRIVATE_APPROVAL_SUBJECTS]}}}]},{kind:CUSTOMER_CASE_TASK_KIND,id:{in:caseTaskIds}}]})},select:taskSelect});
+        const all=[] as TaskRecord[];for(const task of rows)all.push(task.kind===CUSTOMER_CASE_TASK_KIND?await recordFor(transaction,access,task,actor,now()):taskRecord(task,eligible));
         const today = now();
         const tasks = all.filter((task) => {
           if (filters.view === "mine" && task.assigneeId !== actor.id) return false;
@@ -256,7 +263,7 @@ export function createTaskRepository(database: PrismaClient, config: { now?: () 
     },
 
     get(actor: WorkspaceActor, workspaceId: string, id: string): Promise<TaskRecord> {
-      return withWorkspaceAccess(database, actor, workspaceId, "tasks:read", async (transaction, access) => recordFor(transaction, access, await storedTask(transaction, workspaceId, id)));
+      return withWorkspaceAccess(database, actor, workspaceId, "tasks:read", async (transaction, access) => recordFor(transaction, access, await storedTask(transaction, workspaceId, id),actor,now()));
     },
 
     create(actor: WorkspaceActor, workspaceId: string, input: unknown): Promise<TaskRecord> {
@@ -306,7 +313,7 @@ export function createTaskRepository(database: PrismaClient, config: { now?: () 
         if (patch.status !== undefined && patch.status !== task.status) {
           await appendEvent(transaction, id, person, "status_changed", { from: task.status, to: patch.status, nextAction: patch.nextAction === undefined ? task.nextAction : patch.nextAction }, at);
         }
-        return recordFor(transaction, access, await storedTask(transaction, workspaceId, id));
+        return recordFor(transaction, access, await storedTask(transaction, workspaceId, id),actor,now());
       });
     },
 
@@ -333,7 +340,7 @@ export function createTaskRepository(database: PrismaClient, config: { now?: () 
           taskId: id, taskVersion: task.version + 1, actorId: person.id, actorName: person.name, evidence: fields.evidence.trim(), createdAt: at,
         }, select: { id: true } });
         await appendEvent(transaction, id, person, "completed", { completionId: completion.id, from: task.status }, at);
-        return recordFor(transaction, access, await storedTask(transaction, workspaceId, id));
+        return recordFor(transaction, access, await storedTask(transaction, workspaceId, id),actor,now());
       });
     },
 
@@ -352,7 +359,7 @@ export function createTaskRepository(database: PrismaClient, config: { now?: () 
         if (changed.count !== 1) throw new WorkspaceAccessError(409, "This task changed. Refresh before reopening it.");
         const person = await actorSnapshot(transaction, actor);
         await appendEvent(transaction, id, person, "reopened", { from: "completed", to: "open" }, at);
-        return recordFor(transaction, access, await storedTask(transaction, workspaceId, id));
+        return recordFor(transaction, access, await storedTask(transaction, workspaceId, id),actor,now());
       });
     },
   };

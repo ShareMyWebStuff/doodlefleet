@@ -2316,6 +2316,66 @@ Native production-build verification passed **16 stage/split/recovery checks plu
 
 Changed-file map: `lib/supplier-tracking/` holds scoped tracking, parcel evidence and the durable poll/dispatch worker; `lib/etsy/shipment-provider.ts`, Etsy config/connections/commands and `.env.example` add separately approved shipment consent and readback; `lib/supplier-orders/provider.ts` retains documented tracking evidence; `components/supplier-tracking/`, the order tracking and shop grant pages and their APIs provide the flow; order/release/connection links, seller navigation and log exclusions expose it; Prisma schema/migration, `scripts/orders-worker.mjs`, fixtures/tests, the disposable demo, npm command and this documentation complete the change.
 
+## PP-036: Customer questions, incidents and replacement decisions
+
+Open **Customer cases** in the seller menu. Its workspace queue shows the shop, responsible case owner, response/follow-up deadline, status and next action. **Assigned to me** and **Overdue replies**, plus shop/status filters, remain in the URL. Deadlines are timestamps: an unresolved case is overdue only after its deadline passes. A case owner is the person responsible for the next action; the merchant remains the workspace owner. A revoked/expired assignee stays in history and the queue identifies the need for reassignment.
+
+Choose **Open a customer case** for a shop-only pre-sale enquiry. It creates no order or artificial listing. From an existing receipt, physical line or **Production and tracking** parcel, follow the case link to keep the original shop, sale and affected shipment in context. Known split shipments require the exact line and parcel; quantities are checked against the recorded allocation. An order without a recorded parcel can still have a case, with that absence shown explicitly. A later replacement can select its exact original line/parcel without replacing the case or inventing shipping evidence.
+
+### Access, work assignments and history
+
+The verified workspace owner can manage cases. For an Operator, open the queue's **Manage access** link for the shop and grant named customer-case access with expiry and a responsibility reference. This is separate from ordinary draft/task membership and PP-034 fulfilment access. It permits that shop's customer enquiries, recorded replies and private case evidence. It does not authorise replacement approval, supplier submission, refunds or buyer messaging. Membership, the shop grant, expiry and current account authority are rechecked on every protected operation. An open form loses permission on the next request after revocation.
+
+Each case has one real PP-004 response task, assigned to the responsible person. Its deadline, state and next action follow the canonical case. Case work is filtered by the same current shop grant in My work, Home attention and counts; an ungranted Operator cannot infer private case or replacement totals. Ordinary task completion cannot resolve a case or approve a reprint. Follow the task link to the private case. Resolving and reopening retain that same case/task and its history.
+
+The original enquiry remains separate from **Internal notes** and **Buyer reply records**. Saving a reply creates an explicitly **unsent draft**. To record a reply actually sent manually, inspect its saved wording, choose the permitted channel (including manual Etsy), enter the actual sending time and conversation/message reference, explicitly confirm that wording was sent, and set the next status, action and follow-up deadline. PeppyPress records the authenticated sender and server recording time; it makes no messaging call and does not independently prove external delivery. Sent wording freezes; a new message needs a new draft. Assignment names, previous draft wording, sending references, evidence, decisions, resolutions and reopening reasons remain in history.
+
+Resolve the case with a reason and optional evidence references. Reopening requires an active responsible person, next action, deadline and reason. It reopens the existing record and creates no replacement or supplier order. Historical replies, photos, decisions and closure events remain retrievable. A resolved case must be reopened before new edits, uploads or replacement decisions.
+
+### Private damage photos and exact replacement approval
+
+Case evidence uses the existing private R2 adapter with immutable `case-evidence/` keys, not the public artwork library. Upload PNG/JPEG photos up to **10 MiB and 50 million pixels**. The server checks authority before consuming the bounded upload, fully decodes the image, derives dimensions/checksum from the original bytes, conditionally writes the private file and verifies the retained bytes before marking it complete. Interrupted/failed attempts remain incomplete and can be retried with the unchanged photo; a new failed photo cannot replace earlier evidence. Browser upload/delete capabilities cannot overwrite these final keys.
+
+Every preview/download rechecks authority before and after the private read and verifies its SHA-256. A named replacement reviewer can read only the completed evidence IDs pinned in that exact proposal, not other photos, notes or replies in the case. Current membership and request authorisation are still required for historical reads. No storage credentials, private keys or capability URLs appear in client records or logs. Existing private R2 environment settings are reused; no new production secret is required.
+
+For a damage case, choose **Propose a replacement**. Record the exact purchased line, original affected parcel, positive whole-number quantity, reason, selected completed evidence, total cost and currency. Blank cost means unknown; `0.00` means a known zero. A complete proposal needs cost/currency and evidence before review. Quantity cannot exceed the original line or affected parcel. Revisions preserve their source references and snapshot hash; changed quantity, cost, reason or selected evidence creates a draft needing a new decision while the earlier approval remains visible.
+
+Request review by the workspace owner, or have the owner explicitly authorise a named current Reviewer for that exact proposal. A normal Operator cannot approve or appoint their own financial approver. The Reviewer opens the request through **Approvals** and sees the submitted source, quantity, total cost, reason and selected private evidence. They approve that version or request changes, recording the authenticated actor, server timestamp and decision evidence. PP-005 ApprovalRequest/events/notifications and a PP-004 approval work item are reused. Generic task/approval endpoints cannot bypass the case authority or exact-version checks. Repeated/conflicting decisions converge on one terminal result; stale tabs cannot approve a revised quantity or cost.
+
+This ticket records replacement consent only. It sends no buyer message, places no PrintShrimp order, charges no account and creates no refund. A later fulfilment workflow must explicitly consume the intended approved revision and perform its own release checks.
+
+### Migration and shortest local walkthrough
+
+The named additive migration is **`20261203180000_customer_cases`**. It adds seven scoped grant/case/history/reply/evidence/replacement/revision tables, extends existing task and approval kinds, and adds authority, scope, immutability, idempotency and exact-decision guards. Existing PP-035 receipts, parcels, production references, tasks, approvals and evidence are preserved. Apply the checked-in migration without an interactive name prompt:
+
+```powershell
+npm run db:migrate:deploy
+npm run db:generate
+npm run dev
+```
+
+Customer-case recording and approvals run in ordinary server transactions; no new worker is needed. For a reproducible walkthrough with no live credentials or operations:
+
+```powershell
+npm run demo:customer-cases -- --smoke
+```
+
+This creates and removes its own local PostgreSQL database and stores photos in fixture storage. It demonstrates an assigned A3 light-oak pre-sale enquiry with an unsent draft and explicit manual Etsy reply record; a genuine Kingfisher line and its delivered parcel with a private damage photo; one-copy replacement approval at **GBP 11.00**; a changed quantity/cost requiring a new revision; and resolve/reopen retaining one case, one response task and one replacement record. Supplier/marketplace/message call counts are captured before PP-036 and stay unchanged during the case workflow.
+
+For the browser walkthrough with fixture data, grant an Operator case access from the owner profile. In the Operator profile, open the delivered Kingfisher parcel's case link, identify the damage, assign the response and upload a photo. Propose one copy at GBP 11.00 and request review. In the owner or explicitly authorised Reviewer profile, open **Approvals**, inspect the exact parcel/photo/quantity/cost and approve. Refresh the case to retrieve that decision. Revise the quantity to see a new unapproved version, then resolve and reopen the same case with a named next owner and deadline. The sibling parcel and earlier approval remain unchanged.
+
+Focused checks, after client generation:
+
+```powershell
+node --conditions=react-server --import tsx --test --test-concurrency=1 tests/customer-case-evidence.test.ts tests/customer-case-evidence.integration.test.ts tests/customer-case-filters.test.ts tests/customer-cases-logging.test.ts tests/customer-cases-migration.test.ts tests/customer-cases.integration.test.ts
+```
+
+Verification for PP-036: `npm run lint`, `npm run typecheck` and the final-source `npm run build` passed. **132 automated checks passed**: 13 case integration/migration/logging checks, 6 private-evidence database lifecycle checks, 9 photo/storage checks, 1 queue-filter regression and 103 predecessor checks covering tasks, Home, approvals, order readiness, proofs, supplier submissions and tracking. Genuine PP-035 records survive migration and replay with no schema drift. The Home privacy regression uses an otherwise empty workspace with a genuinely ingested unmatched receipt: private replacement history stays invisible to an ungranted Operator; grant/assignment reveals case work and revocation hides it again. Overdue/status filters intersect correctly, including an empty Resolved + Overdue result. The four-stage disposable CLI walkthrough passed. Your working database was not migrated.
+
+The production-build native browser journey passed **18 checks**, including nine viewport checks at 360px/1280px, with nine screenshots and no browser errors. It verified Owner shop grants, Operator pre-sale draft/manual-sent records, exact Kingfisher parcel targeting, real multipart private upload and checksum-verified retrieval, a named Reviewer's access to only the selected photo, exact approval, changed quantity/cost with stale decision rejection, resolve/reopen without duplicate records, and revocation/cross-workspace denial. It made zero supplier, Etsy or buyer calls and created no new orders. All browser/server/HTTP fixtures and test databases were cleaned up. The full repository-wide suite, live R2 verification and external buyer/supplier operations were not run.
+
+Changed-file map: `lib/customer-cases/` contains access, case/reply/replacement services, real task/approval adapters and private evidence; `components/customer-cases/`, the case/queue/review/shop-grant pages and their APIs provide the journey; seller layout/navigation and order/parcel links expose it; existing task/approval/Home modules enforce private counts, canonical actions and safe deep links; the R2 adapter adds the private evidence prefix; Prisma schema/migration, `next.config.ts`, fixtures/tests, the disposable demo, npm command and this documentation complete the change.
+
 ## Environment settings
 
 Use different databases **and different auth secrets** for local development, Railway development, and production. Keep each environment's secret stable across its own deployments/replicas. Do not copy `.env.local` or its example database credentials to Railway. Real environment files, generated Prisma Client, and database dumps are ignored by Git; `.env.example` contains placeholders/local examples only.

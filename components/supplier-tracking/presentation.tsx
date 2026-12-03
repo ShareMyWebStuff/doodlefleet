@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { customerCaseCreateHref } from "@/lib/customer-cases/links";
 import { ArtworkTime, artworkCard, artworkLink } from "@/components/artwork/presentation";
 import { OrderStatus } from "@/components/orders/presentation";
 import { JobsRefresh } from "@/components/render-jobs/progress";
@@ -22,13 +23,14 @@ export function SupplierTrackingSummary({ data }: { data: SupplierTrackingDetail
     <Link href={`/workspaces/${data.access.id}/orders/${data.orderId}/tracking`} prefetch={false} className={artworkLink + " mt-4"}>Open shipment evidence and Etsy updates</Link>
   </section>;
 }
-export function SupplierTrackingView({ data }: { data: SupplierTrackingDetail }) {
+export function SupplierTrackingView({ data, canOpenCase = false }: { data: SupplierTrackingDetail; canOpenCase?: boolean }) {
   const base = `/workspaces/${data.access.id}`, source = `${base}/orders/${data.orderId}`;
   const running = ["queued", "running"].includes(data.tracking.pollStatus) || data.parcels.some((parcel) => ["queued", "running"].includes(parcel.etsy.status));
   return <main id="main-content" tabIndex={-1} className="mx-auto w-full max-w-6xl flex-1 px-4 py-8 sm:px-6 lg:px-8">
     <Link href={data.canManageGrants ? source : source + "/submit"} prefetch={false} className={artworkLink}>Back to order detail</Link>
     <h1 className="mt-4 text-3xl font-semibold">Production and tracking</h1>
     <p className="mt-3 font-medium">Active workspace: {data.access.name}</p><p className="mt-2 [overflow-wrap:anywhere]">{data.shopName} — Etsy receipt {data.receiptId}</p><p className="mt-2 text-sm [overflow-wrap:anywhere]">Supplier reference: {data.externalReference}</p>
+    {canOpenCase && <Link href={customerCaseCreateHref(data.access.id, { shopId: data.shopId, orderId: data.orderId })} prefetch={false} className={artworkLink + " mt-4"}>Open a customer case for this order</Link>}
     <JobsRefresh enabled={running} />
     {data.cancelled && <p role="alert" className="mt-5 rounded-lg border p-4 font-semibold">This receipt is cancelled. New shipment notifications are blocked; retain and reconcile its existing history.</p>}
     <SupplierTrackingSummary data={data} />
@@ -37,7 +39,7 @@ export function SupplierTrackingView({ data }: { data: SupplierTrackingDetail })
     {!data.canDispatch && <p role="status" className="mt-5 rounded-lg border p-4 text-sm">You can inspect this shop&apos;s supplier facts. Ask the owner for a separate tracking-update grant before confirming parcels or notifying buyers.</p>}
     {data.canManageGrants && <nav aria-label="Tracking authority" className="mt-5 flex flex-wrap gap-5"><Link href={`${base}/shops/${data.shopId}/dispatch-access`} prefetch={false} className={artworkLink}>Manage authorised tracking updates</Link><Link href={`${base}/shops/${data.shopId}/connections#tracking-updates`} prefetch={false} className={artworkLink}>Etsy tracking consent and endpoint access</Link><Link href={`${base}/shops/${data.shopId}/connections/printshrimp`} prefetch={false} className={artworkLink}>Shop fulfilment ownership</Link></nav>}
     <section className="mt-7" aria-labelledby="parcels-heading"><h2 id="parcels-heading" className="text-2xl font-semibold">Shipments</h2>{data.parcels.length ? <ul className="mt-4 space-y-5">{data.parcels.map((parcel) => <li key={parcel.id} id={`parcel-${parcel.id}`} className={artworkCard + " min-w-0 scroll-mt-5"}>
-      <h3 className="text-xl font-semibold [overflow-wrap:anywhere]">{parcel.reference}</h3><p className="mt-3 text-sm">Parcel stage: <OrderStatus status={parcel.stage} /></p><p className="mt-2 text-sm [overflow-wrap:anywhere]">{parcel.carrier || "Carrier missing"} — {parcel.tracking || "Tracking reference missing"}</p>
+      <h3 className="text-xl font-semibold [overflow-wrap:anywhere]">{parcel.reference}</h3>{canOpenCase && <Link href={customerCaseCreateHref(data.access.id, { shopId: data.shopId, orderId: data.orderId, parcelId: parcel.id, ...(parcel.scope.length === 1 ? { lineId: parcel.scope[0].lineId } : {}) })} prefetch={false} className={artworkLink + " mt-3"}>Report a customer issue with this parcel</Link>}<p className="mt-3 text-sm">Parcel stage: <OrderStatus status={parcel.stage} /></p><p className="mt-2 text-sm [overflow-wrap:anywhere]">{parcel.carrier || "Carrier missing"} — {parcel.tracking || "Tracking reference missing"}</p>
       <ul className="mt-4 space-y-2 text-sm">{parcel.scope.map((part) => <li key={part.lineId}><a href={`#tracking-line-${part.lineId}`} className={artworkLink}>{data.lines.find((line) => line.lineId === part.lineId)?.sku ?? data.lines.find((line) => line.lineId === part.lineId)?.title ?? "Retained line"}: {part.quantity}</a></li>)}</ul>
       <p className="mt-4 text-sm">Contents and stage checked by {parcel.actorName}, <ArtworkTime value={parcel.checkedAt} />. Evidence source: {parcel.source === "supplier_poll" ? "matching supplier poll" : "inspected external confirmation"}.</p><p className="mt-2 whitespace-pre-wrap text-sm [overflow-wrap:anywhere]">{parcel.evidence}</p>
       <p className="mt-3 text-sm">Dispatch confirmed: {parcel.dispatchedAt ? <ArtworkTime value={parcel.dispatchedAt} /> : "Outstanding"}</p><p className="mt-2 text-sm">Delivery: {parcel.deliveredAt ? <>Explicit evidence recorded <ArtworkTime value={parcel.deliveredAt} /></> : "Not confirmed"}</p>{parcel.deliveryEvidence && <p className="mt-2 whitespace-pre-wrap text-sm [overflow-wrap:anywhere]">{parcel.deliveryEvidence}</p>}

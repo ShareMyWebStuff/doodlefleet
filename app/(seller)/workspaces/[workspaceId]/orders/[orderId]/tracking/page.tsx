@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { artworkLink } from "@/components/artwork/presentation";
 import { SupplierTrackingView } from "@/components/supplier-tracking/presentation";
+import { canOpenShopCustomerCase } from "@/lib/customer-cases/links";
 import { getSupplierTrackingService } from "@/lib/supplier-tracking/runtime";
 import { WorkspaceAccessError } from "@/lib/workspaces/access";
 import { requireWorkspacePageSession } from "@/lib/workspaces/pages";
@@ -21,6 +22,7 @@ async function Tracking({ params }: Props) {
     }
   })();
   if (!data) return <main id="main-content" tabIndex={-1} className="mx-auto w-full max-w-5xl flex-1 px-4 py-8"><h1 className="text-3xl font-semibold">Production and tracking</h1><p className="mt-4">Confirm the original PrintShrimp supplier order before tracking its production.</p><Link href={`/workspaces/${workspaceId}/orders/${orderId}/submit`} prefetch={false} className={artworkLink + " mt-4"}>Open the supplier submission</Link></main>;
-  return <SupplierTrackingView data={data} />;
+  const canOpenCase = await canOpenShopCustomerCase(user, workspaceId, data.shopId);
+  return <SupplierTrackingView data={data} canOpenCase={canOpenCase} />;
 }
 export default function OrderTrackingPage(props: Props) { return <Suspense fallback={<p role="status" className="p-6">Opening production and tracking...</p>}><Tracking {...props} /></Suspense>; }
