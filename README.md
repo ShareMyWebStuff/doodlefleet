@@ -2174,6 +2174,71 @@ The production-build native browser run passed **18 journey/security checks plus
 
 Changed-file map: `lib/buyer-proofs/` holds the domain, private file lookups and render source/settings; `lib/personalisation/renderer.ts` reuses the exact glyph layout for full-resolution files; `lib/render-jobs/{worker,service}.ts`, private storage and `scripts/render-worker.mjs` extend the existing worker; `lib/order-readiness/` integrates current proof holds; `components/buyer-proofs/`, the scoped queue/detail/public pages and their APIs provide the seller/buyer journey; the seller header/navigation/workspace picker and order detail link expose it; `next.config.ts` protects private requests; Prisma schema/migration, fixture/regression tests, the disposable demo, npm command and this documentation complete verification.
 
+## PP-034: Submit an order to PrintShrimp once
+
+Open an imported receipt in **All orders**, then **Submit to PrintShrimp**, or use **Supplier submissions** in the seller menu. The workspace, shop, receipt, physical quantities, destination, mapped options, approved artwork sources and SHA-256 hashes appear before confirmation. Digital downloads are excluded. Blockers link to the affected line or source record. Buyer payment, supplier submission, supplier payment and Etsy status have separate labels; creating or paying a supplier order never records Etsy dispatch.
+
+The verified workspace owner can submit. To authorise an active Operator, open the shop's **Connections → PrintShrimp → Manage authorised submitters**, select the named person, expiry and reason, then explicitly grant this shop's order-release permission. It includes the necessary buyer delivery details and potential release through the configured wallet automation. Ordinary Operator, Reviewer, platform Admin and intake permissions alone grant no release access. Revocation, membership and expiry are rechecked on every protected request and immediately before sending. Operators use the scoped release view; this grant does not expose the owner's general buyer-evidence, proof-management or supplier-credential APIs.
+
+### Readiness, recovery and payment
+
+Confirmation persists one intent and stable `PP-...` external reference for the order before a supplier write. It pins the authorised account generation, shop routing, funding decision, destination, mapping, quantity and exact approved production file. The worker repeats PP-032 readiness and PP-064 fulfilment checks immediately before the request. An Etsy-forwarded order, cancellation, reopened proof, lost grant or changed review blocks the send. Personalised lines use the current approved PP-033 production version; both stored metadata and retrieved file bytes must match its SHA-256. Each supplier option's file requirements and the provider's 50 MB limit apply to the final file, not just its source print.
+
+Workers claim persisted leases and record an irreversible send-start fence before the network call. Concurrent confirmations, workers and restarts reuse the same intent. Before a send has started, the owner can correct a blocker and explicitly review the changed contents using that same intent/reference. After a send has started, only reconciliation is available. A timeout, lost response, malformed reply or restart leads to exact-reference lookup. A confirmed matching order records its supplier ID; an inconclusive lookup leaves **Needs reconciliation**, the reference and a manual next action. A missing lookup or the paid-only order list never justifies another create request. The UI retains the recorded submission contents separately from today's order data.
+
+Choose **Check this supplier order and payment** to queue a read-only check against that same reference/ID. An unpaid order names the recorded payment owner and fallback. Payment takes place through PrintShrimp's configured wallet automation or the merchant's manual process. PeppyPress has no pay/top-up operation. A subsequent check can record payment without replacing the supplier ID or changing Etsy's dispatch state. If inputs or holds changed after sending, reconcile with the recorded fallback before paying or proceeding.
+
+Artwork remains in private storage. Only the supplier receives the short-lived HTTPS file capability, valid for at most 24 hours; PostgreSQL stores its token hash. GET and HEAD recheck the pinned file, current approval, receipt and authority, and verify the returned bytes. Cancellation, proof reopening or revoked authority prevents fresh retrieval. Credentials, capability URLs and buyer addresses are excluded from audit events, client status messages and application request logging. Configure any deployment proxy/access logs to redact the capability query string as well.
+
+### Verified supplier capabilities and deployment
+
+Checked against PrintShrimp's official [API Reference](https://printshrimp.com/blogs/ai-agents/api-reference), [Get Access](https://printshrimp.com/blogs/ai-agents/get-access), [Limits and Errors](https://printshrimp.com/blogs/ai-agents/limits-and-errors) and [Sell Prints Anywhere](https://printshrimp.com/blogs/ai-agents/sell-prints-anywhere) on 3 December 2026:
+
+- `POST /api-create-order` accepts `external_order_number`; a duplicate reference is rejected. Each `products` entry is one print, so two copies become two entries. There is a 50-print limit; this slice holds larger orders instead of silently splitting them.
+- `GET /api-get-order` with `external_order_number` or `order_id` retrieves one order, including unpaid Pending orders. Its unfiltered list contains paid orders only. The response supplies the supplier ID, status and payment state.
+- Direct artwork URLs must be public HTTPS capabilities to the exact file. This implementation sends PNG/JPEG approved files and documented size/frame/paper specifications. A saved supplier SKU is not assumed to identify the approved artwork.
+- Creation is not payment. Payment, wallet top-up, changing auto-pay settings, order editing and cancellation have no documented API in this slice. There is no supplier sandbox; all implementation verification used local fixtures, with no live order or charge.
+
+The named additive migration is **`20261203060000_supplier_order_submission`**. It adds scoped grants, one durable intent per order, private file capabilities and append-only submission events, with composite workspace references and database immutability guards. Existing orders, proofs, mappings and shop settings are retained. Apply the checked-in migration without an interactive migration-name prompt:
+
+```powershell
+npm run db:migrate:deploy
+npm run db:generate
+npm run dev
+```
+
+In a separate terminal, using the same database and server configuration:
+
+```powershell
+npm run orders:worker
+# One bounded worker cycle:
+npm run orders:worker -- --once
+```
+
+The existing orders worker now processes both receipt reconciliation and confirmed supplier intents. Run it as a separate Railway service with this same command. Use the existing `DATABASE_URL`, `PRINTSHRIMP_CREDENTIAL_ENCRYPTION_KEY` and encrypted PP-064 supplier account, plus private `R2_ACCOUNT_ID`, `R2_BUCKET_NAME`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` and optional `R2_JURISDICTION`. `BETTER_AUTH_URL` must be the stable externally reachable HTTPS origin so PrintShrimp can retrieve its capability. Keep the bucket private. Viewing navigation or an unqueued release page does not require live R2/provider credentials. A worker processing a confirmed intent with real credentials can create a real order; use the disposable fixture below for local verification.
+
+### Shortest local walkthrough and timeout recovery
+
+```powershell
+npm run demo:supplier-orders -- --smoke
+```
+
+This creates and removes its own local PostgreSQL database, uses genuine approved production bytes in test storage, and disables live networking. It demonstrates four stages: a two-copy personalised nursery print with its digital sibling excluded; duplicate confirmation plus a worker restart after acceptance with exactly one create; unpaid-to-paid lookup on the same supplier ID while Etsy remains undispatched; and a lost response hidden from lookup, held through repeated checks, then recovered by revealing the original reference. Nothing is sent to a live supplier, Etsy or R2, and no money moves.
+
+For the browser journey with a prepared local fixture, sign in as owner, grant a named Operator at the selected shop, then open **Supplier submissions** in the Operator's second profile. Open the receipt, inspect its physical quantities/hash/destination/payment mode and confirm. Refresh while the worker is stopped to see the durable queue; start `npm run orders:worker` and reopen the same receipt for the recorded outcome. **Check this supplier order and payment** retrieves payment against the same ID. Revoke the shop grant in the owner profile and try the already-open form again: the server denies the request. Use fixtures for this walkthrough so no real order is released.
+
+Focused regression commands, after client generation:
+
+```powershell
+node --conditions=react-server --import tsx --test --test-concurrency=1 tests/supplier-order-provider.test.ts tests/supplier-orders-logging.test.ts tests/supplier-orders-migration.test.ts tests/supplier-orders.integration.test.ts
+```
+
+Verification for PP-034: final-source `npm run lint`, `npm run typecheck` and `npm run build` passed. **25 feature checks** passed (17 integration/migration/logging checks and 8 provider checks), plus **60 predecessor checks** across supplier capabilities/connections, order readiness, buyer proofs and receipt ingestion: **85 automated checks total**. The final-file regression uses an 86,604-byte base print, a separately signed-off 97,280-byte option limit and the actual 107,957-byte personalised production PNG. The base mapping remains eligible, but release review and confirmation block the larger final file before an intent or supplier POST is created. The disposable four-stage CLI walkthrough also passed.
+
+The production-build native browser run passed **14 checks**, including six responsive checks at 360px/1280px, with six screenshots and no browser errors. It used the actual separate orders-worker command, genuine receipt/mapping/proof records and the real private storage adapter against local fixture HTTP services. Three independent intents produced exactly three fixture supplier orders; timeout recovery and repeated checks did not add another create. Six file deliveries matched the approved hashes. Payment refresh retained the supplier ID and Etsy's undispatched state. Scoped grants, keyboard confirmation, cross-workspace denial and revocation from an open form passed. Browser, web server, worker, HTTP fixtures and disposable databases were cleaned up. No live supplier credentials, orders, charges, Etsy writes or live R2 operations were used. The full repository-wide test suite and live provider verification were not run; your working database was not migrated.
+
+Changed-file map: `lib/supplier-orders/` contains access, review, provider, exact-file capabilities and the durable worker; `components/supplier-orders/`, the workspace submission/access pages and their APIs provide the flow; seller layout/navigation and order/connection links expose it; `lib/order-readiness/data.ts` reads the separate supplier state; `scripts/orders-worker.mjs` services persisted intents; Prisma schema/migration, `next.config.ts`, focused fixtures/tests, `scripts/demo-supplier-orders.mjs`, its npm command and this documentation complete the change.
+
 ## Environment settings
 
 Use different databases **and different auth secrets** for local development, Railway development, and production. Keep each environment's secret stable across its own deployments/replicas. Do not copy `.env.local` or its example database credentials to Railway. Real environment files, generated Prisma Client, and database dumps are ignored by Git; `.env.example` contains placeholders/local examples only.

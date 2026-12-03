@@ -126,6 +126,8 @@ model Workspace {
   listings               Listing[]
   shops                  Shop[]
   orders                 Order[]
+  supplierFulfilmentGrants SupplierFulfilmentGrant[]
+  supplierSubmissionIntents SupplierSubmissionIntent[]
   marketplaceConnections MarketplaceConnection[]
   memberships            WorkspaceMembership[]
   invitations            WorkspaceInvitation[]
@@ -472,6 +474,8 @@ model Shop {
   @@map("shops")
   publicationSignoffs ListingPublicationSignoff[]
 
+  supplierFulfilmentGrants SupplierFulfilmentGrant[]
+  supplierSubmissionIntents SupplierSubmissionIntent[]
 }
 
 model Order {
@@ -498,6 +502,7 @@ model Order {
   @@index([ownerId], map: "orders_owner_idx")
   @@index([workspaceId], map: "orders_workspace_idx")
   @@map("orders")
+  supplierSubmission SupplierSubmissionIntent?
 }
 
 model MarketplaceConnection {
@@ -1401,6 +1406,7 @@ model ArtworkRender {
   @@unique([id, workspaceId], map: "artwork_renders_scope_key")
   @@index([status, nextAttemptAt, leaseExpiresAt], map: "artwork_renders_claim_idx")
   @@map("artwork_renders")
+  supplierSubmissionFiles SupplierSubmissionFile[]
 }
 
 model RenderJobItem {
@@ -3468,6 +3474,7 @@ model EtsyOrderTransaction {
   @@unique([workspaceId,externalShopId,transactionId],map:"etsy_order_transactions_external_key")
   @@index([receiptId],map:"etsy_order_transactions_receipt_idx")
   @@map("etsy_order_transactions")
+  supplierSubmissionFiles SupplierSubmissionFile[]
 }
 
 model OrderBuyerEvidence {
@@ -3730,4 +3737,111 @@ model BuyerProofReminder {
   @@unique([versionId,workspaceId],map:"buyer_proof_reminders_version_scope_key")
   @@index([status,dueAt],map:"buyer_proof_reminders_due_idx")
   @@map("buyer_proof_reminders")
+}
+
+
+// PP034 explicit, shop-scoped release authority and one irreversible supplier intent.
+model SupplierFulfilmentGrant {
+  id String @id @default(uuid()) @db.Uuid
+  workspaceId String @map("workspace_id")
+  shopId String @map("shop_id")
+  userId String @map("user_id")
+  action String @default("submit_orders") @db.VarChar(40)
+  expiresAt DateTime @map("expires_at") @db.Timestamptz(6)
+  reason String @db.VarChar(2000)
+  grantedById String @map("granted_by_id")
+  grantedByName String @map("granted_by_name")
+  requestKey String @map("request_key") @db.Uuid
+  revokedAt DateTime? @map("revoked_at") @db.Timestamptz(6)
+  revokedById String? @map("revoked_by_id")
+  revokedByName String? @map("revoked_by_name")
+  revokeReason String? @map("revoke_reason") @db.VarChar(2000)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  workspace Workspace @relation(fields:[workspaceId],references:[id],onDelete:NoAction,onUpdate:NoAction)
+  shop Shop @relation(fields:[shopId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+  intents SupplierSubmissionIntent[]
+  @@unique([id,workspaceId],map:"supplier_fulfilment_grants_scope_key")
+  @@unique([workspaceId,requestKey],map:"supplier_fulfilment_grants_request_key")
+  @@index([workspaceId,shopId,userId,expiresAt],map:"supplier_fulfilment_grants_access_idx")
+  @@map("supplier_fulfilment_grants")
+}
+model SupplierSubmissionIntent {
+  id String @id @default(uuid()) @db.Uuid
+  workspaceId String @map("workspace_id")
+  orderId String @unique @map("order_id")
+  shopId String @map("shop_id")
+  provider String @default("printshrimp") @db.VarChar(30)
+  externalReference String @unique @map("external_reference") @db.VarChar(80)
+  connectionId String @map("connection_id") @db.Uuid
+  connectionGeneration Int @map("connection_generation")
+  requesterId String @map("requester_id")
+  requesterName String @map("requester_name")
+  grantId String? @map("grant_id") @db.Uuid
+  requestKey String @map("request_key") @db.Uuid
+  reviewFingerprint String @map("review_fingerprint") @db.VarChar(64)
+  snapshot Json @db.JsonB
+  snapshotHash String @map("snapshot_hash") @db.VarChar(64)
+  status String @default("queued") @db.VarChar(30)
+  phase String @default("preflight") @db.VarChar(30)
+  sendStartedAt DateTime? @map("send_started_at") @db.Timestamptz(6)
+  supplierOrderId String? @map("supplier_order_id") @db.VarChar(100)
+  supplierStatus String? @map("supplier_status") @db.VarChar(100)
+  paymentStatus String @default("unknown") @map("payment_status") @db.VarChar(20)
+  lastConfirmedAt DateTime? @map("last_confirmed_at") @db.Timestamptz(6)
+  lastCheckedAt DateTime? @map("last_checked_at") @db.Timestamptz(6)
+  lastError String? @map("last_error") @db.VarChar(2000)
+  errorKind String? @map("error_kind") @db.VarChar(50)
+  leaseId String? @map("lease_id") @db.Uuid
+  leaseExpiresAt DateTime? @map("lease_expires_at") @db.Timestamptz(6)
+  attemptCount Int @default(0) @map("attempt_count")
+  nextAttemptAt DateTime @default(now()) @map("next_attempt_at") @db.Timestamptz(6)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  workspace Workspace @relation(fields:[workspaceId],references:[id],onDelete:NoAction,onUpdate:NoAction)
+  shop Shop @relation(fields:[shopId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+  order Order @relation(fields:[orderId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+  grant SupplierFulfilmentGrant? @relation(fields:[grantId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+  events SupplierSubmissionEvent[]
+  files SupplierSubmissionFile[]
+  @@unique([id,workspaceId],map:"supplier_submission_intents_scope_key")
+  @@unique([orderId,workspaceId],map:"supplier_submission_intents_order_scope_key")
+  @@unique([workspaceId,requestKey],map:"supplier_submission_intents_request_key")
+  @@unique([connectionId,supplierOrderId],map:"supplier_submission_intents_supplier_key")
+  @@index([status,nextAttemptAt],map:"supplier_submission_intents_queue_idx")
+  @@map("supplier_submission_intents")
+}
+model SupplierSubmissionEvent {
+  id String @id @default(uuid()) @db.Uuid
+  sequence BigInt @unique @default(autoincrement())
+  workspaceId String @map("workspace_id")
+  intentId String @map("intent_id") @db.Uuid
+  event String @db.VarChar(50)
+  actorId String @map("actor_id")
+  actorName String @map("actor_name")
+  data Json @db.JsonB
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  intent SupplierSubmissionIntent @relation(fields:[intentId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+  @@index([intentId,sequence],map:"supplier_submission_events_history_idx")
+  @@map("supplier_submission_events")
+}
+model SupplierSubmissionFile {
+  id String @id @default(uuid()) @db.Uuid
+  workspaceId String @map("workspace_id")
+  intentId String @map("intent_id") @db.Uuid
+  lineId String @map("line_id") @db.Uuid
+  renderId String @map("render_id") @db.Uuid
+  objectKey String @map("object_key") @db.VarChar(500)
+  checksum String @db.VarChar(64)
+  contentType String @map("content_type") @db.VarChar(80)
+  byteSize Int @map("byte_size")
+  width Int
+  height Int
+  tokenHash String @unique @map("token_hash") @db.VarChar(64)
+  expiresAt DateTime @map("expires_at") @db.Timestamptz(6)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  intent SupplierSubmissionIntent @relation(fields:[intentId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+  line EtsyOrderTransaction @relation(fields:[lineId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+  render ArtworkRender @relation(fields:[renderId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+  @@unique([intentId,lineId],map:"supplier_submission_files_line_key")
+  @@map("supplier_submission_files")
 }
