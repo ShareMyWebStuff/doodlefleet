@@ -2016,6 +2016,65 @@ Reproduce the focused regression run after `npm run db:generate`:
 node --conditions=react-server --import tsx --test --test-concurrency=1 tests/launch-checklist-policy.test.ts tests/launch-checklist-logging.test.ts tests/launch-checklist-migration.test.ts tests/launch-checklist.integration.test.ts
 ```
 
+## PP-031: Ingest paid orders and reconcile receipts
+
+Open **All orders** from the seller navigation in the active workspace. Owners can filter by shop, open a receipt and its distinct transaction lines, start or resume reconciliation and see the last successful reconciliation alongside any current failure. Operators, Reviewers, unrelated sellers and platform Admin without workspace-owner authority cannot read order evidence or queue shop reconciliation. The personal `/orders` entry opens the owner's workspace; shared routes remain explicit under `/workspaces/[workspaceId]/orders`.
+
+Order reads require additional, explicit merchant consent. On the selected shop's **Connections** page choose **Authorise order reads**, complete Etsy consent and confirm the verified shop. This requests `transactions_r` together with shop identification and that connection's existing approved scopes, preserving listing access. A deployment must already have actual app approval for the scope and record it in `ETSY_APP_APPROVED_SCOPES`; changing that setting alone does not grant merchant consent. Existing listing/import/publishing connections remain usable without order permission. Credentials remain encrypted and server-side.
+
+The read adapter follows the current official [receipt list operation](https://developers.etsy.com/documentation/reference/#operation/getShopReceipts), [single-receipt operation](https://developers.etsy.com/documentation/reference/#operation/getShopReceipt), [receipt transaction operation](https://developers.etsy.com/documentation/reference/#operation/getShopReceiptTransactionsByReceipt), [authentication scopes](https://developers.etsy.com/documentation/essentials/oauth2/) and [rate limits](https://developers.etsy.com/documentation/essentials/rate-limits/), checked against Etsy's [published OpenAPI schema](https://www.etsy.com/openapi/generated/oas/3.0.0.json). It uses GET, bounded receipt pagination and a fixed last-modified window sorted ascending. The transaction-by-receipt endpoint has no documented limit/offset, so the adapter requires its complete declared result count. Integer identifiers retain their source lexemes, and money retains its exact amount, divisor and currency. Documented nullable fields, fully/partially refunded states and zero-quantity evidence are handled explicitly. A zero-quantity or changed-identity line needs review.
+
+Scanning is intentionally unfiltered by paid status: a later cancellation/refund must still update a previously imported paid order. New unpaid receipts are skipped, while previously imported receipts remain reviewable. Each complete receipt and all of its transaction lines are saved atomically to the existing canonical Order and new receipt sidecars. Database uniqueness uses workspace, external shop and external receipt/transaction IDs. Different transactions sharing a SKU remain separate. A second local shop cannot duplicate or take over an existing external shop's receipt identity.
+
+Matching uses reviewed PP-027 shop/listing/variation links and exact, unambiguous catalogue evidence. It preserves missing identifiers and unmatched lines rather than guessing from a title. Matched artwork references identify their actual source; an unknown purchase-time master version stays unknown. Original purchase mappings and source snapshots remain retained. A changed source identity cannot automatically clear its review hold on a later retry. Existing PP-022 bundle OrderLine snapshots and legacy local orders remain intact; receipt-owned orders reject ordinary CRUD edits and deletion. Importing a receipt does not approve supplier mappings or submit fulfilment.
+
+The durable worker claims one safe page at a time, saves receipts before committing its page checkpoint and verifies the window's stable identifiers before advancing the shop cursor and last-success timestamp. An interrupted page is replayed idempotently; a changed page set restarts within bounded limits. Initial reconciliation covers available history from Etsy's supported lower timestamp. Later checks use a seven-day overlap, and **Check the complete receipt history** supports older missed receipts. Authorised connected shops are checked periodically, approximately every 15 minutes while a worker is running. Bounded retries honour Etsy retry delays. Failure evidence remains visible until a successful complete reconciliation. Unknown/removed receipts remain a check-needed outcome, with saved local lines preserved.
+
+This checkout has no existing verified Etsy order-event receiver. It uses the permitted pull plus the same current-receipt refresh operation for notification hints: event status is never accepted as order truth. The worker fetches the current receipt under the authorised connection before applying it. A cancellation is terminal for the canonical order, so an older paid snapshot cannot reopen it. Cancellation does not delete the historical lines, even when Etsy returns an empty current transaction list. Refund evidence remains separate. Buyer names, email, street addresses and messages are excluded from this slice's persisted receipt DTOs and logs.
+
+Changed-file map:
+
+- `lib/etsy-receipts/`: owner-scoped order reads, canonical ingestion/matching, durable reconciliation jobs, persisted cursors, checkpoint recovery, worker/runtime and HTTP errors.
+- `lib/etsy/receipt-provider.ts`, existing Etsy configuration/connection/command code, shop connection page/actions: documented GET operations, encrypted receipt sessions and explicit additional consent.
+- `app/(seller)/orders`, `app/(seller)/workspaces/[workspaceId]/orders`, `app/api/workspaces/[workspaceId]/orders` and `components/orders`: All orders, exact receipt/line review, job progress, retry and refresh.
+- Seller navigation/header/picker, Jobs and alerts entry, `next.config.ts`, `lib/data/resources.ts`: working routes, private request logging and receipt-owned order protections.
+- `prisma/schema.prisma` and `prisma/migrations/20261203030000_etsy_receipts/migration.sql`: six additive receipt/cursor/job/checkpoint/history tables, relations and scoped constraints; no replacement of legacy Order or bundle OrderLine records.
+- `scripts/orders-worker.mjs`, `scripts/render-worker.mjs`, `scripts/demo-etsy-receipts.mjs`, `package.json`, `tests/etsy-receipt*`, `tests/etsy-order-provider.test.ts` and fixture helpers: worker integration, the standalone order worker and disposable regression/recovery proof.
+
+Apply the supplied named migration; no migration-name prompt or database reset is required:
+
+```powershell
+npm run db:generate
+npm run db:migrate:deploy
+```
+
+For normal local operation, run the web app with `npm run dev`, then start the worker in another terminal:
+
+```powershell
+npm run orders:worker
+```
+
+`npm run orders:worker -- --once` executes one worker cycle. The existing `npm run render:worker` also processes these same receipt jobs; the standalone orders command does not require R2/image configuration. Workers share the PostgreSQL claim/checkpoint records and can safely run independently. A separate Railway worker service can use `npm run orders:worker` with the same database URL and existing server-side Etsy app/access/encryption settings as the web deployment. Retain the stable token encryption key, apply migrations before starting the new worker and keep app approval distinct from merchant consent. No new production secret names were added.
+
+The shortest fixture-only missed-receipt walkthrough is:
+
+```powershell
+npm run db:generate
+npm run demo:etsy-receipts -- --smoke
+```
+
+It creates its own disposable PostgreSQL cluster and real approved catalogue/import/connection fixtures. Concurrent requests and two workers converge on one receipt with Kingfisher quantity two and Botanical quantity one. A fixture429 interrupts the final page; earlier rows and the checkpoint survive without advancing last-success. Resuming the same job recovers the missing receipt exactly once and exposes its unmatched identifiers. Cancellation followed by an old paid-notification hint remains cancelled after a current-receipt fetch, with the original lines intact. All provider responses are local fixtures, live network calls are disabled, and the database is removed at the end. This walkthrough cannot place a supplier order or change a live Etsy shop.
+
+On the prepared disposable UI, choose **All orders**, filter CosyHousePrints, select **Reconcile**, and open the saved job. Leave and reopen it to see persisted progress. After the fixture worker runs, open the receipt and verify the two separate quantities and original identifiers. Simulate the page failure in the fixture, observe the unchanged last-success and current failure, then select **Resume saved reconciliation**. The missed receipt should appear once; its unmatched line links to the existing listing/variation review journey.
+
+Verification for PP-031: **21** focused ingestion/policy/migration/recovery checks, **17** receipt-provider/consent checks and **101** existing regression checks passed. The production-build native browser run passed **17** checks with seven screenshots, keyboard/360px/desktop use, no browser errors and 55 fixture GETs with no provider writes. The four-stage disposable CLI walkthrough passed and removed its database. Coverage includes crash recovery across both leases, stable timestamp verification, fair scheduling after ten ungranted shops, whole-receipt rollback, legacy history preservation, safe configuration/credential failures and retry delays longer than a day. Repository lint, typecheck and build passed. The full repository-wide test suite was not run; the relevant suites above were run. Live merchant credentials, purchases, supplier submissions and live Etsy changes were deliberately excluded.
+
+Reproduce the focused checks after `npm run db:generate`:
+
+```powershell
+node --conditions=react-server --import tsx --test --test-concurrency=1 tests/etsy-order-provider.test.ts tests/etsy-receipt-policy.test.ts tests/etsy-receipt-logging.test.ts tests/etsy-receipt-migration.test.ts tests/etsy-receipt.integration.test.ts tests/etsy-receipt-recovery.test.ts
+```
+
 ## Environment settings
 
 Use different databases **and different auth secrets** for local development, Railway development, and production. Keep each environment's secret stable across its own deployments/replicas. Do not copy `.env.local` or its example database credentials to Railway. Real environment files, generated Prisma Client, and database dumps are ignored by Git; `.env.example` contains placeholders/local examples only.

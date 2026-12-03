@@ -456,6 +456,7 @@ model Shop {
   etsyEvents EtsyConnectionEvent[]
   supplierFulfilment SupplierShopFulfilment?
   launchPilots LaunchPilot[]
+  receiptCursor EtsyReceiptCursor?
   supplierConnectionEvents SupplierConnectionEvent[]
   mediaPacks MediaPack[]
   productLinks ProductListingLink[]
@@ -488,6 +489,7 @@ model Order {
   shop      Shop     @relation(fields: [shopId, workspaceId], references: [id, workspaceId], onDelete: NoAction, onUpdate: NoAction)
   listing   Listing? @relation(fields: [listingId, workspaceId], references: [id, workspaceId], onDelete: NoAction, onUpdate: NoAction)
   lines OrderLine[]
+  etsyReceipt EtsyOrderReceipt?
 
   @@unique([id, workspaceId], map: "orders_scope_key")
   @@index([ownerId], map: "orders_owner_idx")
@@ -1246,6 +1248,7 @@ model Artwork {
   versions ArtworkVersion[]
   printPreparations PrintPreparation[]
   products Product[]
+  receiptTransactions EtsyOrderTransaction[]
 
   @@unique([id, workspaceId], map: "artworks_scope_key")
   @@index([workspaceId, updatedAt], map: "artworks_workspace_updated_idx")
@@ -1305,6 +1308,7 @@ model ArtworkVersion {
   printRevisions PrintRevision[]
   mockupTests MockupTestArtwork[]
   setComponents ProductSetComponent[]
+  receiptTransactions EtsyOrderTransaction[]
 
   @@unique([artworkId, number], map: "artwork_versions_number_key")
   @@unique([uploadId, artworkId, workspaceId], map: "artwork_versions_upload_scope_key")
@@ -2089,6 +2093,7 @@ model Product {
   listingEditors ListingEditorState[]
   etsyExternalListings EtsyExternalListing[]
   etsyExternalVariations EtsyExternalVariation[]
+  receiptTransactions EtsyOrderTransaction[]
 
   @@unique([id, workspaceId], map: "products_scope_key")
   @@unique([workspaceId, requestKey], map: "products_request_key")
@@ -2122,6 +2127,7 @@ model ProductVariant {
   pricingProfiles PricingProfile[]
 
   etsyExternalVariations EtsyExternalVariation[]
+  receiptTransactions EtsyOrderTransaction[]
 
   @@unique([id, productId, workspaceId], map: "product_variants_scope_key")
   @@unique([workspaceId, sku], map: "product_variants_sku_key")
@@ -3286,6 +3292,190 @@ model LaunchSignoff {
   @@unique([pilotId,number],map:"launch_signoffs_number_key")
   @@unique([workspaceId,requestKey],map:"launch_signoffs_request_key")
   @@map("launch_signoffs")
+}
+
+model EtsyReceiptCursor {
+  shopId String @id @map("shop_id")
+  workspaceId String @map("workspace_id")
+  externalShopId String @map("external_shop_id") @db.VarChar(80)
+  etsyUserId String @map("etsy_user_id") @db.VarChar(80)
+  connectionId String @map("connection_id")
+  connectionGeneration Int @map("connection_generation")
+  activeJobId String? @unique @map("active_job_id") @db.Uuid
+  coveredThrough DateTime? @map("covered_through") @db.Timestamptz(6)
+  lastSuccessfulReconciliation DateTime? @map("last_successful_reconciliation") @db.Timestamptz(6)
+  nextCheckAt DateTime @default(now()) @map("next_check_at") @db.Timestamptz(6)
+  retryAfter DateTime? @map("retry_after") @db.Timestamptz(6)
+  lastError String? @map("last_error") @db.VarChar(2000)
+  errorKind String? @map("error_kind") @db.VarChar(40)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  shop Shop @relation(fields:[shopId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+  activeJob EtsyReceiptJob? @relation("ReceiptActiveJob",fields:[activeJobId],references:[id],onDelete:NoAction,onUpdate:NoAction)
+  jobs EtsyReceiptJob[] @relation("ReceiptCursorJobs")
+  receipts EtsyOrderReceipt[]
+  @@unique([shopId,workspaceId],map:"etsy_receipt_cursors_shop_scope_key")
+  @@unique([workspaceId,externalShopId],map:"etsy_receipt_cursors_external_shop_key")
+  @@index([nextCheckAt],map:"etsy_receipt_cursors_due_idx")
+  @@map("etsy_receipt_cursors")
+}
+
+model EtsyReceiptJob {
+  id String @id @default(uuid()) @db.Uuid
+  workspaceId String @map("workspace_id")
+  shopId String @map("shop_id")
+  mode String @db.VarChar(16)
+  source String @db.VarChar(20)
+  receiptId String? @map("receipt_id") @db.VarChar(80)
+  externalShopId String @map("external_shop_id") @db.VarChar(80)
+  externalShopName String @map("external_shop_name") @db.VarChar(200)
+  etsyUserId String @map("etsy_user_id") @db.VarChar(80)
+  connectionId String @map("connection_id")
+  connectionGeneration Int @map("connection_generation")
+  status String @default("queued") @db.VarChar(24)
+  phase String @default("ingesting") @db.VarChar(24)
+  windowStart DateTime @map("window_start") @db.Timestamptz(6)
+  windowEnd DateTime @map("window_end") @db.Timestamptz(6)
+  scanEpoch Int @default(1) @map("scan_epoch")
+  nextOffset Int @default(0) @map("next_offset")
+  expectedCount Int? @map("expected_count")
+  pageCount Int @default(0) @map("page_count")
+  processedCount Int @default(0) @map("processed_count")
+  skippedUnpaidCount Int @default(0) @map("skipped_unpaid_count")
+  restartCount Int @default(0) @map("restart_count")
+  attemptCount Int @default(0) @map("attempt_count")
+  retryAttempt Int @default(0) @map("retry_attempt")
+  leaseId String? @map("lease_id") @db.Uuid
+  leaseExpiresAt DateTime? @map("lease_expires_at") @db.Timestamptz(6)
+  nextAttemptAt DateTime @default(now()) @map("next_attempt_at") @db.Timestamptz(6)
+  lastError String? @map("last_error") @db.VarChar(2000)
+  errorKind String? @map("error_kind") @db.VarChar(40)
+  unavailableReceiptId String? @map("unavailable_receipt_id") @db.VarChar(80)
+  requestKey String @map("request_key") @db.Uuid
+  requesterId String @map("requester_id")
+  requesterName String @map("requester_name")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  completedAt DateTime? @map("completed_at") @db.Timestamptz(6)
+  cursor EtsyReceiptCursor @relation("ReceiptCursorJobs",fields:[shopId,workspaceId],references:[shopId,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+  activeForCursor EtsyReceiptCursor? @relation("ReceiptActiveJob")
+  pages EtsyReceiptPage[]
+  observations EtsyReceiptObservation[]
+  @@unique([id,workspaceId],map:"etsy_receipt_jobs_scope_key")
+  @@unique([workspaceId,requestKey],map:"etsy_receipt_jobs_request_key")
+  @@index([status,nextAttemptAt,createdAt],map:"etsy_receipt_jobs_claim_idx")
+  @@index([shopId,mode,status],map:"etsy_receipt_jobs_shop_mode_idx")
+  @@map("etsy_receipt_jobs")
+}
+
+model EtsyReceiptPage {
+  id String @id @default(uuid()) @db.Uuid
+  workspaceId String @map("workspace_id")
+  jobId String @map("job_id") @db.Uuid
+  scanEpoch Int @map("scan_epoch")
+  phase String @db.VarChar(24)
+  offset Int
+  providerCount Int @map("provider_count")
+  nextOffset Int? @map("next_offset")
+  entries Json @db.JsonB
+  fingerprint String @db.VarChar(64)
+  committedAt DateTime @default(now()) @map("committed_at") @db.Timestamptz(6)
+  job EtsyReceiptJob @relation(fields:[jobId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+  @@unique([jobId,scanEpoch,phase,offset],map:"etsy_receipt_pages_checkpoint_key")
+  @@index([jobId,scanEpoch,phase],map:"etsy_receipt_pages_pass_idx")
+  @@map("etsy_receipt_pages")
+}
+
+model EtsyOrderReceipt {
+  id String @id @default(uuid()) @db.Uuid
+  workspaceId String @map("workspace_id")
+  shopId String @map("shop_id")
+  orderId String @unique @map("order_id")
+  externalShopId String @map("external_shop_id") @db.VarChar(80)
+  receiptId String @map("receipt_id") @db.VarChar(80)
+  sellerUserId String @map("seller_user_id") @db.VarChar(80)
+  purchaseAt DateTime @map("purchase_at") @db.Timestamptz(6)
+  sourceUpdatedAt DateTime @map("source_updated_at") @db.Timestamptz(6)
+  status String @db.VarChar(30)
+  etsyStatus String @map("etsy_status") @db.VarChar(100)
+  isPaid Boolean @map("is_paid")
+  isShipped Boolean @map("is_shipped")
+  countryIso String? @map("country_iso") @db.VarChar(2)
+  totals Json @db.JsonB
+  refunds Json @db.JsonB
+  originalSnapshot Json @map("original_snapshot") @db.JsonB
+  currentSnapshot Json @map("current_snapshot") @db.JsonB
+  sourceHash String @map("source_hash") @db.VarChar(64)
+  canceledAt DateTime? @map("canceled_at") @db.Timestamptz(6)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  lastSeenAt DateTime @default(now()) @map("last_seen_at") @db.Timestamptz(6)
+  cursor EtsyReceiptCursor @relation(fields:[shopId,workspaceId],references:[shopId,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+  order Order @relation(fields:[orderId],references:[id],onDelete:NoAction,onUpdate:NoAction)
+  transactions EtsyOrderTransaction[]
+  observations EtsyReceiptObservation[]
+  @@unique([id,workspaceId],map:"etsy_order_receipts_scope_key")
+  @@unique([workspaceId,externalShopId,receiptId],map:"etsy_order_receipts_external_key")
+  @@index([workspaceId,shopId,purchaseAt],map:"etsy_order_receipts_shop_purchase_idx")
+  @@map("etsy_order_receipts")
+}
+
+model EtsyOrderTransaction {
+  id String @id @default(uuid()) @db.Uuid
+  workspaceId String @map("workspace_id")
+  receiptId String @map("receipt_id") @db.Uuid
+  externalShopId String @map("external_shop_id") @db.VarChar(80)
+  transactionId String @map("transaction_id") @db.VarChar(80)
+  externalListingId String? @map("external_listing_id") @db.VarChar(80)
+  externalVariationId String? @map("external_variation_id") @db.VarChar(80)
+  sku String? @db.VarChar(256)
+  title String @db.VarChar(2000)
+  quantity Int
+  purchaseAt DateTime @map("purchase_at") @db.Timestamptz(6)
+  paidAt DateTime? @map("paid_at") @db.Timestamptz(6)
+  price Json @db.JsonB
+  shippingCost Json? @map("shipping_cost") @db.JsonB
+  isDigital Boolean @map("is_digital")
+  variations Json @db.JsonB
+  productData Json @map("product_data") @db.JsonB
+  originalSnapshot Json @map("original_snapshot") @db.JsonB
+  currentSnapshot Json @map("current_snapshot") @db.JsonB
+  sourceHash String @map("source_hash") @db.VarChar(64)
+  mappingStatus String @map("mapping_status") @db.VarChar(30)
+  mappingReason String? @map("mapping_reason") @db.VarChar(1000)
+  listingId String? @map("listing_id")
+  productId String? @map("product_id") @db.Uuid
+  variantId String? @map("variant_id") @db.Uuid
+  artworkId String? @map("artwork_id")
+  artworkVersionId String? @map("artwork_version_id") @db.Uuid
+  mappingSnapshot Json? @map("mapping_snapshot") @db.JsonB
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  receipt EtsyOrderReceipt @relation(fields:[receiptId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+  product Product? @relation(fields:[productId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+  variant ProductVariant? @relation(fields:[variantId,productId,workspaceId],references:[id,productId,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+  artwork Artwork? @relation(fields:[artworkId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+  artworkVersion ArtworkVersion? @relation(fields:[artworkVersionId,artworkId,workspaceId],references:[id,artworkId,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+  @@unique([workspaceId,externalShopId,transactionId],map:"etsy_order_transactions_external_key")
+  @@index([receiptId],map:"etsy_order_transactions_receipt_idx")
+  @@map("etsy_order_transactions")
+}
+
+model EtsyReceiptObservation {
+  id String @id @default(uuid()) @db.Uuid
+  workspaceId String @map("workspace_id")
+  receiptId String @map("receipt_id") @db.Uuid
+  jobId String @map("job_id") @db.Uuid
+  sourceHash String @map("source_hash") @db.VarChar(64)
+  sourceUpdatedAt DateTime @map("source_updated_at") @db.Timestamptz(6)
+  data Json @db.JsonB
+  actorId String @map("actor_id")
+  actorName String @map("actor_name")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  receipt EtsyOrderReceipt @relation(fields:[receiptId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+  job EtsyReceiptJob @relation(fields:[jobId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+  @@unique([receiptId,sourceHash],map:"etsy_receipt_observations_version_key")
+  @@index([receiptId,createdAt],map:"etsy_receipt_observations_history_idx")
+  @@map("etsy_receipt_observations")
 }
 
 model EtsyExternalVariation {

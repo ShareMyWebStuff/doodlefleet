@@ -113,6 +113,7 @@ function parseInput(resource: ResourceName, input: unknown, partial: boolean): F
 }
 
 function databaseError(error: unknown): never {
+  if (error instanceof Error && error.message.includes("Imported Etsy orders are read-only outside reconciliation")) throw new ResourceError("Imported Etsy orders are read-only outside reconciliation. Refresh them through Orders instead.", 409);
   if (error instanceof WorkspaceAccessError) throw new ResourceError(error.message, error.status);
   const code = error && typeof error === "object" && "code" in error ? error.code : undefined;
   if (code === "P2003") throw new ResourceError("Related record is unavailable, or this record is still in use.", 409);

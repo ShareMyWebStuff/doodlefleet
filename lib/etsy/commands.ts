@@ -3,8 +3,8 @@ import "server-only";
 import { WorkspaceAccessError, type WorkspaceActor } from "@/lib/workspaces/access";
 import { getEtsyConnectionService } from "@/lib/etsy/runtime";
 
-export type EtsyConnectionCommand = "start" | "confirm" | "check" | "disconnect";
-const allowed: Record<EtsyConnectionCommand, readonly string[]> = { start: [], confirm: ["attemptId"], check: [], disconnect: [] };
+export type EtsyConnectionCommand = "start" | "start_orders" | "confirm" | "check" | "disconnect";
+const allowed: Record<EtsyConnectionCommand, readonly string[]> = { start: [], start_orders: [], confirm: ["attemptId"], check: [], disconnect: [] };
 export function etsyConnectionCommand(value: unknown): EtsyConnectionCommand {
   if (typeof value !== "string" || !Object.hasOwn(allowed, value)) throw new WorkspaceAccessError(400, "Choose a supported connection action.");
   return value as EtsyConnectionCommand;
@@ -17,6 +17,7 @@ export async function executeEtsyConnectionCommand(actor: WorkspaceActor, sessio
   const service = getEtsyConnectionService();
   switch (action) {
     case "start": return service.start(actor, workspaceId, shopId, sessionId);
+    case "start_orders": return service.startReceiptConsent(actor, workspaceId, shopId, sessionId);
     case "confirm": return service.confirm(actor, workspaceId, shopId, sessionId, { attemptId: object.attemptId });
     case "check": return service.check(actor, workspaceId, shopId);
     case "disconnect": return service.disconnect(actor, workspaceId, shopId);

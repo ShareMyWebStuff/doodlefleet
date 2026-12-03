@@ -19,7 +19,7 @@ export async function updateEtsyConnection(_previous: EtsyActionState, form: For
     const session = await requireSession();
     action = etsyConnectionCommand(form.get("action"));
     const result = await executeEtsyConnectionCommand(session.user, session.session.id, workspaceId, shopId, { action, ...(action === "confirm" ? { attemptId: form.get("attemptId") } : {}) });
-    if (action === "start" && result && "authorizationUrl" in result) authorizationUrl = result.authorizationUrl;
+    if ((action === "start" || action === "start_orders") && result && "authorizationUrl" in result) authorizationUrl = result.authorizationUrl;
   } catch (error) {
     if (error instanceof AuthError || error instanceof WorkspaceAccessError || error instanceof EtsyConfigurationError || error instanceof EtsyProviderError) return { error: error.message };
     return { error: "The Etsy connection could not be updated. Please try again." };
