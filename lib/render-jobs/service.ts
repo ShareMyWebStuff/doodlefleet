@@ -9,6 +9,7 @@ import { normalizePreviewSettings, renderPage, type PreviewSettings } from "@/li
 import { normalizePrintRenderSettings, computePrintGeometry, type PrintRenderSettings } from "@/lib/prints/geometry";
 import { PREVIEW_RENDERER_VERSION } from "@/lib/render-jobs/renderer";
 import { normalizeSceneRenderSettings, type SceneRenderSettings } from "@/lib/scenes/settings";
+import { isBuyerProofRender, BUYER_PROOF_PRODUCTION_KIND, BUYER_PROOF_PREVIEW_KIND } from "@/lib/buyer-proofs/render-settings";
 import { assertWorkspacePermission, getVerifiedWorkspaceActor, withWorkspaceAccess, WorkspaceAccessError, type WorkspaceAccess, type WorkspaceActor } from "@/lib/workspaces/access";
 
 const inputInclude = { artwork: { select: { id: true, title: true } } } as const;
@@ -69,6 +70,7 @@ async function detail(row: StoredJob, access: WorkspaceAccess, transaction: Pris
   }), permissions: { canQueue: true } };
 }
 function sceneAccess(row: StoredJob, access: WorkspaceAccess, operation: "read" | "render" = "read") {
+  if (row.items.some((item) => isBuyerProofRender(item.render.settings))) throw new WorkspaceAccessError(403, "Use the private Proof queue to inspect or retry buyer files.");
   if (row.items.some((item) => (item.render.settings as Record<string, unknown>).kind === "scene")) assertWorkspacePermission(access, operation === "read" ? "scenes:read" : "scenes:render");
 }
 function hash(value: string) { return createHash("sha256").update(value).digest("hex"); }
@@ -117,8 +119,11 @@ export function createRenderJobService(configuration: { database: PrismaClient; 
     async list(actor: WorkspaceActor, workspaceId: string, input: { page?: number | string } = {}) {
       const page = renderPage(input.page);
       return withWorkspaceAccess(database, actor, workspaceId, "artwork:read", async (transaction, access) => {
-        const total = await transaction.renderJob.count({ where: { workspaceId } });
-        const rows = await transaction.renderJob.findMany({ where: { workspaceId }, include: jobInclude, orderBy: [{ createdAt: "desc" }, { id: "desc" }], take: 20, skip: (page - 1) * 20 });
+        // Buyer proof jobs contain private order work. Artwork membership is
+        // intentionally insufficient, including for aggregate job counts.
+        const where: Prisma.RenderJobWhereInput = { workspaceId, items: { none: { render: { OR: [{ settings: { path: ["kind"], equals: BUYER_PROOF_PRODUCTION_KIND } }, { settings: { path: ["kind"], equals: BUYER_PROOF_PREVIEW_KIND } }] } } } };
+        const total = await transaction.renderJob.count({ where });
+        const rows = await transaction.renderJob.findMany({ where, include: jobInclude, orderBy: [{ createdAt: "desc" }, { id: "desc" }], take: 20, skip: (page - 1) * 20 });
         for (const row of rows) sceneAccess(row, access);
         return { access, total, page, pageSize: 20, records: rows.map(summary) };
       });

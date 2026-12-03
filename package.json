@@ -26,6 +26,7 @@
     "render:worker": "node --conditions=react-server --import tsx scripts/render-worker.mjs",
     "test": "prisma generate --config prisma7.config.ts && node --conditions=react-server --import tsx --test --test-concurrency=1 tests/*.test.ts",
     "demo:supplier-connections": "node --conditions=react-server --import tsx scripts/demo-supplier-connections.mjs",
+    "demo:buyer-proofs": "node --conditions=react-server --import tsx scripts/demo-buyer-proofs.mjs",
     "demo:order-readiness": "node --conditions=react-server --import tsx scripts/demo-order-readiness.mjs",
     "demo:etsy-receipts": "node --conditions=react-server --import tsx scripts/demo-etsy-receipts.mjs",
     "demo:etsy-imports": "node --conditions=react-server --import tsx scripts/demo-etsy-imports.mjs",

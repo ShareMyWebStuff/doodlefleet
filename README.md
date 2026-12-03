@@ -2119,6 +2119,61 @@ Verification for PP-032: **20** new core checks, **7** private-provider checks, 
 
 Changed-file map: the existing order page plus `components/orders/readiness*.tsx`; scoped readiness/buyer/assignment/proof API routes under the existing order URL; `lib/order-readiness/`; opt-in Etsy private details provider/session and sanitisation; transaction-safe PP-019/023/064 checks; private order-task guards in the task/Home paths; Prisma schema/migration; focused fixture, integration, policy, provider, logging and migration tests; and `scripts/demo-order-readiness.mjs`/its npm command.
 
+## PP-033: Buyer proof and immutable production file
+
+Open **Proof queue** in the signed-in seller menu, or follow **Open this line in Proof queue** from an imported receipt. The queue stays in `/workspaces/[workspaceId]/proofs`; each entry opens its exact transaction line. Only the verified workspace owner can prepare proofs, read private order evidence, share links, reopen a correction or retrieve production files. Operator, Reviewer and platform Admin grants alone do not expose buyer wording or files.
+
+The existing `npm run render:worker` processes two durable jobs per proof version. First it composites the exact purchase-time PP-019 approved print and confirmed buyer text using the retained font, placement, crop and border. For physical purchases it also compares the retained purchased variant size with the approved print settings; an A4 template cannot produce an A3 SKU file, and missing physical specifications remain held. It then reads that stored full-resolution PNG and derives the buyer preview from those exact bytes. Both jobs retain their immutable source and version references, bounded retries and lease recovery. Generic artwork jobs cannot expose these private renders through lists, counts, retries or file URLs, including to otherwise-authorised artwork Operators. Use the private Proof queue for progress and retry. Superseded or cancelled work cannot replace the current version.
+
+Sharing is deliberately explicit and works without marketplace messaging credentials:
+
+1. Inspect the completed proof. Choose **Prepare private buyer link**, a 1-168 hour expiry and a reference identifying the permitted channel/order conversation.
+2. Copy the returned link and send it to this buyer through that permitted channel. PeppyPress makes no marketplace-message or email call. The raw token exists only in this response/browser memory and in the link fragment; PostgreSQL stores its hash. A replacement link revokes the previous link.
+3. Choose **Confirm I sent this link now** and record the sent-message reference. This confirmation activates the buyer link and starts the agreed reminder timing. Preparing, opening or refreshing a proof does not count as sending it.
+4. The buyer opens the link, inspects the preview and explicitly confirms **Approve this exact version** or **Request changes** with a comment. Merely opening the page records no decision.
+
+The capability is in `#token=...`, never the request path or query. The public page sends it only in bounded JSON POST bodies to the scoped view/preview/decision endpoints. These routes use private/no-store responses, no-referrer and development-log exclusions. The buyer gets only this version's preview and wording, not addresses, sibling lines, workspace records or the production download. Consent is identified as a buyer decision via the exact scoped private link; this is not an authenticated buyer account or a decision made by an ordinary workspace task.
+
+A decision is unique per proof version and atomically records the server timestamp, exact private production reference and SHA-256. Submission rechecks link expiry, intended line/version, current owner authority, cancellation, current inputs and render identity. Conflicting decisions and stale/superseded links cannot approve a correction. Approving twice returns the original outcome. Private file reads verify the bytes against the stored hash.
+
+When a buyer requests changes, correct the wording on the linked order and generate the next version. A seller can also **Reopen correction and hold this line** after approval. Earlier files and decisions remain retrievable as history. This creates a current proof hold immediately and invalidates the old link; a new render needs a new buyer decision. The PP-019 revision allowance and reminder hours come from the version effective at purchase. Exhausted revisions block another render and explain that extra work needs agreement; editing today's policy cannot rewrite the purchased allowance. Starting this explicit proof workflow requires a buyer decision even if the original policy made proofs optional; ordinary lines outside this workflow retain their existing policy behaviour.
+
+PP-032 re-evaluates every other readiness condition independently. An approved proof cannot clear funding, mapping, address, payment or cancellation holds, and the former manual proof-evidence action cannot approve a managed production proof. The future fulfilment integration can call `fulfilmentReference(actor, workspaceId, lineId)` to obtain the exact current approved version, render reference and hash, then `productionFile(...)` to retrieve verified bytes. It must separately call the fresh PP-032 release-eligibility check before submitting anything. Retrieving the file never submits an order.
+
+Reminders are owner follow-up notifications, not unpermitted automatic buyer messages. The first confirmed send fixes one due time per proof version using the purchase policy (for example, 48 hours after proof sent); replacement links do not restart it. The existing render worker processes the durable reminder record. The default adapter records an in-app **reminder due** event visible on the private proof history. An injected notification adapter must honour its stable idempotency key; local fixtures simulate a lost delivery response and prove retries do not deliver twice. Decisions, corrections, supersession, expired links and cancellation suppress pending reminders. Failed delivery retains a safe error and has bounded automatic retries.
+
+### Migration and shortest fixture walkthrough
+
+The named additive migration is `20261203050000_buyer_proofs`. It adds line state, immutable proof versions/decisions/events, hashed links and one durable reminder per version. It extends render-kind constraints for production files and their previews. Existing PP-032 receipt, buyer evidence, hold/task history and manual proof records are preserved. For your local app database:
+
+```powershell
+npm run db:migrate:deploy
+npm run db:generate
+npm run dev
+# Separate terminal, using the same database/private storage configuration:
+npm run render:worker
+```
+
+No new provider credential is needed. Production uses the existing private R2 environment and stable `BETTER_AUTH_URL` (HTTPS for a deployed buyer link). The private storage adapter accepts `buyer-proof-files/` and `buyer-proof-previews/` prefixes in the same private bucket; browser upload URLs cannot write those immutable keys. Use the existing Railway render-worker service and command. The worker also services its existing persisted jobs, so use the disposable command below for verification without any live provider operations.
+
+```powershell
+npm run demo:buyer-proofs -- --smoke
+```
+
+This creates and deletes its own PostgreSQL database, keeps genuine print bytes in local test storage and captures notifications in memory. It walks through **Elodie version 1 -> requested accent correction -> version 2 with Élodie -> stale version 1 rejected -> duplicate version 2 approval -> retrieved production checksum verified -> reopened line held while its sibling remains ready**. It exercises the purchased revision limit and reminder suppression. No Etsy, buyer-email, supplier, payment or live R2 credentials are used.
+
+Focused tests:
+
+```powershell
+node --conditions=react-server --import tsx --test --test-concurrency=1 tests/buyer-proof-renderer.test.ts tests/buyer-proofs-logging.test.ts tests/buyer-proofs-migration.test.ts tests/buyer-proofs.integration.test.ts
+```
+
+Verification for PP-033: **21** final feature checks passed (including the actual R2 adapter, genuine PP-032 migration/preservation/replay/schema comparison and 13 order-line journeys plus their parent test). **63** predecessor checks, **8** existing personalisation renderer checks and **5** existing R2 storage checks also passed: **97 automated checks total**. Coverage includes independent funding holds after buyer approval, reopening during a blocked file read, A3/A4 mismatch rejection before queue creation, and conditional immutable writes for both proof prefixes. Lint, typecheck and production build passed. The disposable four-stage CLI walkthrough passed.
+
+The production-build native browser run passed **18 journey/security checks plus 8 viewport checks** at 360px/1280px, with eight screenshots and no browser errors. It used the real separate render-worker command and real storage adapter against local HTTP storage, recorded one reminder for one due time, verified one version-2 approval after duplicate clicks and compared the downloaded production bytes with the fulfilment hash. Its eight fixture Etsy GETs made no provider writes; supplier call counts stayed unchanged. Chrome, Next, worker, bridge and private database were removed. The first browser attempts exposed and then verified the fix for an additional final-key allowlist in the production storage adapter; the new fake-SDK regression prevents recurrence. The full repository-wide suite and live R2/provider/buyer-message verification were not run. Your working database was not migrated during these fixture checks.
+
+Changed-file map: `lib/buyer-proofs/` holds the domain, private file lookups and render source/settings; `lib/personalisation/renderer.ts` reuses the exact glyph layout for full-resolution files; `lib/render-jobs/{worker,service}.ts`, private storage and `scripts/render-worker.mjs` extend the existing worker; `lib/order-readiness/` integrates current proof holds; `components/buyer-proofs/`, the scoped queue/detail/public pages and their APIs provide the seller/buyer journey; the seller header/navigation/workspace picker and order detail link expose it; `next.config.ts` protects private requests; Prisma schema/migration, fixture/regression tests, the disposable demo, npm command and this documentation complete verification.
+
 ## Environment settings
 
 Use different databases **and different auth secrets** for local development, Railway development, and production. Keep each environment's secret stable across its own deployments/replicas. Do not copy `.env.local` or its example database credentials to Railway. Real environment files, generated Prisma Client, and database dumps are ignored by Git; `.env.example` contains placeholders/local examples only.

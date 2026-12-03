@@ -112,6 +112,37 @@ export async function validatePersonalisationWording(snapshot: import("@/lib/per
   return { valid: measured.result.valid, issues: measured.result.errors.map((issue) => issue.message) };
 }
 
+/** Full-resolution rendering uses the very same verified outlines and layout as
+ * the purchase-time design. Buyer previews must be resized from these bytes,
+ * never generated independently from sample text. */
+export async function renderPersonalisationProduction(configuration: { base: Buffer; snapshot: import("@/lib/personalisation/policy").PersonalisationSnapshot; text: string }): Promise<{ bytes: Buffer; contentType: "image/png"; byteSize: number; width: number; height: number; sha256: string; hasAlpha: boolean }> {
+  try {
+    const { base, snapshot, text } = configuration;
+    if (!Buffer.isBuffer(base) || base.length < 3 || base.length > ARTWORK_MAX_BYTES) throw new PersonalisationRenderError("The purchased approved print is outside the private file limit.");
+    if (createHash("sha256").update(base).digest("hex") !== snapshot.print.checksum) throw new PersonalisationRenderError("The purchased approved print failed its exact-byte integrity check.");
+    const png = base.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]));
+    const jpeg = base[0] === 255 && base[1] === 216 && base[2] === 255;
+    if (!png && !jpeg) throw new PersonalisationRenderError("The purchased approved print must be a complete PNG or JPEG file.");
+    const verified = await validatePrintOutput(base, png ? "image/png" : "image/jpeg");
+    if (verified.width !== snapshot.print.width || verified.height !== snapshot.print.height) throw new PersonalisationRenderError("The purchased print dimensions differ from the agreed design.");
+    const validation = await validatePersonalisationWording(snapshot, text);
+    if (!validation.valid) throw new PersonalisationRenderError("The buyer wording does not fit the purchase-time design. Correct the wording before rendering a production file.");
+    const field = normalizePersonalisationFields([snapshot.field], snapshot.print)[0];
+    const layout = await layoutPersonalisationField(field, text);
+    const svg = Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${verified.width}" height="${verified.height}" viewBox="0 0 ${verified.width} ${verified.height}">${layout.outlines}</svg>`);
+    const metadata = await sharp(base).metadata();
+    const bytes = await sharp(base, { failOn: "warning", limitInputPixels: 200_000_000, limitInputChannels: 5, sequentialRead: true })
+      .composite([{ input: svg }]).withMetadata({ density: metadata.density ?? 300 })
+      .png({ compressionLevel: 9, palette: false, progressive: false, adaptiveFiltering: false }).timeout({ seconds: 90 }).toBuffer();
+    if (bytes.length > ARTWORK_MAX_BYTES) throw new PersonalisationRenderError("The personalised production file exceeds the 100 MiB private file limit.");
+    const output = await sharp(bytes).metadata();
+    return { bytes, contentType: "image/png", byteSize: bytes.length, width: verified.width, height: verified.height, sha256: createHash("sha256").update(bytes).digest("hex"), hasAlpha: output.hasAlpha === true };
+  } catch (error) {
+    if (error instanceof PersonalisationRenderError) throw error;
+    throw new PersonalisationRenderError("The exact purchased print and buyer wording could not be rendered. Retained versions have not been replaced.");
+  }
+}
+
 export async function renderPersonalisationPreview(configuration: { base: Buffer; fields: PersonalisationField[] }): Promise<PersonalisationPreviewResult> {
   if (active) throw new PersonalisationBusyError(); active = true;
   try {

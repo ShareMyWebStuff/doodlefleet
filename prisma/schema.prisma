@@ -1394,6 +1394,8 @@ model ArtworkRender {
   sceneLinks SceneRevision[]
   sceneInspections SceneInspection[]
   sceneDecisions SceneDecision[]
+  buyerProofProductions BuyerProofVersion[] @relation("BuyerProofProduction")
+  buyerProofPreviews BuyerProofVersion[] @relation("BuyerProofPreview")
 
   @@unique([workspaceId, inputVersionId, settingsHash, rendererVersion], map: "artwork_renders_logical_key")
   @@unique([id, workspaceId], map: "artwork_renders_scope_key")
@@ -3460,6 +3462,7 @@ model EtsyOrderTransaction {
   artwork Artwork? @relation(fields:[artworkId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
   artworkVersion ArtworkVersion? @relation(fields:[artworkVersionId,artworkId,workspaceId],references:[id,artworkId,workspaceId],onDelete:NoAction,onUpdate:NoAction)
   readinessHolds OrderReadinessHold[]
+  buyerProofState BuyerProofState?
   proofEvidence OrderProofEvidence[]
   @@unique([id,workspaceId],map:"etsy_order_transactions_scope_key")
   @@unique([workspaceId,externalShopId,transactionId],map:"etsy_order_transactions_external_key")
@@ -3596,4 +3599,135 @@ model EtsyExternalVariation {
   @@unique([linkId,externalVariationId],map:"etsy_external_variations_identity_key")
   @@index([workspaceId,variantId],map:"etsy_external_variations_variant_idx")
   @@map("etsy_external_variations")
+}
+
+
+// PP033 private buyer proofs; the current state is separate from retained versions.
+model BuyerProofState {
+  id String @id @default(uuid()) @db.Uuid
+  workspaceId String @map("workspace_id")
+  orderId String @map("order_id")
+  lineId String @unique @map("line_id") @db.Uuid
+  currentVersionId String? @map("current_version_id") @db.Uuid
+  correctionRequired Boolean @default(false) @map("correction_required")
+  revisionCount Int @default(0) @map("revision_count")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  line EtsyOrderTransaction @relation(fields:[lineId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+  versions BuyerProofVersion[]
+  events BuyerProofEvent[]
+  @@unique([lineId,workspaceId],map:"buyer_proof_states_line_scope_key")
+  @@unique([id,workspaceId],map:"buyer_proof_states_scope_key")
+  @@index([workspaceId,orderId],map:"buyer_proof_states_order_idx")
+  @@map("buyer_proof_states")
+}
+
+model BuyerProofVersion {
+  id String @id @default(uuid()) @db.Uuid
+  workspaceId String @map("workspace_id")
+  stateId String @map("state_id") @db.Uuid
+  orderId String @map("order_id")
+  lineId String @map("line_id") @db.Uuid
+  number Int
+  policyVersionId String @map("policy_version_id") @db.Uuid
+  inputFingerprint String @map("input_fingerprint") @db.VarChar(64)
+  snapshot Json @db.JsonB
+  snapshotHash String @map("snapshot_hash") @db.VarChar(64)
+  productionRenderId String @map("production_render_id") @db.Uuid
+  previewRenderId String @map("preview_render_id") @db.Uuid
+  jobId String @map("job_id") @db.Uuid
+  requesterId String @map("requester_id")
+  requesterName String @map("requester_name")
+  requestKey String @map("request_key") @db.Uuid
+  requestFingerprint String @map("request_fingerprint") @db.VarChar(64)
+  revisionReason String @map("revision_reason") @db.VarChar(4000)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  state BuyerProofState @relation(fields:[stateId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+  productionRender ArtworkRender @relation("BuyerProofProduction",fields:[productionRenderId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+  previewRender ArtworkRender @relation("BuyerProofPreview",fields:[previewRenderId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+  links BuyerProofLink[]
+  decision BuyerProofDecision?
+  reminder BuyerProofReminder?
+  @@unique([id,workspaceId],map:"buyer_proof_versions_scope_key")
+  @@unique([stateId,number],map:"buyer_proof_versions_number_key")
+  @@unique([workspaceId,requestKey],map:"buyer_proof_versions_request_key")
+  @@index([workspaceId,createdAt],map:"buyer_proof_versions_queue_idx")
+  @@map("buyer_proof_versions")
+}
+
+model BuyerProofLink {
+  id String @id @default(uuid()) @db.Uuid
+  workspaceId String @map("workspace_id")
+  versionId String @map("version_id") @db.Uuid
+  tokenHash String @unique @map("token_hash") @db.VarChar(64)
+  expiresAt DateTime @map("expires_at") @db.Timestamptz(6)
+  revokedAt DateTime? @map("revoked_at") @db.Timestamptz(6)
+  channel String @db.VarChar(30)
+  reference String @db.VarChar(2000)
+  senderId String @map("sender_id")
+  senderName String @map("sender_name")
+  requestKey String @map("request_key") @db.Uuid
+  requestFingerprint String @map("request_fingerprint") @db.VarChar(64)
+  sentAt DateTime? @map("sent_at") @db.Timestamptz(6)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  version BuyerProofVersion @relation(fields:[versionId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+  decisions BuyerProofDecision[]
+  @@unique([workspaceId,requestKey],map:"buyer_proof_links_request_key")
+  @@index([versionId,sentAt],map:"buyer_proof_links_history_idx")
+  @@map("buyer_proof_links")
+}
+
+model BuyerProofDecision {
+  id String @id @default(uuid()) @db.Uuid
+  workspaceId String @map("workspace_id")
+  versionId String @unique @map("version_id") @db.Uuid
+  lineId String @map("line_id") @db.Uuid
+  linkId String @map("link_id") @db.Uuid
+  decision String @db.VarChar(30)
+  comment String @db.VarChar(4000)
+  productionReference String @map("production_reference") @db.VarChar(500)
+  contentHash String @map("content_hash") @db.VarChar(64)
+  requestKey String @map("request_key") @db.Uuid
+  requestFingerprint String @map("request_fingerprint") @db.VarChar(64)
+  actor String @db.VarChar(120)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  version BuyerProofVersion @relation(fields:[versionId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+  link BuyerProofLink @relation(fields:[linkId],references:[id],onDelete:NoAction,onUpdate:NoAction)
+  @@unique([versionId,workspaceId],map:"buyer_proof_decisions_version_scope_key")
+  @@unique([workspaceId,requestKey],map:"buyer_proof_decisions_request_key")
+  @@map("buyer_proof_decisions")
+}
+
+model BuyerProofEvent {
+  id String @id @default(uuid()) @db.Uuid
+  sequence BigInt @unique @default(autoincrement())
+  workspaceId String @map("workspace_id")
+  stateId String @map("state_id") @db.Uuid
+  event String @db.VarChar(40)
+  actorId String @map("actor_id")
+  actorName String @map("actor_name")
+  data Json @db.JsonB
+  requestKey String? @map("request_key") @db.Uuid
+  requestFingerprint String? @map("request_fingerprint") @db.VarChar(64)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  state BuyerProofState @relation(fields:[stateId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+  @@unique([workspaceId,requestKey],map:"buyer_proof_events_request_key")
+  @@index([stateId,sequence],map:"buyer_proof_events_history_idx")
+  @@map("buyer_proof_events")
+}
+
+model BuyerProofReminder {
+  id String @id @default(uuid()) @db.Uuid
+  workspaceId String @map("workspace_id")
+  versionId String @unique @map("version_id") @db.Uuid
+  dueAt DateTime @map("due_at") @db.Timestamptz(6)
+  status String @default("pending") @db.VarChar(20)
+  sentAt DateTime? @map("sent_at") @db.Timestamptz(6)
+  lastError String? @map("last_error") @db.VarChar(1000)
+  attempts Int @default(0)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  version BuyerProofVersion @relation(fields:[versionId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+  @@unique([versionId,workspaceId],map:"buyer_proof_reminders_version_scope_key")
+  @@index([status,dueAt],map:"buyer_proof_reminders_due_idx")
+  @@map("buyer_proof_reminders")
 }
