@@ -1,0 +1,42 @@
+{
+  "generatedAt": "2026-12-03T23:19:37.515325+00:00",
+  "command": "npm run demo:bulk-listings -- --smoke",
+  "ok": true,
+  "environment": {
+    "node": "v24.10.0",
+    "next": "16.4.6",
+    "platform": "win32",
+    "database": "Disposable local PostgreSQL",
+    "providers": "Fixture Etsy sessions and captured verification/invitation email; live traffic disabled"
+  },
+  "local": {
+    "mode": "fixture",
+    "savedSelection": 24,
+    "laterMatchingListingExcluded": true,
+    "customDescriptionPreserved": true,
+    "newerTabEditPreserved": true,
+    "applied": 22,
+    "requiresReview": 1,
+    "preservedOverrideExclusions": 1,
+    "refreshRetainsResults": true,
+    "marketplaceWrites": 0,
+    "authenticatedHandlerRequests": 5,
+    "externalProviderRequests": 0
+  },
+  "remote": {
+    "provider": "fixture",
+    "launchAuthority": "trusted server-only rehearsal dependency; production still requires current PP030/045 sign-off",
+    "listings": 3,
+    "firstPass": {
+      "applied": 1,
+      "failed": 1,
+      "uncertain": 1
+    },
+    "confirmedFailureRetried": true,
+    "timeoutRecoveredByReadback": true,
+    "successfulListingNotWrittenTwice": true,
+    "originalChildJobIdsRetained": true,
+    "finalApplied": 3
+  },
+  "runtimeCleaned": true
+}

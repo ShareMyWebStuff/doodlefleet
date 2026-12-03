@@ -2959,3 +2959,9 @@ Run `npm run demo:service-invoices -- --smoke` for the disposable GBP75 invoice 
 **Assigned client work** combines only currently authorised merchant tasks, approval requests and explicitly assigned proof previews. Source links retain their merchant context and return filters/page. Every write and private CSV download rechecks the original workspace and record grants; revocation cannot be bypassed through a stale form, proof URL or previously prepared combined export.
 
 Run `npm run demo:assigned-client-work -- --smoke` for the isolated authenticated fixture, or build then run `npm run verify:assigned-client-work -- --smoke` for the production two-tab browser journey. See [the PP-041 guide](docs/verification/pp041.md) for migration steps, proof view grants, verification and the shortest revocation walkthrough.
+
+## PP-046 - Preview and apply bulk listing changes
+
+**Your listings > Bulk edit** prepares a saved selection of explicit listings, the current page or all matching results. Title, description and tag changes are previewed per shop; existing listing-specific copy is preserved by default. The owner approves the exact batch, and every item rechecks its revision and authority before applying. Local changes stay local. Etsy updates reuse signed-off revisions, launch gates and the existing sync worker's safe recovery.
+
+Run `npm run demo:bulk-listings -- --smoke` for the isolated local/partial-failure journey. Build, then run `npm run verify:bulk-listings -- --smoke` for the production browser check. See [the PP-046 guide](docs/verification/pp046.md) for migration, recovery behavior, checks and the shortest walkthrough.

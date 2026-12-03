@@ -90,6 +90,17 @@ const editable = ["productId", "shopId", "channel", "market", "currency", "descr
 function parsed(input: Record<string, unknown>, current: ListingEditorRecord): ListingEditorRecord {
   return { version: current.version, productId: input.productId === undefined ? current.productId : nullableUuid(input.productId, "productId"), shopId: input.shopId === undefined ? current.shopId : nullableId(input.shopId, "shopId"), channel: input.channel === undefined ? current.channel : input.channel === null || input.channel === "" ? null : choice(input.channel, "channel", LISTING_CHANNELS), market: input.market === undefined ? current.market : normalizeMarket(input.market), currency: input.currency === undefined ? current.currency : choice(input.currency, "currency", LISTING_CURRENCIES), description: input.description === undefined ? current.description : text(input.description, "description", 10000, true), tags: input.tags === undefined ? current.tags : tags(input.tags), variants: input.variants === undefined ? current.variants : selections(input.variants), mediaPackVersionId: input.mediaPackVersionId === undefined ? current.mediaPackVersionId : nullableUuid(input.mediaPackVersionId, "mediaPackVersionId") };
 }
+export async function listListingLibraryInTransaction(tx: Prisma.TransactionClient, access: WorkspaceAccess, value: unknown, at: Date, allResults = false): Promise<ListingLibraryResult> {
+  const input = fields(value, ["q", "shopId", "channel", "completeness", "page"]);
+  const q = input.q === undefined ? "" : text(input.q, "query", 200, true), page = integer(typeof input.page === "string" && /^\d+$/u.test(input.page) ? Number(input.page) : input.page ?? 1, "page", 1, 1_000_000);
+  const filters: ListingLibraryFilters = { q, page, shopId: nullableId(input.shopId, "shopId"), channel: input.channel === undefined || input.channel === null || input.channel === "" ? null : choice(input.channel, "channel", [...LISTING_CHANNELS, "unassigned"] as const), completeness: choice(input.completeness ?? "all", "completeness", ["all", "complete", "incomplete"] as const) };
+  const rows = await tx.listing.findMany({ where: { workspaceId: access.id, ...(access.role === "owner" ? {} : { status: "draft" }), ...(q ? { title: { contains: q, mode: "insensitive" } } : {}) }, include: listingInclude, orderBy: [{ updatedAt: "desc" }, { id: "asc" }] });
+  const candidates = rows.map((row) => ({ row, editor: state(row) })).filter(({ editor }) => (!filters.shopId || filters.shopId === "unassigned" ? !filters.shopId || !editor.shopId : editor.shopId === filters.shopId) && (!filters.channel || filters.channel === "unassigned" ? !filters.channel || !editor.channel : editor.channel === filters.channel));
+  const sources = await loadListingSourcesInTransaction(tx, candidates.map(({ row, editor }) => assessmentInput(row, editor)), at);
+  const records = candidates.map(({ row, editor }) => ({ listing: record(row), editor: publicEditor(editor, access), assessment: assessListingFromSources(assessmentInput(row, editor), sources, at, access.role) })).filter(({ assessment }) => filters.completeness === "all" || assessment.complete === (filters.completeness === "complete"));
+  return { access, records: allResults ? records : records.slice((page - 1) * 25, page * 25), total: records.length, page, pageSize: 25, filters };
+}
+
 export function createListingLibraryService(configuration: { database: PrismaClient; storage?: ArtworkStorage; now?: () => Date }) {
   const { database, storage } = configuration;
   function now() { const at = new Date((configuration.now?.() ?? new Date()).getTime()); if (!Number.isFinite(at.getTime())) throw new ListingEditorValidationError("time", "Use a valid server time."); return at; }
@@ -98,16 +109,7 @@ export function createListingLibraryService(configuration: { database: PrismaCli
     get(actor: WorkspaceActor, workspaceId: string, id: string) { return withWorkspaceAccess(database, actor, workspaceId, "read", (tx, access) => detail(tx, access, id, now())); },
     preview(actor: WorkspaceActor, workspaceId: string, id: string) { return withWorkspaceAccess(database, actor, workspaceId, "read", (tx, access) => detail(tx, access, id, now())); },
     list(actor: WorkspaceActor, workspaceId: string, value: unknown = {}): Promise<ListingLibraryResult> {
-      const input = fields(value, ["q", "shopId", "channel", "completeness", "page"]);
-      const q = input.q === undefined ? "" : text(input.q, "query", 200, true), page = integer(typeof input.page === "string" && /^\d+$/u.test(input.page) ? Number(input.page) : input.page ?? 1, "page", 1, 1_000_000);
-      const filters: ListingLibraryFilters = { q, page, shopId: nullableId(input.shopId, "shopId"), channel: input.channel === undefined || input.channel === null || input.channel === "" ? null : choice(input.channel, "channel", [...LISTING_CHANNELS, "unassigned"] as const), completeness: choice(input.completeness ?? "all", "completeness", ["all", "complete", "incomplete"] as const) };
-      return withWorkspaceAccess(database, actor, workspaceId, "read", async (tx, access) => {
-        const rows = await tx.listing.findMany({ where: { workspaceId, ...(access.role === "owner" ? {} : { status: "draft" }), ...(q ? { title: { contains: q, mode: "insensitive" } } : {}) }, include: listingInclude, orderBy: [{ updatedAt: "desc" }, { id: "asc" }] });
-        const candidates = rows.map((row) => ({ row, editor: state(row) })).filter(({ editor }) => (!filters.shopId || filters.shopId === "unassigned" ? !filters.shopId || !editor.shopId : editor.shopId === filters.shopId) && (!filters.channel || filters.channel === "unassigned" ? !filters.channel || !editor.channel : editor.channel === filters.channel));
-        const at = now(), sources = await loadListingSourcesInTransaction(tx, candidates.map(({ row, editor }) => assessmentInput(row, editor)), at);
-        const records = candidates.map(({ row, editor }) => ({ listing: record(row), editor: publicEditor(editor, access), assessment: assessListingFromSources(assessmentInput(row, editor), sources, at, access.role) })).filter(({ assessment }) => filters.completeness === "all" || assessment.complete === (filters.completeness === "complete"));
-        return { access, records: records.slice((page - 1) * 25, page * 25), total: records.length, page, pageSize: 25, filters };
-      });
+      return withWorkspaceAccess(database, actor, workspaceId, "read", (tx, access) => listListingLibraryInTransaction(tx, access, value, now()));
     },
     create(actor: WorkspaceActor, workspaceId: string, value: unknown): Promise<ListingEditorDetail> {
       const input = fields(value, ["requestKey", "title", ...editable]), requestKey = uuid(input.requestKey, "requestKey"), fingerprint = hash({ ...input, requestKey: undefined });

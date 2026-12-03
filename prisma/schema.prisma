@@ -119,6 +119,7 @@ model AdminRoleAudit {
 // The unique owner key preserves PP-002 personal workspace provisioning.
 // Delegated grants belong to a workspace, never to the platform role.
 model Workspace {
+  bulkListingBatches BulkListingBatch[]
   buyerProofViewGrants BuyerProofViewGrant[]
   serviceInvoices ServiceInvoice[]
   serviceDeliveredWork ServiceDeliveredWork[]
@@ -328,6 +329,7 @@ model WorkspaceTaskEvent {
 }
 
 model Listing {
+  bulkListingItems BulkListingItem[]
   serviceDeliveredWork ServiceDeliveredWork[]
   id        String   @id
   ownerId   String   @map("owner_id")
@@ -3160,6 +3162,7 @@ model EtsySyncReview {
 }
 
 model EtsySyncJob {
+  bulkListingItems BulkListingItem[]
   id String @id @default(uuid()) @db.Uuid
   workspaceId String @map("workspace_id")
   linkId String @map("link_id") @db.Uuid
@@ -5184,4 +5187,80 @@ model AssignedClientWorkExport {
   @@unique([actorId,requestKey],map:"assigned_client_work_exports_request_key")
   @@index([actorId,createdAt],map:"assigned_client_work_exports_actor_date_idx")
   @@map("assigned_client_work_exports")
+}
+
+// PP-046 freezes the reviewed IDs and values before any listing mutation.
+model BulkListingBatch {
+ id String @id @default(uuid()) @db.Uuid
+ workspaceId String @map("workspace_id")
+ mode String @db.VarChar(16)
+ scope String @db.VarChar(16)
+ filters Json
+ changes Json
+ fields Json
+ replaceOverrides Boolean @default(false) @map("replace_overrides")
+ fingerprint String @db.VarChar(64)
+ requestFingerprint String @map("request_fingerprint") @db.VarChar(64)
+ requestKey String @map("request_key") @db.Uuid
+ actorId String @map("actor_id")
+ actorName String @map("actor_name")
+ createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+ workspace Workspace @relation(fields:[workspaceId],references:[id],onDelete:NoAction,onUpdate:NoAction)
+ items BulkListingItem[]
+ decision BulkListingDecision?
+ events BulkListingEvent[]
+ @@unique([id,workspaceId],map:"bulk_listing_batches_scope_key")
+ @@unique([workspaceId,requestKey],map:"bulk_listing_batches_request_key")
+ @@index([workspaceId,createdAt],map:"bulk_listing_batches_history_idx")
+ @@map("bulk_listing_batches")
+}
+model BulkListingItem {
+ id String @id @default(uuid()) @db.Uuid
+ workspaceId String @map("workspace_id")
+ batchId String @map("batch_id") @db.Uuid
+ listingId String @map("listing_id")
+ position Int
+ snapshot Json
+ status String @default("ready") @db.VarChar(24)
+ syncJobId String? @map("sync_job_id") @db.Uuid
+ attempts Int @default(0)
+ result Json @default("{}")
+ updatedAt DateTime @default(now()) @map("updated_at") @db.Timestamptz(6)
+ batch BulkListingBatch @relation(fields:[batchId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+ listing Listing @relation(fields:[listingId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+ syncJob EtsySyncJob? @relation(fields:[syncJobId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+ @@unique([id,workspaceId],map:"bulk_listing_items_scope_key")
+ @@unique([batchId,listingId],map:"bulk_listing_items_listing_key")
+ @@unique([batchId,position],map:"bulk_listing_items_position_key")
+ @@index([workspaceId,batchId,status],map:"bulk_listing_items_status_idx")
+ @@map("bulk_listing_items")
+}
+model BulkListingDecision {
+ id String @id @default(uuid()) @db.Uuid
+ workspaceId String @map("workspace_id")
+ batchId String @unique @map("batch_id") @db.Uuid
+ fingerprint String @db.VarChar(64)
+ actorId String @map("actor_id")
+ actorName String @map("actor_name")
+ requestKey String @map("request_key") @db.Uuid
+ createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+ batch BulkListingBatch @relation(fields:[batchId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+ @@unique([batchId,workspaceId],map:"bulk_listing_decisions_scope_key")
+ @@unique([workspaceId,requestKey],map:"bulk_listing_decisions_request_key")
+ @@map("bulk_listing_decisions")
+}
+model BulkListingEvent {
+ id String @id @default(uuid()) @db.Uuid
+ workspaceId String @map("workspace_id")
+ batchId String @map("batch_id") @db.Uuid
+ itemId String? @map("item_id") @db.Uuid
+ action String @db.VarChar(40)
+ actorId String @map("actor_id")
+ actorName String @map("actor_name")
+ outcome String @db.VarChar(24)
+ details Json @default("{}")
+ createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+ batch BulkListingBatch @relation(fields:[batchId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+ @@index([workspaceId,batchId,createdAt],map:"bulk_listing_events_history_idx")
+ @@map("bulk_listing_events")
 }

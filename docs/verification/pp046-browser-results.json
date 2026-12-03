@@ -1,0 +1,139 @@
+{
+  "generatedAt": "2026-12-03T23:31:05.172Z",
+  "environment": {
+    "node": "v24.10.0",
+    "next": "16.4.6",
+    "platform": "win32",
+    "architecture": "x64",
+    "application": "Production next start with disposable PostgreSQL and external-network fences",
+    "browser": "Headless Chrome, fixture owner"
+  },
+  "ok": true,
+  "checks": [
+    {
+      "name": "Keyboard library entry previews all24 filtered listings, shop and exact before/after values without a listing write at 360px and desktop"
+    },
+    {
+      "name": "Owner approves and applies the original24; the25th is excluded, custom wording and a newer independent edit survive, and results persist after refresh"
+    }
+  ],
+  "focus": [
+    {
+      "label": "Open Bulk edit from the filtered listing library",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Bulk scope radio group",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Proposed local description",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": false
+    },
+    {
+      "label": "Save the exact bulk preview without changing listings",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Confirm exact owner-reviewed batch",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Approve only the saved24-listing preview",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Confirm local application to the saved selection",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Apply approved local changes",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    }
+  ],
+  "accessibility": [
+    {
+      "name": "Proposed description",
+      "role": "textbox",
+      "required": false
+    }
+  ],
+  "viewports": [
+    {
+      "stage": "bulk-picker-360",
+      "width": 360,
+      "document": 345,
+      "body": 345
+    },
+    {
+      "stage": "bulk-picker-1280",
+      "width": 1280,
+      "document": 1265,
+      "body": 1265
+    },
+    {
+      "stage": "bulk-preview-360",
+      "width": 360,
+      "document": 345,
+      "body": 345
+    },
+    {
+      "stage": "bulk-preview-1280",
+      "width": 1280,
+      "document": 1265,
+      "body": 1265
+    }
+  ],
+  "browserMutationRequests": 3,
+  "browserErrors": [],
+  "blockedExternalRequests": 0,
+  "summary": {
+    "originalSelectedCount": 24,
+    "laterMatchingListingExcluded": true,
+    "applied": 22,
+    "requiresReview": 1,
+    "preservedOverrideExclusions": 1,
+    "keyboardPreviewApprovalAndApply": true,
+    "independentEditsViaAuthenticatedApi": true,
+    "viewportWidths": [
+      360,
+      1280
+    ],
+    "refreshRetainsResults": true,
+    "crossWorkspaceReadDenied": true,
+    "externalProviderRequests": 0
+  },
+  "runtimeCleaned": true,
+  "manualChecks": [
+    "NVDA/JAWS or VoiceOver spoken output and reading order",
+    "High-contrast/forced-colours, zoom and magnification",
+    "Touch interaction"
+  ],
+  "screenshots": [
+    "bulk-results-360.png"
+  ]
+}
