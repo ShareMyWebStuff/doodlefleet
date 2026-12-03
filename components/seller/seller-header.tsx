@@ -7,9 +7,9 @@ import { Brand } from "@/components/brand";
 import { SignOutButton } from "@/components/sign-out-button";
 import { SellerDesktopNavigation, SellerMobileNavigation, type SellerTarget } from "@/components/seller/seller-navigation";
 
-export function SellerHeader({ workspaceRoles = {}, platformRole, intakeAccess = false, servicePlanAccess, fulfilmentWorkspaceIds = [], caseWorkspaceIds = [] }: {
+export function SellerHeader({ workspaceRoles = {}, platformRole, intakeAccess = false, servicePlanAccess, fulfilmentWorkspaceIds = [], caseWorkspaceIds = [], transactionWorkspaceIds = [] }: {
   workspaceRoles?: Record<string, "owner" | "operator" | "reviewer">; platformRole?: string | null; intakeAccess?: boolean;
-  fulfilmentWorkspaceIds?: string[]; caseWorkspaceIds?: string[];
+  fulfilmentWorkspaceIds?: string[]; caseWorkspaceIds?: string[]; transactionWorkspaceIds?: string[];
   servicePlanAccess?: { hasPlans: boolean; isRepresentative: boolean; workspaceIds: string[] };
 } = {}) {
   const pathname = usePathname();
@@ -38,6 +38,7 @@ export function SellerHeader({ workspaceRoles = {}, platformRole, intakeAccess =
   const brandRangeRoute = pathname.match(/^\/workspaces\/([a-zA-Z0-9_-]+)\/brand-range(?:\/[a-zA-Z0-9_-]+)?$/);
   const shopChecklistsRoute = pathname.match(/^\/workspaces\/([a-zA-Z0-9_-]+)\/(?:shop-checklists|shops\/[a-zA-Z0-9_-]+\/checklist(?:\/[a-zA-Z0-9_-]+)?)$/);
   const shopsRoute = pathname.match(/^\/workspaces\/([a-zA-Z0-9_-]+)\/shops(?:\/setup|\/[a-zA-Z0-9_-]+\/(?:setup|connections))?$/);
+  const transactionsRoute = pathname.match(/^\/workspaces\/([a-zA-Z0-9_-]+)\/(?:transactions(?:\/|$)|orders\/[^/]+\/transactions(?:\/|$)|shops\/[^/]+\/finance-access(?:\/|$))/);
   const customerCasesRoute = pathname.match(/^\/workspaces\/([a-zA-Z0-9_-]+)\/(?:customer-cases(?:\/|$)|shops\/[a-zA-Z0-9_-]+\/case-access(?:\/|$))/);
   const supplierOrdersRoute = pathname.match(/^\/workspaces\/([a-zA-Z0-9_-]+)\/(?:supplier-orders(?:\/|$)|orders\/[a-zA-Z0-9_-]+\/(?:submit|tracking)(?:\/|$)|shops\/[a-zA-Z0-9_-]+\/(?:fulfilment-access|dispatch-access)(?:\/|$))/);
   const proofsRoute = pathname.match(/^\/workspaces\/([a-zA-Z0-9_-]+)\/proofs(?:\/|$)/);
@@ -66,6 +67,7 @@ export function SellerHeader({ workspaceRoles = {}, platformRole, intakeAccess =
     ? role === "owner" || role === "reviewer" ? `/workspaces/${workspaceRoute[1]}/shop-checklists` : undefined
     : platformRole === "seller" || Object.values(workspaceRoles).includes("reviewer") ? "/work/shop-checklists" : undefined;
   const shopsHref = workspaceRoute ? role === "owner" ? `/workspaces/${workspaceRoute[1]}/shops` : undefined : platformRole === "seller" ? "/shops" : undefined;
+  const transactionsHref = workspaceRoute ? role === "owner" || transactionWorkspaceIds.includes(workspaceRoute[1]) ? `/workspaces/${workspaceRoute[1]}/transactions` : undefined : platformRole === "seller" || transactionWorkspaceIds.length ? "/transactions" : undefined;
   const customerCasesHref = workspaceRoute ? role === "owner" || caseWorkspaceIds.includes(workspaceRoute[1]) ? `/workspaces/${workspaceRoute[1]}/customer-cases` : undefined : platformRole === "seller" || caseWorkspaceIds.length ? "/customer-cases" : undefined;
   const supplierOrdersHref = workspaceRoute ? role === "owner" || fulfilmentWorkspaceIds.includes(workspaceRoute[1]) ? `/workspaces/${workspaceRoute[1]}/supplier-orders` : undefined : platformRole === "seller" || fulfilmentWorkspaceIds.length ? "/work/supplier-orders" : undefined;
   const proofsHref = workspaceRoute ? role === "owner" ? `/workspaces/${workspaceRoute[1]}/proofs` : undefined : platformRole === "seller" ? "/work/proofs" : undefined;
@@ -84,7 +86,7 @@ export function SellerHeader({ workspaceRoles = {}, platformRole, intakeAccess =
   const servicePlanHref = servicePlanAccess?.hasPlans && (servicePlanAccess.isRepresentative || (activeWorkspaceId && servicePlanAccess.workspaceIds.includes(activeWorkspaceId)))
     ? `/work/service-plan${servicePlanAccess.isRepresentative ? "" : `?workspace=${encodeURIComponent(activeWorkspaceId!)}`}` : undefined;
   const navigation = {
-    activeTarget: customerCasesRoute || pathname === "/customer-cases" ? "customer-cases" as const : supplierOrdersRoute || pathname === "/work/supplier-orders" ? "supplier-orders" as const : proofsRoute || pathname === "/work/proofs" ? "proofs" as const : ordersRoute || pathname === "/orders" ? "orders" as const : listingProfilesRoute || pathname === "/listing-profiles" ? "listing-profiles" as const : listingsRoute || etsyImportRoute || pathname === "/listings" ? "your-listings" as const : connectionsRoute || pathname === "/connections" ? "connections" as const : pricingRoute || pathname === "/pricing" ? "pricing" as const : collectionsRoute || pathname === "/collections" ? "collections" as const : suppliersRoute || pathname === "/suppliers" ? "suppliers" as const : productsRoute || pathname === "/products" ? "products" as const : personalisationRoute || pathname === "/studio/personalisation-templates" ? "personalisation" as const : mediaPackRoute || pathname === "/studio/media-packs" ? "media-packs" as const : scenesRoute || pathname === "/studio/scene-images" ? "scenes" as const : mockupRoute || pathname === "/studio/mockup-templates" ? "mockups" as const : jobsRoute || pathname === "/work/jobs" ? "jobs" as const : artworkRoute || pathname === "/studio/artwork" ? "artwork" as const : shopsRoute || pathname === "/shops" ? "shops" as const : shopChecklistsRoute || pathname === "/work/shop-checklists" ? "shop-checklists" as const : brandRangeRoute || pathname === "/work/brand-range" ? "brand-range" as const : pathname === "/work/service-plan" || pathname.startsWith("/work/service-plan/") ? "service-plan" as const : pathname === "/service/enquiries" || pathname.startsWith("/service/enquiries/") ? "intake" as const : approvalRoute || pathname === "/approvals" ? "approvals" as const : workRoute || pathname === "/work" ? "work" as const : pathname === "/settings/people" ? "people" as const : pathname === homeHref ? target : null,
+    activeTarget: transactionsRoute || pathname === "/transactions" ? "transactions" as const : customerCasesRoute || pathname === "/customer-cases" ? "customer-cases" as const : supplierOrdersRoute || pathname === "/work/supplier-orders" ? "supplier-orders" as const : proofsRoute || pathname === "/work/proofs" ? "proofs" as const : ordersRoute || pathname === "/orders" ? "orders" as const : listingProfilesRoute || pathname === "/listing-profiles" ? "listing-profiles" as const : listingsRoute || etsyImportRoute || pathname === "/listings" ? "your-listings" as const : connectionsRoute || pathname === "/connections" ? "connections" as const : pricingRoute || pathname === "/pricing" ? "pricing" as const : collectionsRoute || pathname === "/collections" ? "collections" as const : suppliersRoute || pathname === "/suppliers" ? "suppliers" as const : productsRoute || pathname === "/products" ? "products" as const : personalisationRoute || pathname === "/studio/personalisation-templates" ? "personalisation" as const : mediaPackRoute || pathname === "/studio/media-packs" ? "media-packs" as const : scenesRoute || pathname === "/studio/scene-images" ? "scenes" as const : mockupRoute || pathname === "/studio/mockup-templates" ? "mockups" as const : jobsRoute || pathname === "/work/jobs" ? "jobs" as const : artworkRoute || pathname === "/studio/artwork" ? "artwork" as const : shopsRoute || pathname === "/shops" ? "shops" as const : shopChecklistsRoute || pathname === "/work/shop-checklists" ? "shop-checklists" as const : brandRangeRoute || pathname === "/work/brand-range" ? "brand-range" as const : pathname === "/work/service-plan" || pathname.startsWith("/work/service-plan/") ? "service-plan" as const : pathname === "/service/enquiries" || pathname.startsWith("/service/enquiries/") ? "intake" as const : approvalRoute || pathname === "/approvals" ? "approvals" as const : workRoute || pathname === "/work" ? "work" as const : pathname === "/settings/people" ? "people" as const : pathname === homeHref ? target : null,
     onSelect: setTarget,
     homeHref,
     listingsHref,
@@ -103,6 +105,7 @@ export function SellerHeader({ workspaceRoles = {}, platformRole, intakeAccess =
     proofsHref,
     supplierOrdersHref,
     customerCasesHref,
+    transactionsHref,
     artworkHref,
     jobsHref,
     mockupsHref,

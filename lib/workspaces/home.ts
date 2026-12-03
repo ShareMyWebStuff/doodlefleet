@@ -7,7 +7,7 @@ import {
 } from "@/lib/workspaces/access";
 import { visibleCustomerCaseTaskIds } from "@/lib/customer-cases/tasks";
 import { CUSTOMER_CASE_TASK_KIND, OWNER_ONLY_TASK_KINDS, isOwnerOnlyTaskKind, taskToday } from "@/lib/workspaces/task-policy";
-import { isLaunchApprovalSubject, LAUNCH_APPROVAL_SUBJECTS, PRIVATE_APPROVAL_SUBJECTS } from "@/lib/workspaces/approval-policy";
+import { LAUNCH_APPROVAL_SUBJECTS, PRIVATE_APPROVAL_SUBJECTS } from "@/lib/workspaces/approval-policy";
 
 export type HomeAttention = {
   id: string; kind: "approval" | "task"; title: string; dueDate: string | null;
@@ -41,7 +41,7 @@ function milestoneRecord(workspaceId: string, selected: StoredMilestone | null):
 
 // This is the exact PP-005 decision boundary, expressed once for both COUNT
 // and the bounded preview. Cross-row version/title comparisons stay in SQL.
-function approvalPredicate(access: WorkspaceAccess, actor: WorkspaceActor): Prisma.Sql {
+function approvalPredicate(access: WorkspaceAccess, actor: WorkspaceActor, refundsAvailable = false): Prisma.Sql {
   return Prisma.sql`
     request.workspace_id = ${access.id}
     AND request.status = 'pending' AND request.approver_id = ${actor.id}
@@ -70,6 +70,13 @@ function approvalPredicate(access: WorkspaceAccess, actor: WorkspaceActor): Pris
         WHERE price.id=request.pricing_revision_id AND price.workspace_id=request.workspace_id
           AND price.number=profile.current_revision AND variant.status<>'archived'
       ))
+      ${refundsAvailable ? Prisma.sql`OR (request.subject_kind = 'order_refund' AND EXISTS (
+        SELECT 1 FROM order_refund_revisions financial
+        JOIN order_refunds refund ON refund.id=financial.refund_id AND refund.workspace_id=financial.workspace_id
+        WHERE financial.approval_request_id=request.id AND financial.workspace_id=request.workspace_id
+          AND financial.number=refund.current_revision
+          AND NOT EXISTS (SELECT 1 FROM order_refund_executions execution WHERE execution.revision_id=financial.id)
+      ))` : Prisma.empty}
     )
     AND (${access.role === "owner"} OR (
       ${access.role === "reviewer"} AND request.authorized_by_id = ${access.ownerId}
@@ -113,7 +120,8 @@ export function createHomeRepository(database: PrismaClient, config: { now?: () 
       return withWorkspaceAccess(database, actor, workspaceId, "read", async (transaction, access) => {
         const owner = access.role === "owner";
         const work = owner || access.role === "operator";
-        const predicate = approvalPredicate(access, actor);
+        const refundTables = await transaction.$queryRaw<{available:boolean}[]>`SELECT to_regclass('public.order_refund_revisions') IS NOT NULL AS available`;
+        const predicate = approvalPredicate(access, actor, refundTables[0]?.available === true);
         const caseTaskIds=access.role==="operator"?await visibleCustomerCaseTaskIds(transaction,workspaceId,actor,now()):[];
         const taskWhere = assignedTaskWhere(workspaceId, actor, owner,caseTaskIds);
         // An interactive transaction owns one pg client; issue its queries in
@@ -131,7 +139,7 @@ export function createHomeRepository(database: PrismaClient, config: { now?: () 
           LEFT JOIN listings AS listing ON listing.id = request.listing_id AND listing.workspace_id = request.workspace_id
           WHERE ${predicate} ORDER BY request.due_date ASC, request.id ASC LIMIT ${previewLimit.attention}
         `);
-        const approvalHistory = await transaction.approvalRequest.count({ where: { workspaceId, ...(!owner ? { subjectKind: { notIn: access.role === "reviewer" ? [...LAUNCH_APPROVAL_SUBJECTS] : [...PRIVATE_APPROVAL_SUBJECTS] } } : {}), ...(access.role === "reviewer" ? { approverId: actor.id } : {}) } });
+        const approvalHistory = await transaction.approvalRequest.count({ where: { workspaceId, ...(!owner ? { subjectKind: { notIn: access.role === "reviewer" ? [...LAUNCH_APPROVAL_SUBJECTS] : [...PRIVATE_APPROVAL_SUBJECTS] } } : {}), ...(access.role === "reviewer" ? { approverId: actor.id, OR:[{subjectKind:{not:"order_refund"}},{authorizedById:access.ownerId,authorizedAt:{not:null}}] } : {}) } });
         const taskCount = work ? await transaction.workspaceTask.count({ where: { workspaceId, ...(!owner?{OR:[{kind:{notIn:[...OWNER_ONLY_TASK_KINDS]},OR:[{approvalRequest:null},{approvalRequest:{subjectKind:{notIn:[...PRIVATE_APPROVAL_SUBJECTS]}}}]},{kind:CUSTOMER_CASE_TASK_KIND,id:{in:caseTaskIds}}]}:{}) } }) : undefined;
         const assignedTasks = work ? await transaction.workspaceTask.count({ where: taskWhere }) : 0;
         const taskRows = work ? await transaction.workspaceTask.findMany({ where: taskWhere, select: { id: true, title: true, status: true, dueDate: true, kind: true, approvalRequest: { select: { id: true, status: true } } }, orderBy: [{ dueDate: { sort: "asc", nulls: "last" } }, { id: "asc" }], take: previewLimit.attention }) : [];
@@ -161,7 +169,7 @@ export function createHomeRepository(database: PrismaClient, config: { now?: () 
             listings, drafts, approvals, ...(work ? { tasks: taskCount! } : {}),
             ...(owner ? { shops: shopCount!, orders: orderCount!, connections: connectionCount! } : {}),
           },
-          recentDrafts, shops, attention, attentionCount: approvals + assignedTasks, milestone: milestoneRecord(workspaceId, !owner && selected && (isOwnerOnlyTaskKind(selected.task.kind) || selected.task.approvalRequest && isLaunchApprovalSubject(selected.task.approvalRequest.subjectKind)) ? null : selected),
+          recentDrafts, shops, attention, attentionCount: approvals + assignedTasks, milestone: milestoneRecord(workspaceId, !owner && selected && (isOwnerOnlyTaskKind(selected.task.kind) || selected.task.approvalRequest && (PRIVATE_APPROVAL_SUBJECTS as readonly string[]).includes(selected.task.approvalRequest.subjectKind)) ? null : selected),
         };
       });
     },

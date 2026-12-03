@@ -1,7 +1,8 @@
 import "server-only";
+import { sentSupplierSnapshot } from "@/lib/supplier-orders/cancellations";
+import { cancellationQuantities } from "@/lib/order-cancellations/quantities";
 import type { Prisma } from "@/generated/prisma/client";
 import { getSupplierOrderAccessInTransaction } from "@/lib/supplier-orders/access";
-import type { SupplierOrderSnapshot } from "@/lib/supplier-orders/policy";
 import type { WorkspaceActor } from "@/lib/workspaces/access";
 import { getWorkspaceAccess, WorkspaceAccessError } from "@/lib/workspaces/access";
 import { normalizeEtsyShipmentCarrier, validateEtsyShipmentInput } from "@/lib/etsy/shipment-provider";
@@ -18,12 +19,13 @@ export async function trackingSource(tx:Prisma.TransactionClient,actor:Workspace
  if(!intent||!intent.supplierOrderId||!intent.lastConfirmedAt||intent.phase!=="confirmed")throw new WorkspaceAccessError(404,"This order has no confirmed supplier order to track.");
  const scope=await dispatchAccess(tx,actor,wid,intent.shopId,at),receipt=intent.order.etsyReceipt;
  if(!receipt)throw new WorkspaceAccessError(409,"A verified Etsy receipt is required for this supplier order.");
- const snapshot=intent.snapshot as unknown as SupplierOrderSnapshot;let proofReconciliationRequired=false;
+ const snapshot=await sentSupplierSnapshot(tx,intent);let proofReconciliationRequired=false;
  for(const line of snapshot.lines){const file=line.file;if(!file?.proofVersionId)continue;const proof=await tx.buyerProofState.findFirst({where:{workspaceId:wid,lineId:line.lineId},include:{versions:{include:{decision:true,productionRender:true}}}}),version=proof?.versions.find((item)=>item.id===file.proofVersionId);if(!proof||proof.correctionRequired||proof.currentVersionId!==file.proofVersionId||!version||version.decision?.decision!=="approved"||version.decision.contentHash!==file.checksum||version.decision.productionReference!==file.objectKey||version.productionRenderId!==file.renderId||version.productionRender.outputSha256!==file.checksum){proofReconciliationRequired=true;continue;}try{const current=await currentProofSourceInTransaction(tx,wid,line.lineId);if(current.inputFingerprint!==version.inputFingerprint)proofReconciliationRequired=true;}catch{proofReconciliationRequired=true;}}
- return {intent,scope,receipt,snapshot,state:intent.tracking,proofReconciliationRequired};
+ const cancellations=await cancellationQuantities(tx,wid,orderId);return {intent,scope,receipt,snapshot,state:intent.tracking,proofReconciliationRequired,cancellations};
 }
 export type TrackingSource=Awaited<ReturnType<typeof trackingSource>>;
 export function parcelBlockers(source:TrackingSource,parcel:NonNullable<TrackingSource["state"]>["parcels"][number],at:Date):SupplierTrackingBlocker[]{const {intent,scope,receipt,snapshot,state}=source,href=`/workspaces/${intent.workspaceId}/orders/${intent.orderId}/tracking#parcel-${parcel.id}`,items:SupplierTrackingBlocker[]=[];const add=(code:string,message:string)=>items.push({code,message,href});
+ if(source.cancellations.records.length)add("order_cancellation","This receipt has recorded cancelled quantities. Reconcile the exact supplier stop and actual Etsy line state before any new whole-receipt dispatch notification.");
  if(intent.status!=="submitted")add("supplier_order_unreconciled","Reconcile the original supplier submission and its confirmed contents before notifying Etsy of dispatch.");
  if(source.proofReconciliationRequired)add("production_correction","The production proof sent to this supplier was reopened or replaced. Reconcile or pause the original supplier order externally and review its actual shipment manually on Etsy; a new approved file cannot replace the contents of this in-flight parcel.");
  if(!scope.canDispatch)add("dispatch_authority","The owner must explicitly authorise Etsy dispatch notifications for this shop.");

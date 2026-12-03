@@ -32,6 +32,7 @@ async function WorkTask({ params, searchParams }: Props) {
   })();
   if (!data.ok) return <WorkFilterError workspaceId={workspaceId} message={data.error} />;
   const { options, task, query } = data;
+    if (task.approvalRequest?.subjectKind === "order_refund") redirect(`/workspaces/${workspaceId}/approvals/${task.approvalRequest.id}`);
     if (task.kind === "customer_case") {
       if (!task.customerCase) notFound();
       redirect(task.customerCase.href);

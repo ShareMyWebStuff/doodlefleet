@@ -9,6 +9,8 @@ import { authOrigin } from "@/lib/env";
 import { lockWorkspace, WorkspaceAccessError } from "@/lib/workspaces/access";
 import { getSupplierOrderAccessInTransaction } from "./access";
 import { supplierOrderHash, type SupplierOrderSnapshot } from "./policy";
+import { cancellationQuantities } from "@/lib/order-cancellations/quantities";
+import { sentSupplierSnapshot } from "./cancellations";
 import { PRINTSHRIMP_ORDER_FILE_MAX_BYTES } from "./provider";
 
 const hash = (value: Buffer | string) => createHash("sha256").update(value).digest("hex");
@@ -35,8 +37,8 @@ export function createSupplierArtworkDelivery(configuration: { database: PrismaC
     const assignment = await tx.supplierShopFulfilment.findFirst({ where: { workspaceId: row.workspaceId, shopId: intent.shopId, connectionId: intent.connectionId } });
     const account = assignment ? await tx.supplierAccountConnection.findFirst({ where: { id: intent.connectionId, workspaceId: row.workspaceId, generation: intent.connectionGeneration, status: { not: "disconnected" } }, select: { id: true } }) : null;
     if (!account || supplierOrderHash(intent.snapshot) !== intent.snapshotHash) unavailable(409);
-    const snapshot = intent.snapshot as unknown as SupplierOrderSnapshot, saved = snapshot.lines.find((item) => item.lineId === row.lineId), file = saved?.file;
-    if (!saved || !file || saved.quantity !== line.quantity || saved.variantId !== line.variantId || file.renderId !== row.renderId || file.objectKey !== row.objectKey || file.checksum !== row.checksum || file.contentType !== row.contentType || file.byteSize !== row.byteSize || file.width !== row.width || file.height !== row.height) unavailable(409);
+    const snapshot = await sentSupplierSnapshot(tx,intent), saved = snapshot.lines.find((item) => item.lineId === row.lineId), file = saved?.file,ledger=await cancellationQuantities(tx,intent.workspaceId,intent.orderId),remaining=Math.max(0,((line.originalSnapshot as {quantity?:number}).quantity??line.quantity)-(ledger.quantities.get(line.id)??0));
+    if (!saved || !file || saved.quantity > line.quantity || saved.quantity > remaining || saved.variantId !== line.variantId || file.renderId !== row.renderId || file.objectKey !== row.objectKey || file.checksum !== row.checksum || file.contentType !== row.contentType || file.byteSize !== row.byteSize || file.width !== row.width || file.height !== row.height) unavailable(409);
     if (render.workspaceId !== row.workspaceId || render.status !== "completed" || render.outputKey !== row.objectKey || render.outputSha256 !== row.checksum || render.outputByteSize !== row.byteSize || render.outputContentType !== row.contentType || render.outputWidth !== row.width || render.outputHeight !== row.height || row.byteSize < 1 || row.byteSize > PRINTSHRIMP_ORDER_FILE_MAX_BYTES || !["image/png", "image/jpeg"].includes(row.contentType)) unavailable(409);
     if (file.proofVersionId) {
       const state = await tx.buyerProofState.findFirst({ where: { lineId: row.lineId, workspaceId: row.workspaceId, currentVersionId: file.proofVersionId, correctionRequired: false } });

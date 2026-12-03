@@ -5,6 +5,7 @@ import type { WorkspaceAccess } from "@/lib/workspaces/access";
 import { WorkspaceAccessError } from "@/lib/workspaces/access";
 import type { EtsyReceipt, EtsyReceiptMoney, EtsyReceiptTransaction } from "@/lib/etsy/receipt-provider";
 import { EtsyReceiptValidationError, moneyRecord, receiptHash, receiptUuid, type EtsyOrderDetail, type EtsyOrderLineRecord, type EtsyOrderSummary, type EtsyReceiptJobRecord } from "@/lib/etsy-receipts/policy";
+import { reconcileOrderRefundReceipt } from "@/lib/order-refunds/data";
 
 export const receiptJson=(value:unknown):Prisma.InputJsonValue=>JSON.parse(JSON.stringify(value)) as Prisma.InputJsonValue;
 export const receiptJobInclude={cursor:{include:{shop:{select:{name:true}}}}};
@@ -49,5 +50,7 @@ export async function persistReceipt(tx:Prisma.TransactionClient,job:ReceiptJob,
     const listingIds=[...new Set((await tx.etsyOrderTransaction.findMany({where:{receiptId:row.id},select:{listingId:true}})).flatMap((line)=>line.listingId?[line.listingId]:[]))];if(hash!==previousHash)await tx.order.update({where:{id:orderId},data:{status:row.status,listingId:listingIds.length===1?listingIds[0]:null,updatedAt:observedAt}});
   }
   await tx.etsyReceiptObservation.createMany({data:[{workspaceId:job.workspaceId,receiptId:row.id,jobId:job.id,sourceHash:hash,sourceUpdatedAt,data:receiptJson({receipt:source,canonicalStatus:row.status,ignoredOlderSnapshot:stale,terminalCancellationRetained:row.status==="cancelled"&&!cancelled(source),retainedHistoricalLinesWhenOmitted:source.transactions.length===0}),actorId:job.requesterId,actorName:job.requesterName,createdAt:observedAt}],skipDuplicates:true});
+  const refundTables=await tx.$queryRaw<{available:boolean}[]>`SELECT to_regclass('public.order_refund_observations') IS NOT NULL AS available`;
+  if(refundTables[0]?.available){const financialSource=sourceUpdatedAt>=row.sourceUpdatedAt?{sourceUpdatedAt,refunds:source.refunds,totals:source.totals}:{sourceUpdatedAt:row.sourceUpdatedAt,refunds:row.refunds as unknown as EtsyReceipt["refunds"],totals:row.totals as EtsyReceipt["totals"]};await reconcileOrderRefundReceipt(tx,{workspaceId:job.workspaceId,orderId,shopId:job.shopId,...financialSource},observedAt);}
   return {receiptId:source.receiptId,disposition:"persisted",sourceHash:hash,updatedTimestamp:source.updatedTimestamp};
 }

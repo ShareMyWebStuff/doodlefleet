@@ -2376,6 +2376,143 @@ The production-build native browser journey passed **18 checks**, including nine
 
 Changed-file map: `lib/customer-cases/` contains access, case/reply/replacement services, real task/approval adapters and private evidence; `components/customer-cases/`, the case/queue/review/shop-grant pages and their APIs provide the journey; seller layout/navigation and order/parcel links expose it; existing task/approval/Home modules enforce private counts, canonical actions and safe deep links; the R2 adapter adds the private evidence prefix; Prisma schema/migration, `next.config.ts`, fixtures/tests, the disposable demo, npm command and this documentation complete the change.
 
+## PP-037: Cancellation and refund decisions
+
+From an Etsy **Order detail** or its **Submit to PrintShrimp** view, open **Cancellations and supplier stops**. Select exact lines and positive whole-number quantities, or cancel all remaining quantities, record a reason and optionally link an existing customer case for that exact sale. The same cancellation record is linked from that case and the order. Purchased transaction quantities, personalisation inputs, approved files and earlier decisions remain unchanged.
+
+The verified owner or an Operator with the existing explicit, unexpired **shop fulfilment grant** can record operational cancellation and manual supplier-stop evidence. Ordinary workspace membership, Admin status and a customer-case grant alone confer no fulfilment authority. Case access remains a separate grant. The workspace owner records supplier-cost/recovery risk and external buyer refund outcomes. Refund approval uses a real PP-005 request: Owner by default, or a named current Reviewer explicitly authorised by Owner for that exact proposal. An Operator cannot approve a refund. Each page, API, decision and worker fence rechecks current authority.
+
+### Unsent copies and submissions already in flight
+
+The immutable cancellation ledger immediately holds the selected quantities. PP-032 displays held and remaining copies separately; unrelated line holds keep their own state. Before its irreversible send fence, the PP-034 worker can strictly subtract cancelled copies from the original reviewed payload. It preserves the reviewed consent and pins the exact reduced payload, file hashes and cancellation fingerprint in a companion record. If cancellation arrives while a payload is being prepared, it is rebuilt before sending. No changed destination, replacement file, supplier mapping or additional quantity is approved by this reduction.
+
+After a send fence exists, cancellation never clears it or sends a second create request. The operator must reconcile the original PP-034 reference. Once the supplier ID is known, request a stop through the supported external channel, then record its actual time/reference and the supplier's pending, accepted or refused response with evidence. If the supplier is paid or in production, the owner records what work can still be stopped, the affected cost, currency and what recovery is unknown, requested, confirmed or not recoverable. Earlier responses and assessments remain in history. A recorded supplier acceptance is merchant-reported evidence; it does not independently stop production or refund a buyer. Whole-receipt Etsy tracking remains held if cancelled/unfulfilled quantities cannot safely be represented.
+
+### Buyer refunds are separate financial records
+
+Open **Buyer refunds and remaining balance**. The ledger shows the original paid amount, recorded refunds, outstanding reservations, unmatched Etsy refund evidence and remaining/available balance. Currency-specific minor units are calculated exactly from Etsy's retained amount/divisor. Unknown payment evidence blocks financial approval; a known zero is distinct from missing data.
+
+Save a full or partial proposal with affected lines, quantities and reason, then request exact-version approval. Changes create a fresh revision; previous decisions remain history. Pending/approved proposals and uncertain external outcomes reserve the balance, including under concurrent requests. After approval, the owner completes the supported external refund manually and records the stable channel refund reference, actual completion time and evidence. If its outcome is uncertain, record uncertainty and check that original reference before retrying. Reconciliation either confirms the original refund or establishes that it did not complete. No screen in this ticket sends money.
+
+Stable request keys and database-unique shop/channel/refund references make repeated confirmations safe. Replaying a reference cannot add another ledger refund or create a replacement. A separate legitimate partial refund uses its own proposal/reference and must fit the remaining unreserved balance. Resolving/reopening a customer case creates neither a refund nor a reprint.
+
+PP-031 receipt ingestion retains refund observations through the same ledger. Etsy's documented receipt refund data contains amount, time and status but no stable refund identifier. The implementation retains an order-independent multiset snapshot, never invents an identifier from an array index, and conservatively holds unmatched external amounts. For an already-completed external refund with no local proposal, the owner can record its original reference, exact amount and evidence as a historical fact; this creates no retrospective approval or provider request. Owner reconciliation explicitly matches an observation to confirmed manual references so the same money is not counted twice. Earlier uncertainty, evidence, decisions and reconciliations remain visible after refresh.
+
+Verified capability sources: [PrintShrimp API reference](https://printshrimp.com/blogs/ai-agents/api-reference) explicitly excludes editing/cancelling orders after creation and payments; [Etsy's Payments tutorial](https://developers.etsy.com/documentation/tutorials/payments/) describes read-only financial access, and its [official OpenAPI schema](https://www.etsy.com/openapi/generated/oas/3.0.0.json) documents receipt refund observations. This implementation adds no unverified stop/refund endpoint and needs no new provider credentials.
+
+### Migration and safe local walkthrough
+
+The additive migration is `prisma/migrations/20261204010000_order_cancellations_refunds/migration.sql`. It adds cancellation quantities/events, supplier-stop/cost evidence, a frozen effective-send companion and refund revision/execution/observation/reconciliation records, with scope, immutability and authenticated-context guards. Apply committed migrations rather than creating a new migration name:
+
+```powershell
+npm run db:migrate:deploy
+npm run db:generate
+```
+
+No reset is needed. Use the intended local `DATABASE_URL`; the verification fixture creates/removes its own disposable database and does not migrate your working data.
+
+```powershell
+npm run demo:cancellations -- --smoke
+```
+
+The fixture demonstrates a queued mixed order with one cancelled line and an unaffected line sent once; then a GBP 40.00 in-production sale, refused supplier stop, owner-attested unrecoverable cost and an exactly approved GBP 10.00 manual Etsy refund. It replays the refund reference, reopens the same case, verifies GBP 10.00 refunded / GBP 30.00 remaining with no reprint, then records a distinct legitimate partial refund. All Etsy, PrintShrimp and private-storage responses are local fixtures; no real stop, order, message or money movement occurs.
+
+In two browser profiles with disposable fixture records: grant the Operator shop fulfilment access (and separate case access if using the case link). In the Operator profile, open the mixed order's cancellation page and hold only the nursery line. Run the existing separate worker with fixture clients and confirm only the other line was submitted. For the production sale, record the external stop request and refused response. In the Owner profile, attest the unrecoverable supplier cost, open Buyer refunds, propose GBP 10.00 and approve its exact revision. Record the fixture external reference and actual completion evidence; refresh to see GBP 30.00 remaining. Repeating that reference or reopening the case leaves the total unchanged. An ordinary Operator's direct financial decision is denied.
+
+The application commands remain `npm run dev` and, in a separate terminal, `npm run orders:worker`. These ordinary commands use your configured providers; use the disposable fixture command above for a money-free verification path. This ticket adds no automatic supplier stop or refund worker.
+
+Focused verification after client generation:
+
+```powershell
+node --conditions=react-server --import tsx --test --test-concurrency=1 tests/order-refund-policy.test.ts tests/order-refunds-edges.integration.test.ts tests/cancellation-quantity-boundaries.integration.test.ts tests/cancellations-logging.test.ts tests/cancellations-migration.test.ts tests/cancellations.integration.test.ts
+```
+
+`npm run lint`, `npm run typecheck` and the final-source `npm run build` passed. Automated fixture verification passed **164 checks**: 19 cancellation/refund integration, migration and logging checks; 11 financial edge/money checks; 4 digital/partial-quantity/cost checks; and 130 related regressions across receipts, readiness, proofs, supplier submission/tracking, cases, tasks, Home and approvals. Coverage includes genuine PP-036 migration/replay/schema comparison; both sides of the send fence; concurrent refunds and stable references; case reopening without a reprint; explicit external-observation reconciliation; same-timestamp decisions ordered by audit sequence; original purchased quantity after Etsy reports zero; and revoked/cross-workspace access. The four-stage `demo:cancellations -- --smoke` also passed. All automated-check databases were removed. Your working database was not migrated, and no live order, stop, buyer message or refund was sent. The complete repository-wide test suite and live-provider verification were not run.
+
+Production-build browser verification passed **17 checks**, with nine screenshots at 360px/1280px and zero browser errors or horizontal overflow. Isolated Owner, Operator and foreign-seller contexts exercised keyboard cancellation, the actual fixture worker's safe subset, shared case/order links, supplier refusal, Owner cost evidence, exact refund approval, manual external completion, the full-order GBP 40.00 / GBP 10.00 / GBP 30.00 summary, stable-reference replay, case resolve/reopen, an already-open revoked form and foreign-workspace denial. A same-minute timestamp defect found in the first run was fixed: UTC controls now retain seconds/milliseconds instead of rounding an external action before its original submission. The successful retest used native keyboard entry for these exact timestamps. Browser, Next server, worker, HTTP fixtures, private fixture bytes and disposable databases were all cleaned up.
+
+Changed-file map: `lib/order-cancellations/` and `lib/order-refunds/` contain scoped services, immutable evidence and financial decisions; `lib/supplier-orders/cancellations.ts` plus the existing worker/artwork/tracking/readiness modules enforce quantity holds; `components/order-cancellations/`, `components/order-refunds/` and workspace order/case/API routes provide the flow; approval/task/Home adapters retain private authority; Prisma schema/migration, fixtures/tests, the demo command and this documentation complete the change.
+
+## PP-038: Income, charges and reconciliation
+
+Open **Transactions and reconciliation** in the seller menu, or follow **Income, charges and contribution** from an order. `/transactions` opens the personal or first authorised workspace; explicit pages remain under `/workspaces/[workspaceId]/transactions` and `/workspaces/[workspaceId]/orders/[orderId]/transactions`. Each view identifies the workspace, shop and receipt. Order detail links to the individual source entries as well as the contribution view.
+
+### Sources, estimates and confirmed amounts
+
+**Reconcile existing records** uses the saved PP-031 receipts, PP-023 purchase-time pricing versions, PP-037 confirmed refund executions and PP-036 replacement decisions. It makes no new Etsy or PrintShrimp request. Saved original transaction prices and purchased quantities supply gross item sales; the original discount, buyer postage, supplied tax and gift-wrap values remain separate. Gross, discounted subtotal and the paid total must reconcile. Unsupported amounts, inconsistent totals and ambiguous sales-tax/VAT combinations produce an explicit exception rather than guessed income.
+
+Marketplace fees and supplier charges are recorded from a statement, invoice or merchant evidence, with a stable entry reference, currency, actual occurrence date and a separate server recording time. PP-034's paid/production status contains no documented charge amount, so it never creates a supplier expense by itself. An Operator must explicitly distinguish **Confirmed amount** from **Estimate only**. A known zero is valid; a blank estimate is missing information. Manual income and buyer-refund rows are protected so they cannot duplicate canonical receipt/refund money.
+
+The contribution is gross item sales minus discounts, plus buyer-paid postage/other buyer income, less marketplace fees, supplier production, supplier postage, confirmed refunds and incurred reprints. Tax collected is displayed as pass-through and excluded from merchant contribution. A tax-bearing refund without an exact tax/merchant split keeps the result incomplete. Every currency has its own subtotal; this story infers no exchange rate or combined multi-currency profit.
+
+Pricing records are estimates, not paid charges. Their captured version, effective date, quantities and assumptions remain visible after a real bill arrives. An actual charge replaces the covered estimate in the provisional calculation; it is counted only once in confirmed contribution. Quotation history is retained, but alternative forecasts are not summed as extra costs. Comparisons use forecasts issued by the actual charge's date, so a later quote cannot rewrite an earlier variance. Stored PP-023 per-unit postage assumptions remain per-unit; the application never invents a shared-shipping group from similar values.
+
+A missing expected actual cost makes contribution **Incomplete**, even if its estimate is known. The order view names the missing category and source reference and offers the recording/reconciliation action. Draft or merely approved refunds have no confirmed financial effect; uncertain refunds remain a blocking exception. Only PP-037 confirmed external outcomes create actual refund entries, with their original channel reference and completion date. Unattributed Etsy refund observations remain open until their exact references are reconciled through PP-037. Reprint approval creates only an estimate; recording an actual reprint charge requires its exact approved replacement revision. Earlier decisions, estimates and actual costs remain retrievable.
+
+### Matching and allocation
+
+Each entry retains its source identity, amount, currency and occurrence date. Re-importing the same facts, including concurrently, returns the existing entry and adds no second financial effect. Distinct fee or partial-refund references remain distinct. A conflicting amount for an existing reference is rejected while the original record remains available for review. Supplier statement references are also unique across shops in the workspace so one shared account invoice cannot be entered again against a second shop.
+
+An entry can name an exact local order/line or supply its saved supplier submission reference, supplier order ID or Etsy transaction ID. Automatic matching checks the workspace and shop and accepts only one consistent match. Missing, conflicting or ambiguous identifiers leave the charge unallocated with a next action. A similar title is insufficient.
+
+Open an unallocated entry, check the original reference, choose the exact order and optional line, record the reason and confirm its allocation. An exact receipt/local-reference lookup makes older orders available beyond the recent selector. Reassignment creates an immutable new allocation revision; optimistic checks reject a stale form or competing decision. Earlier allocations, actors, times and reasons remain in history. Original automatic-match warnings remain visible as history after an explicit allocation resolves them.
+
+A **Combined supplier charge** is one parent amount. Allocate its full production/postage breakdown, possibly across several orders in the same shop. The parts must sum exactly to the parent, including under direct SQL checks, and attribute rather than duplicate that expense. Each order counts only its attributed portion. Historical parts cannot acquire a zero-valued component that silently clears another cost without a new decision. Cross-shop invoices remain for manual review; this slice does not split one parent invoice across shops. Actual reprints are recorded separately against the approved replacement revision.
+
+Shop, order, currency, category, view and result page remain in the URL. The ledger uses database counts and 100-entry pages; recent order contribution previews are labelled and bounded. **Unallocated**, **Estimates** and **Needs reconciliation** expose work to resolve without confusing an empty queue with a filtered result.
+
+### Financial access
+
+The verified workspace owner has access. To delegate, choose a shop in the financial view and open **Manage financial access**. Grant a named current Operator access with an expiry and a financial responsibility reference. Ordinary membership, platform Admin, customer-case access and supplier fulfilment access alone grant no financial access. Each page, API, source reconciliation and allocation rechecks the current session, membership, shop grant and expiry; revocation denies the next request from an already-open form.
+
+This grant permits financial entry/reconciliation work for the named shop. It does not grant buyer addresses, private case photos, credentials, supplier submission, refund approval or money movement. A finance-only Operator opens the safe order financial view; private order/refund/case links still require their existing separate permissions.
+
+### Migration and safe local walkthrough
+
+The additive migration is `prisma/migrations/20261204030000_transactions_reconciliation/migration.sql`. It adds five models for shop financial grants, immutable entries, allocation revisions/parts and audit events. Database scope guards, stable-reference uniqueness and a deferred exact-sum check protect the financial records. Existing PP-037 tables gain no scalar columns.
+
+```powershell
+npm run db:migrate:deploy
+npm run db:generate
+```
+
+Apply the committed migration; there is no new migration name to enter and no database reset. The disposable walkthrough needs no live provider credentials:
+
+```powershell
+npm run demo:transactions -- --smoke
+```
+
+It creates genuine pricing/receipt/refund/replacement fixture records and demonstrates:
+
+| Entry | Confirmed effect |
+| --- | ---: |
+| Gross item sales | GBP 40.00 |
+| Discount | -GBP 4.00 |
+| Buyer-paid postage | GBP 3.00 |
+| Marketplace fee | -GBP 2.00 |
+| Actual production charge | -GBP 12.00 |
+| Postage paid to supplier | -GBP 4.00 |
+| Initial contribution | **GBP 21.00** |
+| Later confirmed buyer refund | -GBP 5.00 |
+| Later actual reprint cost | -GBP 6.00 |
+| Final contribution | **GBP 10.00** |
+
+The original buyer payment is GBP 39.00 after the discount and buyer postage; contribution deducts the merchant's costs separately. A GBP 11.00 production estimate remains beside the GBP 12.00 actual and GBP 1.00 variance. Replaying the actual bill adds nothing. Proposed/approved refunds and reprint approvals alone do not change confirmed contribution; confirmation and actual-cost evidence do. The sale, later refund and reprint dates all remain visible. The fixture removes its own database and creates no real order, charge, buyer message or refund.
+
+For a two-profile browser walkthrough with disposable records, the Owner grants the Operator financial access to CosyHousePrints. The Operator opens Transactions, records the GBP 12.00 production bill and GBP 2.00 fee, then opens an unallocated GBP 4.00 supplier-postage entry and allocates it to the correct receipt. Open the order contribution to see GBP 21.00 and the retained GBP 11.00 estimate. The Owner separately confirms the existing GBP 5.00 refund through PP-037; record the GBP 6.00 actual reprint against its approved proposal. Refresh the order view to see GBP 10.00 and all three dates. Revoke the Operator's grant and retry from their open allocation form to see the denied write.
+
+Focused checks after client generation:
+
+```powershell
+node --conditions=react-server --import tsx --test --test-concurrency=1 tests/transaction-calculations.test.ts tests/transaction-sources.integration.test.ts tests/transactions-guards.integration.test.ts tests/transactions-logging.test.ts tests/transactions-migration.test.ts tests/transactions.integration.test.ts
+```
+
+`npm run lint`, `npm run typecheck` and the final-source `npm run build` passed. **133 automated checks passed**: 12 financial API/integration/migration/logging checks, 5 raw database guard checks, 12 contribution/forecast checks, 7 genuine-source checks and 97 related regressions across pricing, receipts, supplier submission, customer cases and cancellation/refund records. The final-calculator acceptance run and the four-stage `demo:transactions -- --smoke` also passed. All automated-test databases were removed; your working database was not migrated. No live order, charge, message or refund was made. The full repository-wide test suite and live-provider verification were not run.
+
+Final production-build browser verification passed **16 checks**, with seven screenshots at 360px/1280px and no browser errors, horizontal overflow or external requests. Owner, finance-authorised Operator and foreign-seller contexts exercised keyboard entry, the GBP 11.00/GBP 12.00/GBP 1.00 comparison, unallocated-postage matching, GBP 21.00 then GBP 16.00 then GBP 10.00, all three actual dates, order-detail entry links, grant revocation against an already-open form and foreign direct-read/reassignment denial. Income, tax and refund rows show confirmed facts without misleading missing-estimate labels; cost rows retain the appropriate comparison. Browser, server, temporary profiles, private fixture bytes and disposable databases were cleaned up.
+
+Changed-file map: `lib/transactions/` contains exact source adapters, calculations, access checks, entry/allocation services and HTTP transport; `components/transactions/` plus the workspace ledger, entry, order-financial and shop-grant pages/APIs provide the journey; seller layout/header/navigation and order summaries expose the new view; Prisma schema/migration, fixtures/tests, `scripts/demo-transactions.mjs`, the npm command, log exclusions and this documentation complete the change.
+
 ## Environment settings
 
 Use different databases **and different auth secrets** for local development, Railway development, and production. Keep each environment's secret stable across its own deployments/replicas. Do not copy `.env.local` or its example database credentials to Railway. Real environment files, generated Prisma Client, and database dumps are ignored by Git; `.env.example` contains placeholders/local examples only.

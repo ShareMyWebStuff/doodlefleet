@@ -1,0 +1,71 @@
+import "server-only";
+import { randomUUID } from "node:crypto";
+import type { Prisma } from "@/generated/prisma/client";
+import { transactionHash as hash, TransactionError, type TransactionEntryRecord, type TransactionOrderOption, type TransactionPartRecord } from "./policy";
+import type { FinancialContributionPart, TransactionSourceInput } from "./source-policy";
+
+export const transactionJson = (value: unknown): Prisma.InputJsonValue => JSON.parse(JSON.stringify(value)) as Prisma.InputJsonValue;
+export const transactionEntryInclude = { replacementRevision: { include: { approval: true, replacement: { select: { currentRevision: true } } } }, shop: { select: { name: true } }, allocations: { include: { parts: { include: { order: { select: { etsyReceipt: { select: { receiptId: true } }, reference: true } }, line: { select: { sku: true } } }, orderBy: { id: "asc" as const } } }, orderBy: { number: "desc" as const } } } as const;
+export type TransactionEntryRow = Prisma.TransactionEntryGetPayload<{ include: typeof transactionEntryInclude }>;
+export async function transactionMutationSource(tx: Prisma.TransactionClient, workspaceId: string, actorId: string, at: Date) {
+  await tx.$executeRaw`SELECT set_config('peppypress.transaction_workspace',${workspaceId},true),set_config('peppypress.transaction_actor',${actorId},true),set_config('peppypress.transaction_now',${at.toISOString()},true)`;
+}
+export async function transactionEvent(tx: Prisma.TransactionClient, input: { workspaceId: string; shopId: string; entryId?: string; event: string; actor: { id: string; name: string }; at: Date; data: unknown; requestKey?: string; fingerprint?: string }) {
+  return tx.transactionEvent.create({ data: { workspaceId: input.workspaceId, shopId: input.shopId, entryId: input.entryId, event: input.event, actorId: input.actor.id, actorName: input.actor.name, createdAt: input.at, data: transactionJson(input.data), requestKey: input.requestKey, fingerprint: input.fingerprint } });
+}
+export async function transactionRetry(tx: Prisma.TransactionClient, workspaceId: string, requestKey: string, event: string, fingerprint: string) {
+  const previous = await tx.transactionEvent.findUnique({ where: { workspaceId_requestKey: { workspaceId, requestKey } } });
+  if (!previous) return null;
+  if (previous.event !== event || previous.fingerprint !== fingerprint) throw new TransactionError("requestKey", "This retry belongs to another exact financial record or allocation.", 409);
+  return previous;
+}
+export function transactionComponent(category: string, lineId?: string | null, replacementId?: string) { return category === "reprint" && replacementId ? `reprint:${replacementId}` : `${category}:${lineId ?? "order"}`; }
+export async function validateTransactionTarget(tx: Prisma.TransactionClient, workspaceId: string, shopId: string, orderId: string, lineId?: string | null) {
+  const order = await tx.order.findFirst({ where: { id: orderId, workspaceId, shopId }, select: { id: true, etsyReceipt: { select: { id: true, receiptId: true, purchaseAt: true } } } });
+  if (!order?.etsyReceipt) throw new TransactionError("orderId", "Choose an imported receipt from this exact shop and workspace.");
+  if (lineId && !await tx.etsyOrderTransaction.findFirst({ where: { id: lineId, workspaceId, receiptId: order.etsyReceipt.id }, select: { id: true } })) throw new TransactionError("lineId", "Choose a purchased transaction line from this exact order.");
+  return order;
+}
+export async function transactionOrders(tx: Prisma.TransactionClient, workspaceId: string, shopIds: string[], orderId?: string): Promise<TransactionOrderOption[]> {
+  const orders = await tx.order.findMany({ where: { workspaceId, shopId: { in: shopIds }, etsyReceipt: { isNot: null }, ...(orderId ? { id: orderId } : {}) }, include: { shop: { select: { name: true } }, etsyReceipt: { include: { transactions: { orderBy: { transactionId: "asc" } } } } }, orderBy: [{ createdAt: "desc" }, { id: "desc" }], ...(orderId ? {} : { take: 100 }) });
+  const result: TransactionOrderOption[] = [];
+  for (const order of orders) {
+    const revisions = await tx.customerReplacementRevision.findMany({ where: { workspaceId, approval: { status: "approved" }, replacement: { customerCase: { shopId: order.shopId, orderId: order.id } } }, select: { id: true, number: true, snapshot: true, replacement: { select: { caseId: true } } }, orderBy: [{ createdAt: "desc" }, { id: "desc" }] });
+    result.push({ id: order.id, shopId: order.shopId, shopName: order.shop.name, reference: order.reference, receiptId: order.etsyReceipt!.receiptId, purchaseAt: order.etsyReceipt!.purchaseAt, lines: order.etsyReceipt!.transactions.map((line) => ({ id: line.id, sku: line.sku, title: line.title, quantity: Number((line.originalSnapshot as { quantity?: number }).quantity ?? line.quantity), isDigital: line.isDigital })), reprints: revisions.map((revision) => { const snapshot = revision.snapshot as { quantity: number; costMinor: number | null; currency: string | null; lineId: string }; return { revisionId: revision.id, number: revision.number, quantity: snapshot.quantity, costMinor: snapshot.costMinor, currency: snapshot.currency, lineId: snapshot.lineId, caseId: revision.replacement.caseId }; }) });
+  }
+  return result;
+}
+export function transactionPartRecord(part: TransactionEntryRow["allocations"][number]["parts"][number]): TransactionPartRecord { return { id: part.id, orderId: part.orderId, lineId: part.lineId, category: part.category, componentKey: part.componentKey, amountMinor: part.amountMinor, receiptId: part.order.etsyReceipt?.receiptId ?? part.order.reference, sku: part.line?.sku ?? null }; }
+export function transactionEntryRecord(row: TransactionEntryRow): TransactionEntryRecord {
+  const current = row.allocations.find((allocation) => allocation.number === row.currentAllocation);
+  return { id: row.id, shopId: row.shopId, shopName: row.shop.name, source: row.source, reference: row.reference, category: row.category, status: row.status, amountMinor: row.amountMinor, currency: row.currency, divisor: row.divisor, occurredAt: row.occurredAt, createdAt: row.createdAt, description: row.description, evidence: row.evidence, componentKey: row.componentKey, sourceBound: row.sourceBound, boundOrderId: row.boundOrderId, boundLineId: row.boundLineId, replacementRevisionId: row.replacementRevisionId, currentAllocation: row.currentAllocation, unallocated: row.currentAllocation === 0 && (!row.boundOrderId || row.category === "supplier_charge"), matchingIssue: typeof (row.sourceSnapshot as Record<string, unknown>).matchingIssue === "string" ? String((row.sourceSnapshot as Record<string, unknown>).matchingIssue) : null, sourceIdentifiers: ((row.sourceSnapshot as Record<string, unknown>).identifiers ?? {}) as Record<string, string>, parts: current?.parts.map(transactionPartRecord) ?? [], recordedByName: row.recordedByName, href: `/workspaces/${row.workspaceId}/transactions/${row.id}` };
+}
+export function transactionContributionParts(rows: TransactionEntryRow[], orderId: string): FinancialContributionPart[] {
+  const parts: FinancialContributionPart[] = [];
+  for (const row of rows) {
+    const current = row.allocations.find((allocation) => allocation.number === row.currentAllocation);
+    const selected = current ? current.parts.filter((part) => part.orderId === orderId) : row.boundOrderId === orderId && row.category !== "supplier_charge" ? [{ category: row.category, amountMinor: row.amountMinor, lineId: row.boundLineId, componentKey: row.componentKey, orderId }] : [];
+    for (const part of selected) parts.push({ entryId: row.id, category: part.category as FinancialContributionPart["category"], status: row.status as "estimate" | "confirmed", amountMinor: part.amountMinor, currency: row.currency, divisor: row.divisor, occurredAt: row.occurredAt, orderId, lineId: part.lineId, componentKey: part.componentKey, source: row.source, reference: row.reference, description: row.description, required: row.status === "estimate" && (row.sourceSnapshot as { required?: boolean }).required !== false, active: row.status !== "estimate" || !row.replacementRevisionId || Boolean(row.replacementRevision?.approval?.status === "approved" && row.replacementRevision.number === row.replacementRevision.replacement.currentRevision) });
+  }
+  return parts;
+}
+export async function transactionOrderEntryIds(tx: Prisma.TransactionClient, workspaceId: string, orderId: string) {
+  const direct = await tx.transactionEntry.findMany({ where: { workspaceId, boundOrderId: orderId, currentAllocation: 0 }, select: { id: true } });
+  const parts = await tx.transactionAllocationPart.findMany({ where: { workspaceId, orderId }, select: { allocation: { select: { number: true, entry: { select: { id: true, currentAllocation: true } } } } } });
+  return [...new Set([...direct.map((row) => row.id), ...parts.filter((part) => part.allocation.number === part.allocation.entry.currentAllocation).map((part) => part.allocation.entry.id)])];
+}
+export async function writeTransactionEntry(tx: Prisma.TransactionClient, input: { workspaceId: string; shopId: string; actor: { id: string; name: string }; at: Date; entry: TransactionSourceInput; sourceBound: boolean }) {
+  const entry = input.entry, reference = entry.reference.trim().normalize("NFC"), referenceKey = hash({ source: entry.source, reference }), supplied = entry.sourceSnapshot && typeof entry.sourceSnapshot === "object" && !Array.isArray(entry.sourceSnapshot) ? entry.sourceSnapshot : {}, data = { source: entry.source, reference, category: entry.category, status: entry.status, amountMinor: entry.amountMinor, currency: entry.currency, divisor: entry.divisor, occurredAt: new Date(entry.occurredAt).toISOString(), description: entry.description, evidence: entry.evidence, componentKey: entry.componentKey, boundOrderId: entry.orderId ?? null, boundLineId: entry.lineId ?? null, sourceBound: input.sourceBound, replacementRevisionId: entry.replacementRevisionId ?? null, sourceSnapshot: { ...supplied, ...(entry.status === "estimate" ? { required: entry.required !== false } : {}) } }, fingerprint = hash(data);
+  if (entry.source === "supplier_statement") { const retained = await tx.transactionEntry.findFirst({ where: { workspaceId: input.workspaceId, source: entry.source, referenceKey }, select: { shopId: true } }); if (retained && retained.shopId !== input.shopId) throw new TransactionError("reference", "This supplier reference is already retained in the workspace. Ask the owner to reconcile the original charge rather than recording it again.", 409); }
+  const previous = await tx.transactionEntry.findUnique({ where: { workspaceId_shopId_source_referenceKey: { workspaceId: input.workspaceId, shopId: input.shopId, source: entry.source, referenceKey } } });
+  if (previous) { if (previous.fingerprint !== fingerprint) throw new TransactionError("reference", "This stable source reference already contains different financial facts. Keep the original and reconcile the discrepancy instead of importing it again.", 409); return { row: previous, created: false }; }
+  if (entry.orderId) await validateTransactionTarget(tx, input.workspaceId, input.shopId, entry.orderId, entry.lineId);
+  const row = await tx.transactionEntry.create({ data: { ...data, occurredAt: new Date(data.occurredAt), workspaceId: input.workspaceId, shopId: input.shopId, referenceKey, fingerprint, sourceSnapshot: transactionJson(data.sourceSnapshot), recordedById: input.actor.id, recordedByName: input.actor.name, createdAt: input.at } });
+  if (entry.orderId && entry.amountMinor !== null && entry.category !== "supplier_charge") {
+    const allocation = await tx.transactionAllocation.create({ data: { workspaceId: input.workspaceId, entryId: row.id, number: 1, reason: input.sourceBound ? "Matched through the retained source's exact shop, order and transaction identifiers." : "The authorised recorder explicitly selected this exact order and optional purchased line.", actorId: input.actor.id, actorName: input.actor.name, requestKey: randomUUID(), fingerprint: hash({ entryId: row.id, orderId: entry.orderId, lineId: entry.lineId ?? null, category: entry.category, amountMinor: entry.amountMinor }), createdAt: input.at } });
+    await tx.transactionAllocationPart.create({ data: { workspaceId: input.workspaceId, allocationId: allocation.id, orderId: entry.orderId, lineId: entry.lineId ?? null, category: entry.category, amountMinor: entry.amountMinor, componentKey: entry.componentKey } });
+    await tx.transactionEntry.update({ where: { id: row.id }, data: { currentAllocation: 1 } });
+  }
+  await transactionEvent(tx, { workspaceId: input.workspaceId, shopId: input.shopId, entryId: row.id, event: input.sourceBound ? "source_recorded" : "entry_recorded", actor: input.actor, at: input.at, data: { reference, category: entry.category, status: entry.status, amountMinor: entry.amountMinor, currency: entry.currency, occurredAt: data.occurredAt, fingerprint, moneyMoved: false } });
+  return { row, created: true };
+}

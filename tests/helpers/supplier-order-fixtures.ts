@@ -61,5 +61,5 @@ export async function readySupplierOrderCatalogue(context: SceneFixtureContext, 
   } });
   const credential = createSupplierOrderCredentialSession({ database, provider: transport.provider, crypto: createPrintShrimpCrypto(retained.supplierEncryptionKey), now: context.now }), supplierOrders = createSupplierOrderService({ database, now: context.now, supplierRelease: retained.supplierRelease });
   const worker = (options: Partial<Parameters<typeof createSupplierOrderWorker>[0]> = {}) => createSupplierOrderWorker({ database, storage: context.store.storage, now: context.now, supplierRelease: retained.supplierRelease, delivery, withSession: credential.withSession, leaseMs: 1000, ...options });
-  return { ...retained, supplierOption: option, supplierMapping: mapped, approveSupplierOption, current, newOrder, database, delivery, transport, credential, supplierOrders, worker, delivered };
+  return { ...retained, supplierOption: option, supplierMapping: mapped, approveSupplierOption, current, newOrder, database, delivery, transport, credential, supplierOrders, worker, delivered, deliveredFiles: delivered };
 }

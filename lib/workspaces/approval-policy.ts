@@ -23,4 +23,5 @@ export function parseApprovalFilters(input?: unknown): ApprovalFilters {
 }
 
 export const CUSTOMER_REPLACEMENT_SUBJECT="customer_replacement";
-export const PRIVATE_APPROVAL_SUBJECTS=[...LAUNCH_APPROVAL_SUBJECTS,CUSTOMER_REPLACEMENT_SUBJECT] as const;
+export const ORDER_REFUND_SUBJECT="order_refund";
+export const PRIVATE_APPROVAL_SUBJECTS=[...LAUNCH_APPROVAL_SUBJECTS,CUSTOMER_REPLACEMENT_SUBJECT,ORDER_REFUND_SUBJECT] as const;

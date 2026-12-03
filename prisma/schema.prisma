@@ -408,6 +408,7 @@ model ApprovalRequest {
   launchSignoff LaunchSignoff?
   customerReplacementRevision CustomerReplacementRevision?
 
+  orderRefundRevision OrderRefundRevision?
 }
 
 model ApprovalEvent {
@@ -440,6 +441,9 @@ model ApprovalNotification {
 }
 
 model Shop {
+  transactionFinanceGrants TransactionFinanceGrant[]
+  transactionEntries TransactionEntry[]
+  transactionEvents TransactionEvent[]
   id        String   @id
   ownerId   String   @map("owner_id")
   workspaceId String @map("workspace_id")
@@ -482,6 +486,8 @@ model Shop {
 }
 
 model Order {
+  boundFinancialEntries TransactionEntry[] @relation("TransactionBoundOrder")
+  financialAllocationParts TransactionAllocationPart[] @relation("TransactionAllocatedOrder")
   id        String   @id
   ownerId   String   @map("owner_id")
   workspaceId String @map("workspace_id")
@@ -507,6 +513,11 @@ model Order {
   customerCases CustomerCase[]
   @@map("orders")
   supplierSubmission SupplierSubmissionIntent?
+  cancellations OrderCancellation[]
+  refunds OrderRefund[]
+  refundObservations OrderRefundObservation[]
+  refundReconciliations OrderRefundReconciliation[]
+  refundEvents OrderRefundEvent[]
 }
 
 model MarketplaceConnection {
@@ -3436,6 +3447,8 @@ model EtsyOrderReceipt {
 }
 
 model EtsyOrderTransaction {
+  boundFinancialEntries TransactionEntry[] @relation("TransactionBoundLine")
+  financialAllocationParts TransactionAllocationPart[] @relation("TransactionAllocatedLine")
   id String @id @default(uuid()) @db.Uuid
   workspaceId String @map("workspace_id")
   receiptId String @map("receipt_id") @db.Uuid
@@ -3480,6 +3493,7 @@ model EtsyOrderTransaction {
   customerCases CustomerCase[]
   @@map("etsy_order_transactions")
   supplierSubmissionFiles SupplierSubmissionFile[]
+  cancellationLines OrderCancellationLine[]
 }
 
 model OrderBuyerEvidence {
@@ -3815,6 +3829,8 @@ model SupplierSubmissionIntent {
   @@unique([connectionId,supplierOrderId],map:"supplier_submission_intents_supplier_key")
   @@index([status,nextAttemptAt],map:"supplier_submission_intents_queue_idx")
   @@map("supplier_submission_intents")
+  submissionPayload SupplierSubmissionPayload?
+  cancellationStops SupplierStopRecord[]
 }
 
 // PP035 keeps supplier dispatch facts separate from Etsy receipt notifications.
@@ -4052,6 +4068,8 @@ model CustomerCase {
  @@unique([workspaceId,requestKey],map:"customer_cases_request_key")
  @@index([workspaceId,shopId,status,responseDeadline],map:"customer_cases_queue_idx")
  @@map("customer_cases")
+ cancellations OrderCancellation[]
+ refunds OrderRefund[]
 }
 model CustomerCaseEvent {
  id String @id @default(uuid()) @db.Uuid
@@ -4133,6 +4151,7 @@ model CustomerReplacement {
  @@map("customer_replacements")
 }
 model CustomerReplacementRevision {
+  financialEntries TransactionEntry[]
  id String @id @default(uuid()) @db.Uuid
  workspaceId String @map("workspace_id")
  replacementId String @map("replacement_id") @db.Uuid
@@ -4151,4 +4170,349 @@ model CustomerReplacementRevision {
  @@unique([approvalRequestId,workspaceId],map:"customer_replacement_revisions_approval_scope_key")
  @@unique([workspaceId,requestKey],map:"customer_replacement_revisions_request_key")
  @@map("customer_replacement_revisions")
+}
+
+// PP037 records local cancellation quantities; it never claims an uncertain
+// external supplier request was stopped or an approved buyer refund executed.
+model OrderCancellation {
+ id String @id @default(uuid()) @db.Uuid
+ workspaceId String @map("workspace_id")
+ shopId String @map("shop_id")
+ orderId String @map("order_id")
+ caseId String? @map("case_id") @db.Uuid
+ scope String @db.VarChar(20)
+ reason String @db.VarChar(4000)
+ creatorId String @map("creator_id")
+ creatorName String @map("creator_name")
+ requestKey String @map("request_key") @db.Uuid
+ fingerprint String @db.VarChar(64)
+ createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+ order Order @relation(fields:[orderId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+ customerCase CustomerCase? @relation(fields:[caseId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+ lines OrderCancellationLine[]
+ events OrderCancellationEvent[]
+ stop SupplierStopRecord?
+ costAttestations SupplierStopCostAttestation[]
+ @@unique([id,workspaceId],map:"order_cancellations_scope_key")
+ @@unique([workspaceId,requestKey],map:"order_cancellations_request_key")
+ @@index([workspaceId,orderId,createdAt],map:"order_cancellations_order_idx")
+ @@map("order_cancellations")
+}
+model OrderCancellationLine {
+ id String @id @default(uuid()) @db.Uuid
+ workspaceId String @map("workspace_id")
+ cancellationId String @map("cancellation_id") @db.Uuid
+ lineId String @map("line_id") @db.Uuid
+ quantity Int
+ originalQuantity Int @map("original_quantity")
+ isDigital Boolean @map("is_digital")
+ stage String @db.VarChar(30)
+ snapshot Json @db.JsonB
+ cancellation OrderCancellation @relation(fields:[cancellationId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+ line EtsyOrderTransaction @relation(fields:[lineId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+ @@unique([cancellationId,lineId],map:"order_cancellation_lines_line_key")
+ @@index([workspaceId,lineId],map:"order_cancellation_lines_quantity_idx")
+ @@map("order_cancellation_lines")
+}
+model OrderCancellationEvent {
+ id String @id @default(uuid()) @db.Uuid
+ sequence BigInt @unique @default(autoincrement())
+ workspaceId String @map("workspace_id")
+ cancellationId String @map("cancellation_id") @db.Uuid
+ event String @db.VarChar(40)
+ actorId String @map("actor_id")
+ actorName String @map("actor_name")
+ requestKey String? @map("request_key") @db.Uuid
+ fingerprint String? @db.VarChar(64)
+ data Json @db.JsonB
+ createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+ cancellation OrderCancellation @relation(fields:[cancellationId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+ @@unique([workspaceId,requestKey],map:"order_cancellation_events_request_key")
+ @@index([cancellationId,sequence],map:"order_cancellation_events_history_idx")
+ @@map("order_cancellation_events")
+}
+model SupplierStopRecord {
+ id String @id @default(uuid()) @db.Uuid
+ workspaceId String @map("workspace_id")
+ cancellationId String @unique @map("cancellation_id") @db.Uuid
+ intentId String @map("intent_id") @db.Uuid
+ supplierOrderId String @map("supplier_order_id") @db.VarChar(100)
+ externalReference String @map("external_reference") @db.VarChar(80)
+ requestedAt DateTime @map("requested_at") @db.Timestamptz(6)
+ requestReference String @map("request_reference") @db.VarChar(2000)
+ requestedById String @map("requested_by_id")
+ requestedByName String @map("requested_by_name")
+ requestKey String @map("request_key") @db.Uuid
+ responseStatus String @default("pending") @map("response_status") @db.VarChar(20)
+ responseAt DateTime? @map("response_at") @db.Timestamptz(6)
+ responseReference String? @map("response_reference") @db.VarChar(2000)
+ responseEvidence String? @map("response_evidence") @db.VarChar(4000)
+ respondedById String? @map("responded_by_id")
+ respondedByName String? @map("responded_by_name")
+ revision Int @default(1)
+ createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+ updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+ cancellation OrderCancellation @relation(fields:[cancellationId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+ intent SupplierSubmissionIntent @relation(fields:[intentId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+ @@unique([id,workspaceId],map:"supplier_stop_records_scope_key")
+ @@unique([cancellationId,workspaceId],map:"supplier_stop_records_cancellation_scope_key")
+ @@unique([workspaceId,requestKey],map:"supplier_stop_records_request_key")
+ @@map("supplier_stop_records")
+}
+model SupplierStopCostAttestation {
+ id String @id @default(uuid()) @db.Uuid
+ workspaceId String @map("workspace_id")
+ cancellationId String @map("cancellation_id") @db.Uuid
+ snapshot Json @db.JsonB
+ snapshotHash String @map("snapshot_hash") @db.VarChar(64)
+ actorId String @map("actor_id")
+ actorName String @map("actor_name")
+ requestKey String @map("request_key") @db.Uuid
+ createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+ cancellation OrderCancellation @relation(fields:[cancellationId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+ @@unique([workspaceId,requestKey],map:"supplier_stop_cost_attestations_request_key")
+ @@map("supplier_stop_cost_attestations")
+}
+model SupplierSubmissionPayload {
+ id String @id @default(uuid()) @db.Uuid
+ workspaceId String @map("workspace_id")
+ intentId String @unique @map("intent_id") @db.Uuid
+ snapshot Json @db.JsonB
+ snapshotHash String @map("snapshot_hash") @db.VarChar(64)
+ cancellationFingerprint String @map("cancellation_fingerprint") @db.VarChar(64)
+ createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+ updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+ intent SupplierSubmissionIntent @relation(fields:[intentId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+ @@unique([intentId,workspaceId],map:"supplier_submission_payloads_intent_scope_key")
+ @@map("supplier_submission_payloads")
+}
+model OrderRefund {
+ id String @id @default(uuid()) @db.Uuid
+ workspaceId String @map("workspace_id")
+ shopId String @map("shop_id")
+ orderId String @map("order_id")
+ caseId String? @map("case_id") @db.Uuid
+ currentRevision Int @default(1) @map("current_revision")
+ createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+ order Order @relation(fields:[orderId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+ customerCase CustomerCase? @relation(fields:[caseId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+ revisions OrderRefundRevision[]
+ events OrderRefundEvent[]
+ @@unique([id,workspaceId],map:"order_refunds_scope_key")
+ @@map("order_refunds")
+}
+model OrderRefundRevision {
+ id String @id @default(uuid()) @db.Uuid
+ workspaceId String @map("workspace_id")
+ refundId String @map("refund_id") @db.Uuid
+ number Int
+ snapshot Json @db.JsonB
+ snapshotHash String @map("snapshot_hash") @db.VarChar(64)
+ amountMinor Int @map("amount_minor")
+ currency String @db.VarChar(3)
+ divisor Int
+ creatorId String @map("creator_id")
+ creatorName String @map("creator_name")
+ requestKey String @map("request_key") @db.Uuid
+ approvalRequestId String? @unique @map("approval_request_id")
+ createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+ refund OrderRefund @relation(fields:[refundId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+ approval ApprovalRequest? @relation(fields:[approvalRequestId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+ execution OrderRefundExecution?
+ @@unique([id,workspaceId],map:"order_refund_revisions_scope_key")
+ @@unique([refundId,number],map:"order_refund_revisions_number_key")
+ @@unique([approvalRequestId,workspaceId],map:"order_refund_revisions_approval_scope_key")
+ @@unique([workspaceId,requestKey],map:"order_refund_revisions_request_key")
+ @@map("order_refund_revisions")
+}
+model OrderRefundExecution {
+ id String @id @default(uuid()) @db.Uuid
+ workspaceId String @map("workspace_id")
+ shopId String @map("shop_id")
+ orderId String @map("order_id")
+ revisionId String @unique @map("revision_id") @db.Uuid
+ channel String @db.VarChar(40)
+ externalReference String @map("external_reference") @db.VarChar(240)
+ referenceKey String @map("reference_key") @db.VarChar(64)
+ status String @db.VarChar(20)
+ amountMinor Int @map("amount_minor")
+ currency String @db.VarChar(3)
+ divisor Int
+ completedAt DateTime? @map("completed_at") @db.Timestamptz(6)
+ recordedById String @map("recorded_by_id")
+ recordedByName String @map("recorded_by_name")
+ recordedAt DateTime @default(now()) @map("recorded_at") @db.Timestamptz(6)
+ requestKey String @map("request_key") @db.Uuid
+ externalEvidence Json @map("external_evidence") @db.JsonB
+ revision OrderRefundRevision @relation(fields:[revisionId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+ @@unique([revisionId,workspaceId],map:"order_refund_executions_revision_scope_key")
+ @@unique([workspaceId,shopId,channel,referenceKey],map:"order_refund_executions_reference_key")
+ @@unique([workspaceId,requestKey],map:"order_refund_executions_request_key")
+ @@map("order_refund_executions")
+}
+model OrderRefundObservation {
+ id String @id @default(uuid()) @db.Uuid
+ workspaceId String @map("workspace_id")
+ shopId String @map("shop_id")
+ orderId String @map("order_id")
+ sourceUpdatedAt DateTime @map("source_updated_at") @db.Timestamptz(6)
+ sourceFingerprint String @map("source_fingerprint") @db.VarChar(64)
+ refunds Json @db.JsonB
+ totalMinor Int? @map("total_minor")
+ currency String? @db.VarChar(3)
+ divisor Int?
+ issue String? @db.VarChar(2000)
+ createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+ order Order @relation(fields:[orderId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+ reconciliations OrderRefundReconciliation[]
+ @@unique([id,workspaceId],map:"order_refund_observations_scope_key")
+ @@unique([orderId,sourceFingerprint],map:"order_refund_observations_source_key")
+ @@map("order_refund_observations")
+}
+model OrderRefundReconciliation {
+ id String @id @default(uuid()) @db.Uuid
+ workspaceId String @map("workspace_id")
+ orderId String @map("order_id")
+ observationId String @map("observation_id") @db.Uuid
+ allocations Json @db.JsonB
+ reason String @db.VarChar(4000)
+ actorId String @map("actor_id")
+ actorName String @map("actor_name")
+ requestKey String @map("request_key") @db.Uuid
+ createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+ order Order @relation(fields:[orderId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+ observation OrderRefundObservation @relation(fields:[observationId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+ @@unique([workspaceId,requestKey],map:"order_refund_reconciliations_request_key")
+ @@index([observationId,createdAt],map:"order_refund_reconciliations_history_idx")
+ @@map("order_refund_reconciliations")
+}
+model OrderRefundEvent {
+ id String @id @default(uuid()) @db.Uuid
+ sequence BigInt @unique @default(autoincrement())
+ workspaceId String @map("workspace_id")
+ orderId String @map("order_id")
+ refundId String? @map("refund_id") @db.Uuid
+ event String @db.VarChar(40)
+ actorId String @map("actor_id")
+ actorName String @map("actor_name")
+ requestKey String? @map("request_key") @db.Uuid
+ fingerprint String? @db.VarChar(64)
+ data Json @db.JsonB
+ createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+ order Order @relation(fields:[orderId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+ refund OrderRefund? @relation(fields:[refundId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+ @@unique([workspaceId,requestKey],map:"order_refund_events_request_key")
+ @@index([orderId,sequence],map:"order_refund_events_history_idx")
+ @@map("order_refund_events")
+}
+
+// PP038 financial observations never authorise a payment, refund or supplier order.
+model TransactionFinanceGrant {
+ id String @id @default(uuid()) @db.Uuid
+ workspaceId String @map("workspace_id")
+ shopId String @map("shop_id")
+ userId String @map("user_id")
+ grantedById String @map("granted_by_id")
+ grantedByName String @map("granted_by_name")
+ reason String @db.VarChar(2000)
+ expiresAt DateTime @map("expires_at") @db.Timestamptz(6)
+ revokedAt DateTime? @map("revoked_at") @db.Timestamptz(6)
+ revokedById String? @map("revoked_by_id")
+ requestKey String @map("request_key") @db.Uuid
+ createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+ shop Shop @relation(fields:[shopId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+ @@unique([id,workspaceId],map:"transaction_finance_grants_scope_key")
+ @@unique([workspaceId,requestKey],map:"transaction_finance_grants_request_key")
+ @@index([workspaceId,shopId,userId,expiresAt],map:"transaction_finance_grants_actor_idx")
+ @@map("transaction_finance_grants")
+}
+model TransactionEntry {
+ id String @id @default(uuid()) @db.Uuid
+ workspaceId String @map("workspace_id")
+ shopId String @map("shop_id")
+ source String @db.VarChar(40)
+ reference String @db.VarChar(240)
+ referenceKey String @map("reference_key") @db.VarChar(64)
+ category String @db.VarChar(40)
+ status String @db.VarChar(16)
+ amountMinor Int? @map("amount_minor")
+ currency String @db.VarChar(3)
+ divisor Int
+ occurredAt DateTime @map("occurred_at") @db.Timestamptz(6)
+ description String @db.VarChar(2000)
+ evidence String @db.VarChar(4000)
+ componentKey String @map("component_key") @db.VarChar(300)
+ boundOrderId String? @map("bound_order_id")
+ boundLineId String? @map("bound_line_id") @db.Uuid
+ sourceBound Boolean @default(false) @map("source_bound")
+ replacementRevisionId String? @map("replacement_revision_id") @db.Uuid
+ sourceSnapshot Json @map("source_snapshot") @db.JsonB
+ fingerprint String @db.VarChar(64)
+ currentAllocation Int @default(0) @map("current_allocation")
+ recordedById String @map("recorded_by_id")
+ recordedByName String @map("recorded_by_name")
+ createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+ shop Shop @relation(fields:[shopId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+ boundOrder Order? @relation("TransactionBoundOrder",fields:[boundOrderId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+ boundLine EtsyOrderTransaction? @relation("TransactionBoundLine",fields:[boundLineId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+ replacementRevision CustomerReplacementRevision? @relation(fields:[replacementRevisionId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+ allocations TransactionAllocation[]
+ events TransactionEvent[]
+ @@unique([id,workspaceId],map:"transaction_entries_scope_key")
+ @@unique([workspaceId,shopId,source,referenceKey],map:"transaction_entries_source_reference_key")
+ @@index([workspaceId,shopId,occurredAt],map:"transaction_entries_shop_date_idx")
+ @@index([boundOrderId,category],map:"transaction_entries_order_category_idx")
+ @@map("transaction_entries")
+}
+model TransactionAllocation {
+ id String @id @default(uuid()) @db.Uuid
+ workspaceId String @map("workspace_id")
+ entryId String @map("entry_id") @db.Uuid
+ number Int
+ reason String @db.VarChar(4000)
+ actorId String @map("actor_id")
+ actorName String @map("actor_name")
+ requestKey String @map("request_key") @db.Uuid
+ fingerprint String @db.VarChar(64)
+ createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+ entry TransactionEntry @relation(fields:[entryId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+ parts TransactionAllocationPart[]
+ @@unique([id,workspaceId],map:"transaction_allocations_scope_key")
+ @@unique([entryId,number],map:"transaction_allocations_number_key")
+ @@unique([workspaceId,requestKey],map:"transaction_allocations_request_key")
+ @@map("transaction_allocations")
+}
+model TransactionAllocationPart {
+ id String @id @default(uuid()) @db.Uuid
+ workspaceId String @map("workspace_id")
+ allocationId String @map("allocation_id") @db.Uuid
+ orderId String @map("order_id")
+ lineId String? @map("line_id") @db.Uuid
+ category String @db.VarChar(40)
+ componentKey String @map("component_key") @db.VarChar(300)
+ amountMinor Int @map("amount_minor")
+ allocation TransactionAllocation @relation(fields:[allocationId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+ order Order @relation("TransactionAllocatedOrder",fields:[orderId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+ line EtsyOrderTransaction? @relation("TransactionAllocatedLine",fields:[lineId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+ @@index([workspaceId,orderId,category],map:"transaction_allocation_parts_order_idx")
+ @@map("transaction_allocation_parts")
+}
+model TransactionEvent {
+ id String @id @default(uuid()) @db.Uuid
+ sequence BigInt @unique @default(autoincrement())
+ workspaceId String @map("workspace_id")
+ shopId String @map("shop_id")
+ entryId String? @map("entry_id") @db.Uuid
+ event String @db.VarChar(40)
+ actorId String @map("actor_id")
+ actorName String @map("actor_name")
+ requestKey String? @map("request_key") @db.Uuid
+ fingerprint String? @db.VarChar(64)
+ data Json @db.JsonB
+ createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+ entry TransactionEntry? @relation(fields:[entryId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+ shop Shop @relation(fields:[shopId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+ @@unique([workspaceId,requestKey],map:"transaction_events_request_key")
+ @@index([workspaceId,shopId,sequence],map:"transaction_events_history_idx")
+ @@map("transaction_events")
 }
