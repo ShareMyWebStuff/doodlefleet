@@ -21,7 +21,7 @@ export type ListingEditorRecord = {
   variants: ListingVariantSelection[]; mediaPackVersionId: string | null;
 };
 export type ListingLibraryRecord = { id: string; title: string; titleVersion: number; status: string; ownerId: string; createdAt: Date; updatedAt: Date };
-export type ListingEditorOptions = { access: WorkspaceAccess; products: { id: string; name: string; type: string }[]; shops: { id: string; name: string; channel: string }[]; channels: readonly ListingChannel[] };
+export type ListingEditorOptions = { access: WorkspaceAccess; products: { id: string; name: string; type: string; status?: string }[]; shops: { id: string; name: string; channel: string }[]; channels: readonly ListingChannel[] };
 export type ListingEditorDetail = { access: WorkspaceAccess; listing: ListingLibraryRecord; editor: ListingEditorRecord; assessment: ListingAssessment; options: ListingEditorOptions; permissions: { canEdit: boolean } };
 export type ListingLibraryFilters = { q: string; shopId: string | null; channel: ListingChannel | "unassigned" | null; completeness: "all" | "complete" | "incomplete"; page: number };
 export type ListingLibraryResult = { access: WorkspaceAccess; records: { listing: ListingLibraryRecord; editor: ListingEditorRecord; assessment: ListingAssessment }[]; total: number; page: number; pageSize: 25; filters: ListingLibraryFilters };

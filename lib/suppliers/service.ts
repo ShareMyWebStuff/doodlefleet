@@ -1,4 +1,6 @@
 import "server-only";
+import { assertImpactReviewRequired } from "@/lib/catalogue-impact/guard";
+import { assertProductActiveForNewWork } from "@/lib/products/lifecycle";
 import { randomUUID } from "node:crypto";
 import type { Prisma, PrismaClient } from "@/generated/prisma/client";
 import { computePrintGeometry, normalizePrintRenderSettings, normalizePrintSettings, printInches } from "@/lib/prints/geometry";
@@ -223,7 +225,7 @@ async function variant(transaction: Prisma.TransactionClient, workspaceId: strin
   const row = await transaction.productVariant.findFirst({
     where: {
       id: supplierUuid(variantId, "variantId"), productId: supplierUuid(productId, "productId"), workspaceId
-    }, include: { product: true }
+    }, include: { product: { select: { id: true, name: true, type: true, sourceArtworkId: true } } }
   });
   if (!row)
     throw new WorkspaceAccessError(404, "Product variant not found.");
@@ -368,14 +370,14 @@ export function createSupplierService(configuration: {
         const variants = await transaction.productVariant.findMany({
           where: {
             workspaceId, status: { not: "archived" }, product: { type: "physical" }, ...(input.productId ? { productId: supplierUuid(input.productId, "productId") } : {})
-          }, include: { product: true }, orderBy: [{ createdAt: "desc" }, { id: "asc" }], take: 100
+          }, include: { product: { select: { id: true, name: true, type: true, sourceArtworkId: true } } }, orderBy: [{ createdAt: "desc" }, { id: "asc" }], take: 100
         });
         let selectedVariant = variants.find((variant) => variant.id === input.variantId);
         if (input.variantId && !selectedVariant) {
           const selected = await transaction.productVariant.findFirst({
             where: {
               id: supplierUuid(input.variantId, "variantId"), workspaceId, ...(input.productId ? { productId: input.productId } : {})
-            }, include: { product: true }
+            }, include: { product: { select: { id: true, name: true, type: true, sourceArtworkId: true } } }
           });
           if (!selected)
             throw new SupplierValidationError("variantId", "Choose a variant in this product and workspace.", 404);
@@ -485,6 +487,7 @@ export function createSupplierService(configuration: {
         const row = await option(transaction, workspaceId, optionId);
         if (row.withdrawnAt)
           return optionDetail(transaction, access, optionId);
+        await assertImpactReviewRequired(transaction, workspaceId, { sourceKind: "supplier_option", sourceId: optionId, operation: "withdraw" });
         const person = await getVerifiedWorkspaceActor(transaction, actor);
         const at = now();
         await transaction.supplierOption.update({
@@ -518,6 +521,7 @@ export function createSupplierService(configuration: {
         if (selectedOption.costs.currency !== currency)
           throw new SupplierValidationError("currency", "Use the option's recorded currency for its exact sample spend.");
         const selectedVariant = await transaction.productVariant.findFirst({ where: { id: variantId, workspaceId }, select: { productId: true } });
+        if (selectedVariant) await assertProductActiveForNewWork(transaction, workspaceId, selectedVariant.productId);
         if (!selectedVariant)
           throw new SupplierValidationError("variantId", "Choose a physical variant in this workspace.");
         const checked = await productionEligibilityInTransaction(transaction, access, selectedVariant.productId, variantId, { market, candidate: { optionId, printApprovalId } });
@@ -634,6 +638,7 @@ export function createSupplierService(configuration: {
         const existing = await transaction.supplierVariantMapping.findFirst({ where: { variantId, workspaceId, market }, orderBy: { number: "desc" } });
         if (existing && existing.optionId === optionId && existing.printApprovalId === printApprovalId)
           return mappingDetail(transaction, access, productId, variantId, market);
+        await assertProductActiveForNewWork(transaction, workspaceId, productId);
         const person = await getVerifiedWorkspaceActor(transaction, actor);
         const at = now();
         const mapping = await transaction.supplierVariantMapping.create({

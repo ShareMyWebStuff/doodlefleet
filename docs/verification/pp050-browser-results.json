@@ -1,0 +1,57 @@
+{
+  "command": "npm run verify:catalogue-impact",
+  "mode": "production build with isolated fixtures",
+  "result": "passed",
+  "checks": [
+    {
+      "name": "Library archive opens impact review and exact source links open the retained template version"
+    },
+    {
+      "name": "Keyboard template entry, exact impact review, single regeneration and persisted review progress"
+    },
+    {
+      "name": "Regenerated private image loads, receives exact-file approval and leaves the live gallery unchanged"
+    },
+    {
+      "name": "Cross-workspace impact and private file access denied; zero Etsy writes and zero live provider requests"
+    }
+  ],
+  "keyboardFocusChecks": 8,
+  "accessibleControlChecks": 1,
+  "viewports": [
+    {
+      "stage": "impact-review-360",
+      "width": 360,
+      "document": 345,
+      "body": 345
+    },
+    {
+      "stage": "impact-review-1280",
+      "width": 1280,
+      "document": 1265,
+      "body": 1265
+    },
+    {
+      "stage": "regenerated-image-review-360",
+      "width": 360,
+      "document": 345,
+      "body": 345
+    },
+    {
+      "stage": "regenerated-image-review-1280",
+      "width": 1280,
+      "document": 1265,
+      "body": 1265
+    }
+  ],
+  "privateFixtureReads": 8,
+  "browserErrors": 0,
+  "blockedExternalRequests": 0,
+  "etsyWrites": 0,
+  "liveProviderRequests": 0,
+  "manualChecks": [
+    "NVDA/JAWS or VoiceOver spoken output and reading order",
+    "High-contrast/forced-colours, zoom and magnification",
+    "Touch interaction"
+  ]
+}

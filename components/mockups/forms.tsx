@@ -1,7 +1,7 @@
 "use client";
 import { useLayoutEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import type { MockupAssetRecord } from "@/lib/mockups/service";
+import type { MockupAssetRecord, MockupDetail } from "@/lib/mockups/service";
 
 export const mockupField = "mt-2 min-h-11 w-full rounded-lg border bg-background px-3 py-2 text-base";
 export const mockupButton = "min-h-11 rounded-lg border px-4 py-2 text-sm font-semibold disabled:opacity-50";
@@ -23,7 +23,11 @@ export function CreateMockupForm({ workspaceId }: { workspaceId: string }) {
 }
 export function ArchiveMockupButton({ workspaceId, templateId, revision }: { workspaceId: string; templateId: string; revision: number }) {
   const router = useRouter(); const [busy, setBusy] = useState(false); const [error, setError] = useState(""); const pending = useRef(false);
-  return <form onSubmit={async (event) => { event.preventDefault(); if (pending.current) return; pending.current = true; setBusy(true); setError(""); try { await mockupResult(await fetch(`/api/workspaces/${workspaceId}/mockup-templates/${templateId}/archive`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ revision }), cache: "no-store" })); router.refresh(); } catch (error) { setError(error instanceof Error ? error.message : "This template could not be archived."); } finally { pending.current = false; setBusy(false); } }}><button type="submit" disabled={busy} className={mockupButton}>{busy ? "Archiving…" : "Archive"}</button>{error && <p role="alert" className="mt-2 text-sm text-destructive">{error}</p>}</form>;
+  return <form onSubmit={async (event) => { event.preventDefault(); if (pending.current) return; pending.current = true; setBusy(true); setError(""); try {
+    const current = await mockupResult(await fetch(`/api/workspaces/${workspaceId}/mockup-templates/${templateId}`, { cache: "no-store" })) as MockupDetail;
+    if (current.versions.length) { router.push(`/workspaces/${workspaceId}/catalogue-impact/new?${new URLSearchParams({ sourceKind: "template_version", sourceId: current.versions[0].id, operation: "archive" })}`); return; }
+    await mockupResult(await fetch(`/api/workspaces/${workspaceId}/mockup-templates/${templateId}/archive`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ revision }), cache: "no-store" })); router.refresh();
+  } catch (error) { setError(error instanceof Error ? error.message : "This template could not be archived."); } finally { pending.current = false; setBusy(false); } }}><button type="submit" disabled={busy} className={mockupButton}>{busy ? "Checking impact…" : "Archive"}</button>{error && <p role="alert" className="mt-2 text-sm text-destructive">{error}</p>}</form>;
 }
 export function MockupSourceUpload({ workspaceId, templateId, kind, baseAssetId, disabled, onComplete, onRefresh, onBusyChange }: { workspaceId: string; templateId: string; kind: "base" | "overlay"; baseAssetId: string | null; disabled: boolean; onComplete: (asset: MockupAssetRecord) => void; onRefresh: () => void; onBusyChange: (busy: boolean) => void }) {
   const [busy, setBusy] = useState(false); const [error, setError] = useState(""); const [message, setMessage] = useState(""); const pending = useRef(false); const abort = useRef<AbortController | null>(null); const input = useRef<HTMLInputElement | null>(null);

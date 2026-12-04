@@ -4,6 +4,7 @@ import type { Prisma, PrismaClient } from "@/generated/prisma/client";
 import { ARTWORK_MAX_BYTES } from "@/lib/artwork/config";
 import type { ArtworkStorage } from "@/lib/artwork/storage";
 import { readListingDetailInTransaction } from "@/lib/listings/service";
+import { assertListingProductActiveForNewWork, retiredProductListingIdsInTransaction } from "@/lib/products/lifecycle";
 import { listingEditorFields, listingEditorInteger, listingEditorText, listingEditorUuid } from "@/lib/listings/policy";
 import { getVerifiedWorkspaceActor, withWorkspaceAccess, WorkspaceAccessError, type WorkspaceAccess, type WorkspaceActor } from "@/lib/workspaces/access";
 import { appendGovernanceAudit } from "@/lib/governance/audit";
@@ -15,6 +16,7 @@ export function createDigitalFilePackService(configuration: { database: PrismaCl
   function now() { const at = new Date((configuration.now?.() ?? new Date()).getTime()); if (!Number.isFinite(at.getTime())) throw new DigitalFilePackError("time", "Use a valid server time."); return at; }
   async function detail(tx: Prisma.TransactionClient, access: WorkspaceAccess, listingId: string, selected?: string): Promise<DigitalFilePackDetail> {
     const listing = await readListingDetailInTransaction(tx, access, listingId, now());
+    const retired = (await retiredProductListingIdsInTransaction(tx, access.id, [listingId])).has(listingId);
     const selectedRow = selected ? await findDigitalRevision(tx, access.id, listingId, selected) : null;
     const selectedShop = selectedRow ? await tx.shop.findFirst({ where: { id: selectedRow.pack.shopId, workspaceId: access.id }, select: { name: true } }) : null;
     const destination = selectedRow ? { shopId: selectedRow.pack.shopId, name: selectedShop?.name ?? null, channel: selectedRow.pack.channel } : { shopId: listing.editor.shopId, name: listing.assessment.shop?.name ?? null, channel: listing.editor.channel };
@@ -28,7 +30,7 @@ export function createDigitalFilePackService(configuration: { database: PrismaCl
       try { const { objectKey: privateKey, ...option } = await approvedDigitalFile(tx, access.id, file.printApprovalId); void privateKey; options.push(option); }
       catch (error) { if (!(error instanceof DigitalFilePackError)) throw error; }
     }
-    return { access, listing: { id: listingId, title: listing.listing.title, type: listing.assessment.product?.type ?? null }, destination, pack: pack ? { id: pack.id, currentRevision: pack.currentRevision } : null, current, effective, history: revisions.map(manifestRecord), options, permissions: { canEdit: access.role !== "reviewer" && listing.assessment.product?.type === "digital", canRelease: access.role === "owner" && listing.assessment.product?.type === "digital" } };
+    return { access, listing: { id: listingId, title: listing.listing.title, type: listing.assessment.product?.type ?? null }, destination, pack: pack ? { id: pack.id, currentRevision: pack.currentRevision } : null, current, effective, history: revisions.map(manifestRecord), options, permissions: { canEdit: !retired && access.role !== "reviewer" && listing.assessment.product?.type === "digital", canRelease: !retired && access.role === "owner" && listing.assessment.product?.type === "digital", blockedReason: retired ? "This product is retired. Existing released files and purchase history remain available; new pack revisions and releases are blocked." : null } };
   }
   async function selectedContext(tx: Prisma.TransactionClient, access: WorkspaceAccess, listingId: string, shopId: string, channel: string) {
     const current = await readListingDetailInTransaction(tx, access, listingId, now());
@@ -59,6 +61,7 @@ export function createDigitalFilePackService(configuration: { database: PrismaCl
           const withoutIds = (row: DigitalPackManifest) => ({ ...row, files: row.files.map(({ id, ...file }) => { void id; return file; }) });
           if (digitalHash(withoutIds(manifestRecord(old).manifest)) === digitalHash(withoutIds(manifest))) return detail(tx, access, listingId);
         }
+        await assertListingProductActiveForNewWork(tx, workspaceId, listingId);
         const person = await getVerifiedWorkspaceActor(tx, actor), at = now(), number = (pack?.currentRevision ?? 0) + 1;
         const savedPack = pack ? await tx.digitalFilePack.update({ where: { id: pack.id }, data: { currentRevision: number, updatedAt: at } }) : await tx.digitalFilePack.create({ data: { workspaceId, listingId, shopId, channel, currentRevision: number, createdAt: at, updatedAt: at } });
         const revision = await tx.digitalFilePackRevision.create({ data: { workspaceId, packId: savedPack.id, number, manifest: digitalJson(manifest), fingerprint: digitalHash(manifest), requestKey, requestFingerprint, actorId: person.id, actorName: person.name, createdAt: at } });
@@ -75,6 +78,7 @@ export function createDigitalFilePackService(configuration: { database: PrismaCl
         if (record.fingerprint !== input.fingerprint) throw new DigitalFilePackError("fingerprint", "This pack differs from the reviewed manifest. Reopen its latest revision.", 409);
         await selectedContext(tx, access, listingId, row.pack.shopId, row.pack.channel);
         if (row.releasedAt) return { released: true as const };
+        await assertListingProductActiveForNewWork(tx, workspaceId, listingId);
         if (row.pack.currentRevision !== row.number) throw new DigitalFilePackError("revisionId", "A newer draft pack exists. Review the current draft before release.", 409);
         const validation = validateDigitalManifest(record.manifest);
         if (!validation.valid) throw new DigitalFilePackError("files", "Resolve the named digital file issues before release.", 400, validation.issues);
@@ -96,6 +100,7 @@ export function createDigitalFilePackService(configuration: { database: PrismaCl
         if (used && used.id !== revisionId) throw new DigitalFilePackError("requestKey", "This release key belongs to another exact pack revision.", 409);
         if (row.releasedAt) return detail(tx, access, listingId);
         await selectedContext(tx, access, listingId, row.pack.shopId, row.pack.channel);
+        await assertListingProductActiveForNewWork(tx, workspaceId, listingId);
         if (row.pack.currentRevision !== row.number) throw new DigitalFilePackError("revisionId", "A newer digital file draft exists. Review it before release.", 409);
         const record = manifestRecord(row), validation = validateDigitalManifest(record.manifest);
         if (!validation.valid) throw new DigitalFilePackError("files", "Resolve the named digital file issues before release.", 400, validation.issues);

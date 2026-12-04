@@ -1,4 +1,6 @@
 "use client";
+import Link from "next/link";
+import { artworkLink } from "@/components/artwork/presentation";
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -38,6 +40,5 @@ export function SupplierOptionForm({ workspaceId }: { workspaceId: string }) {
 }
 
 export function WithdrawSupplierOption({ workspaceId, optionId }: { workspaceId: string; optionId: string }) {
-  const state = useSupplierSave();
-  return <form className="mt-4 space-y-4" onSubmit={(event) => { event.preventDefault(); const data = new FormData(event.currentTarget); void state.save(`/api/workspaces/${workspaceId}/suppliers/options/${optionId}`, "PATCH", { reason: data.get("reason") }, "Supplier option withdrawn. Affected mappings are now blocked; inspection history is retained."); }}><fieldset disabled={state.busy}><Field label="Reason for withdrawal"><textarea name="reason" required maxLength={2000} rows={3} className={supplierField} /></Field></fieldset><button type="submit" disabled={state.busy} className={supplierButton}>{state.busy ? "Withdrawing…" : "Withdraw option"}</button><SupplierFeedback {...state} /></form>;
+  return <div className="mt-4"><p className="text-sm">Review affected mappings and retained sample evidence before withdrawing this option.</p><Link href={`/workspaces/${workspaceId}/catalogue-impact/new?${new URLSearchParams({ sourceKind: "supplier_option", sourceId: optionId, operation: "withdraw" })}`} prefetch={false} className={artworkLink + " mt-4 inline-block"}>Preview withdrawal impact</Link></div>;
 }

@@ -1,4 +1,5 @@
 import "server-only";
+import { impactAvailable } from "@/lib/catalogue-impact/data";
 
 import { createHash, randomUUID } from "node:crypto";
 import type { Prisma, PrismaClient } from "@/generated/prisma/client";
@@ -23,8 +24,9 @@ function versionRecord(row: StoredVersion): ArtworkVersionRecord {
   return { id: row.id, number: row.number, filename: row.filename, contentType: row.contentType as ArtworkContentType, byteSize: row.byteSize, width: row.width, height: row.height, sha256: row.sha256, hasAlpha: row.hasAlpha, createdAt: row.createdAt, uploader: { id: row.uploaderId, name: row.uploaderName }, rights: row.rightsRevisions[0] ? rightsRecord(row.rightsRevisions[0]) : null, rightsHistory: row.rightsRevisions.map(rightsRecord) };
 }
 async function artwork(tx: Prisma.TransactionClient, workspaceId: string, id: string) {
-  const row = await tx.artwork.findFirst({ where: { id: artworkId(id), workspaceId }, select: { id: true, title: true, createdAt: true, updatedAt: true } });
-  if (!row) throw new WorkspaceAccessError(404, "Artwork not found."); return row;
+  const head = await impactAvailable(tx);
+  const row = await tx.artwork.findFirst({ where: { id: artworkId(id), workspaceId }, select: { id: true, title: true, ...(head ? { currentVersionId: true } : {}), createdAt: true, updatedAt: true } });
+  if (!row) throw new WorkspaceAccessError(404, "Artwork not found."); return { ...row, currentVersionId: head ? (row as { currentVersionId?: string | null }).currentVersionId ?? null : null };
 }
 async function version(tx: Prisma.TransactionClient, workspaceId: string, artworkId: string, id: string) {
   const row = await tx.artworkVersion.findFirst({ where: { id: artworkUuid(id, "version ID"), workspaceId, artworkId }, include: versionInclude });
@@ -57,8 +59,9 @@ export function createArtworkService(configuration: { database: PrismaClient; st
       return withWorkspaceAccess(database, actor, workspaceId, "artwork:read", async (tx, access) => {
         const where = { workspaceId, ...(q ? { title: { contains: q, mode: "insensitive" as const } } : {}) };
         const total = await tx.artwork.count({ where });
-        const rows = await tx.artwork.findMany({ where, orderBy: [{ updatedAt: "desc" }, { id: "asc" }], skip: (page - 1) * 20, take: 20, include: { versions: { orderBy: { number: "desc" }, take: 1, include: versionInclude }, _count: { select: { uploads: { where: { status: { not: "completed" } } } } } } });
-        return { access, total, page, pages: Math.max(1, Math.ceil(total / 20)), items: rows.map((row) => ({ id: row.id, title: row.title, createdAt: row.createdAt, updatedAt: row.updatedAt, currentVersion: row.versions[0] ? versionRecord(row.versions[0]) : null, incompleteUploads: row._count.uploads })) };
+        const head = await impactAvailable(tx);
+        const rows = await tx.artwork.findMany({ where, orderBy: [{ updatedAt: "desc" }, { id: "asc" }], skip: (page - 1) * 20, take: 20, select: { id: true, title: true, createdAt: true, updatedAt: true, ...(head ? { currentVersion: { include: versionInclude } } : {}), versions: { orderBy: { number: "desc" }, take: 1, include: versionInclude }, _count: { select: { uploads: { where: { status: { not: "completed" } } } } } } });
+        return { access, total, page, pages: Math.max(1, Math.ceil(total / 20)), items: rows.map((row) => { const current = (row as unknown as { currentVersion?: StoredVersion | null }).currentVersion ?? row.versions[0]; return { id: row.id, title: row.title, createdAt: row.createdAt, updatedAt: row.updatedAt, currentVersion: current ? versionRecord(current) : null, incompleteUploads: row._count.uploads }; }) };
       });
     },
     async get(actor: WorkspaceActor, workspaceId: string, id: string) {
@@ -67,7 +70,8 @@ export function createArtworkService(configuration: { database: PrismaClient; st
         const versions = await tx.artworkVersion.findMany({ where: { artworkId: item.id, workspaceId }, orderBy: { number: "desc" }, include: versionInclude });
         const uploads = await tx.artworkUpload.findMany({ where: { artworkId: item.id, workspaceId }, orderBy: [{ createdAt: "desc" }, { id: "desc" }], take: 100 });
         const briefs = await tx.brandBrief.findMany({ where: { workspaceId }, select: { id: true, title: true }, orderBy: [{ title: "asc" }, { id: "asc" }], take: 100 });
-        return { access, artwork: item, versions: versions.map(versionRecord), uploads: uploads.map((row) => ({ id: row.id, status: row.status === "pending" && row.expiresAt <= now() ? "interrupted" : row.status, filename: row.filename, byteSize: row.byteSize, contentType: row.contentType, createdAt: row.createdAt, expiresAt: row.expiresAt, failureReason: row.failureReason, versionId: row.versionId, canComplete: row.status !== "completed" && row.uploaderId === actor.id && row.createdAt.getTime() + 86_400_000 > now().getTime() })), briefs, permissions: { canUpload: true, canEditRights: true, canReviewRights: access.role === "owner" } };
+        const selected = item.currentVersionId ? versions.find((version) => version.id === item.currentVersionId) : versions[0];
+        return { access, artwork: item, currentVersion: selected ? versionRecord(selected) : null, versions: versions.map(versionRecord), uploads: uploads.map((row) => ({ id: row.id, status: row.status === "pending" && row.expiresAt <= now() ? "interrupted" : row.status, filename: row.filename, byteSize: row.byteSize, contentType: row.contentType, createdAt: row.createdAt, expiresAt: row.expiresAt, failureReason: row.failureReason, versionId: row.versionId, canComplete: row.status !== "completed" && row.uploaderId === actor.id && row.createdAt.getTime() + 86_400_000 > now().getTime() })), briefs, permissions: { canUpload: true, canEditRights: true, canReviewRights: access.role === "owner" } };
       });
     },
     async beginUpload(actor: WorkspaceActor, workspaceId: string, value: unknown) {
@@ -89,7 +93,7 @@ export function createArtworkService(configuration: { database: PrismaClient; st
           if (existing.status === "completed" || existing.expiresAt <= at || existing.status === "processing") throw new WorkspaceAccessError(409, "This upload has already progressed or expired. Open the artwork or start a new upload attempt.");
           return existing;
         }
-        const item = id ? await artwork(tx, workspaceId, id) : await tx.artwork.create({ data: { workspaceId, title: title!, creatorId: current.id, creatorName: current.name, createdAt: at, updatedAt: at } });
+        const item = id ? await artwork(tx, workspaceId, id) : await tx.artwork.create({ data: { workspaceId, title: title!, creatorId: current.id, creatorName: current.name, createdAt: at, updatedAt: at }, select: { id: true } });
         const uploadId = randomUUID(); const versionId = randomUUID();
         return tx.artworkUpload.create({ data: { id: uploadId, artworkId: item.id, workspaceId, requestKey, versionId, stagingKey: `artwork-staging/${workspaceId}/${item.id}/${uploadId}/${randomUUID()}`, finalKey: `artwork-versions/${workspaceId}/${item.id}/${versionId}/${randomUUID()}`, filename, contentType, byteSize, uploaderId: current.id, uploaderName: current.name, createdAt: at, expiresAt: new Date(at.getTime() + ARTWORK_UPLOAD_SECONDS * 1000) } });
       });
@@ -137,7 +141,10 @@ export function createArtworkService(configuration: { database: PrismaClient; st
           const previous = await tx.artworkVersion.findFirst({ where: { artworkId: id, workspaceId }, orderBy: { number: "desc" }, select: { number: true } }); const at = now();
           const completed = await tx.artworkVersion.create({ data: { id: upload.versionId, artworkId: id, workspaceId, uploadId: upload.id, number: (previous?.number ?? 0) + 1, objectKey: upload.finalKey, filename: upload.filename, ...metadata, uploaderId: upload.uploaderId, uploaderName: upload.uploaderName, createdAt: at }, include: versionInclude });
           await tx.artworkUpload.update({ where: { id: upload.id }, data: { status: "completed", failureReason: null, operationId: null, operationExpiresAt: null, completedAt: at } });
-          await tx.artwork.update({ where: { id }, data: { updatedAt: at } });
+          // Uploading another immutable master prepares a candidate. Only an
+          // impact-confirmed replacement may adopt it over an existing head.
+          if (await impactAvailable(tx)) await tx.artwork.updateMany({ where: { id, workspaceId, currentVersionId: null }, data: { currentVersionId: completed.id } });
+          await tx.artwork.update({ where: { id }, data: { updatedAt: at }, select: { id: true } });
           return versionRecord(completed);
         });
       } catch (error) {
@@ -158,7 +165,7 @@ export function createArtworkService(configuration: { database: PrismaClient; st
         if (input.review && missingArtworkRights(rights).length) throw new WorkspaceAccessError(400, "Complete the required rights fields before recording a rights review.");
         const at = now();
         const saved = await tx.artworkRightsRevision.create({ data: { versionId: stored.id, artworkId: id, workspaceId, revision: revision + 1, status: input.review ? "reviewed" : "draft", content: rights, briefId: rights.briefId, actorId: person.id, actorName: person.name, createdAt: at }, include: rightsInclude });
-        await tx.artwork.update({ where: { id }, data: { updatedAt: at } });
+        await tx.artwork.update({ where: { id }, data: { updatedAt: at }, select: { id: true } });
         return rightsRecord(saved);
       });
     },

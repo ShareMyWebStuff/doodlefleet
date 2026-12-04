@@ -9,7 +9,7 @@ import { normalizePrintSettings, type PrintSettings } from "@/lib/prints/geometr
 import { createSceneRenderSettings, scenePaperRatioMatches, type SceneAssignment, type SceneRenderSettings } from "@/lib/scenes/settings";
 import { SCENE_RENDERER_VERSION } from "@/lib/scenes/renderer";
 import { sceneChecksum, sceneFields, sceneHash, sceneNotes, scenePage, sceneRevision, sceneText, sceneUuid } from "@/lib/scenes/policy";
-import { getVerifiedWorkspaceActor, withWorkspaceAccess, WorkspaceAccessError, type WorkspaceAccess, type WorkspaceActor } from "@/lib/workspaces/access";
+import { assertWorkspacePermission, getVerifiedWorkspaceActor, withWorkspaceAccess, WorkspaceAccessError, type WorkspaceAccess, type WorkspaceActor } from "@/lib/workspaces/access";
 
 const printInclude = { render: true, revision: { include: { inputVersion: { include: { artwork: { select: { id: true, title: true } } } } } } } as const;
 const templateInclude = { template: { select: { archivedAt: true } }, test: { include: { baseAsset: true, overlayAsset: true } } } as const;
@@ -106,6 +106,38 @@ async function addRevision(transaction: Prisma.TransactionClient, workspaceId: s
   const revision = await transaction.sceneRevision.create({ data: { workspaceId, batchId, imageId, number, templateVersionId: prepared.template.id, settings: prepared.settings, settingsHash: prepared.settingsHash, renderId: render.id, jobId, requestKey, requestFingerprint: fingerprint, actorId: actor.id, actorName: actor.name, createdAt: at } });
   for (const assignment of prepared.settings.assignments) await transaction.sceneAssignment.create({ data: { revisionId: revision.id, workspaceId, openingId: assignment.openingId, printApprovalId: assignment.printApprovalId } });
   return revision;
+}
+
+// Impact confirmation already owns the workspace lock and rechecked the saved
+// dependency graph. Reuse the exact placement and durable render path while
+// retaining every existing media-pack reference and terminal scene decision.
+export async function queueImpactSceneReplacementInTransaction(
+  transaction: Prisma.TransactionClient,
+  access: WorkspaceAccess,
+  input: { sourceRevisionId: string; templateVersionId: string; requestKey: string; actor: { id: string; name: string }; at: Date },
+) {
+  assertWorkspacePermission(access, "scenes:render");
+  const source = await transaction.sceneRevision.findFirst({ where: { id: input.sourceRevisionId, workspaceId: access.id }, include: { image: true, assignments: true } });
+  if (!source) throw new WorkspaceAccessError(404, "The affected scene version is no longer available in this workspace.");
+  const href = `/workspaces/${access.id}/scene-images/${source.batchId}`;
+  const existing = await transaction.sceneRevision.findUnique({ where: { workspaceId_requestKey: { workspaceId: access.id, requestKey: input.requestKey } } });
+  if (existing) {
+    if (existing.imageId !== source.imageId || existing.templateVersionId !== input.templateVersionId) throw new WorkspaceAccessError(409, "This impact render key belongs to a different scene replacement.");
+    return { status: "queued", resultId: existing.id, jobId: existing.jobId, href, reason: "This exact replacement scene is already queued for review." };
+  }
+  if (source.image.currentRevision !== source.number) return { status: "needs_review", resultId: source.id, jobId: null, href, reason: "A newer scene revision already exists. Review that version; this impact cannot replace its later edits." };
+  let prepared: Prepared;
+  try { prepared = await prepare(transaction, access.id, { templateVersionId: input.templateVersionId, assignments: source.assignments.map((assignment) => ({ openingId: assignment.openingId, printApprovalId: assignment.printApprovalId })) }); }
+  catch (error) {
+    if (!(error instanceof WorkspaceAccessError) || error.status !== 400) throw error;
+    return { status: "needs_selection", resultId: source.id, jobId: null, href: `/workspaces/${access.id}/scene-images#new-scene-images`, reason: "The replacement template's openings or paper ratios need explicit print assignments. Select the saved template and approved prints in a new scene before review; the existing media is unchanged." };
+  }
+  if (prepared.settingsHash === source.settingsHash) return { status: "retained", resultId: source.id, jobId: null, href, reason: "The exact saved scene settings already match this replacement." };
+  const fingerprint = sceneHash({ impactSourceRevisionId: source.id, imageId: source.imageId, previousRevision: source.number, settings: prepared.settings, rendererVersion: SCENE_RENDERER_VERSION });
+  const job = await transaction.renderJob.create({ data: { workspaceId: access.id, requesterId: input.actor.id, requesterName: input.actor.name, requestKey: input.requestKey, requestFingerprint: fingerprint, createdAt: input.at } });
+  const revision = await addRevision(transaction, access.id, source.batchId, source.imageId, source.number + 1, prepared, job.id, input.requestKey, fingerprint, input.actor, input.at);
+  await transaction.sceneImage.update({ where: { id: source.imageId }, data: { currentRevision: revision.number, updatedAt: input.at } });
+  return { status: "queued", resultId: revision.id, jobId: job.id, href, reason: "A new scene version is queued. Inspect and approve it before changing any listing media." };
 }
 
 export function createSceneService(configuration: { database: PrismaClient; storage: ArtworkStorage; now?: () => Date }) {

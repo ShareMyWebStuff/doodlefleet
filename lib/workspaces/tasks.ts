@@ -5,7 +5,7 @@ import { casePeople } from "@/lib/customer-cases/data";
 import type { Prisma, PrismaClient } from "@/generated/prisma/client";
 import { assertWorkspacePermission, WorkspaceAccessError, withWorkspaceAccess, type WorkspaceAccess, type WorkspaceActor } from "@/lib/workspaces/access";
 import {
-  CHECKLIST_ITEMS, CUSTOMER_CASE_TASK_KIND, readCustomerCaseWorkContext, LAUNCH_TASK_KIND, ORDER_HOLD_TASK_KIND, OWNER_ONLY_TASK_KINDS, isOwnerOnlyTaskKind, readOrderHoldWorkContext, TASK_STATUSES, TaskPolicyError, isTaskOverdue, parseTaskFilters, readLaunchWorkContext, validateTaskDate,
+  CHECKLIST_ITEMS, CATALOGUE_IMPACT_TASK_KIND, readCatalogueImpactWorkContext, CUSTOMER_CASE_TASK_KIND, readCustomerCaseWorkContext, LAUNCH_TASK_KIND, ORDER_HOLD_TASK_KIND, OWNER_ONLY_TASK_KINDS, isOwnerOnlyTaskKind, readOrderHoldWorkContext, TASK_STATUSES, TaskPolicyError, isTaskOverdue, parseTaskFilters, readLaunchWorkContext, validateTaskDate,
   type LaunchWorkContext, type OrderHoldWorkContext, type TaskStatus,
 } from "@/lib/workspaces/task-policy";
 import { PRIVATE_APPROVAL_SUBJECTS, type ApprovalStatus } from "@/lib/workspaces/approval-policy";
@@ -36,7 +36,8 @@ export type TaskRecord = Omit<StoredTask, "dueDate" | "status" | "listing" | "ki
   assigneeEligible: boolean;
   needsReassignment: boolean;
   listing: StoredTask["listing"] | null;
-  kind: "checklist" | "approval" | "launch_checklist" | "order_hold" | "customer_case";
+  kind: "checklist" | "approval" | "launch_checklist" | "order_hold" | "customer_case" | "catalogue_impact";
+  catalogueImpact?: ReturnType<typeof readCatalogueImpactWorkContext>;
   customerCase:ReturnType<typeof readCustomerCaseWorkContext>;
   launchChecklist: LaunchWorkContext | null;
   orderHold: OrderHoldWorkContext | null;
@@ -135,6 +136,7 @@ function taskRecord(task: StoredTask, eligibleIds: ReadonlySet<string>): TaskRec
     ...task, status: task.status as TaskStatus, dueDate: calendarDate(task.dueDate), assigneeEligible,
     listing: task.listing?.status === "draft" ? task.listing : null,
     kind: task.kind as TaskRecord["kind"],
+    catalogueImpact: task.kind === CATALOGUE_IMPACT_TASK_KIND ? task.events.map((event) => readCatalogueImpactWorkContext((event.details as Record<string, unknown> | null)?.catalogueImpactContext, task.workspaceId)).find((context) => context !== null) ?? null : null,
     customerCase: task.kind===CUSTOMER_CASE_TASK_KIND?task.events.map((event)=>readCustomerCaseWorkContext((event.details as Record<string,unknown>|null)?.caseContext,task.workspaceId)).find((context)=>context!==null)??null:null,
     orderHold: task.kind === ORDER_HOLD_TASK_KIND ? task.events.map((event) => readOrderHoldWorkContext((event.details as Record<string, unknown> | null)?.orderHoldContext, task.workspaceId)).find((context) => context !== null) ?? null : null,
     launchChecklist: task.kind === LAUNCH_TASK_KIND ? task.events.map((event) => readLaunchWorkContext((event.details as Record<string, unknown> | null)?.launchContext, task.workspaceId)).find((context) => context !== null) ?? null : null,

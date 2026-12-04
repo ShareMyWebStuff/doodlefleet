@@ -1,4 +1,5 @@
 import "server-only";
+import { assertProductActiveForNewWork, productLifecycleInTransaction, productLifecyclesInTransaction } from "@/lib/products/lifecycle";
 import { createHash, randomUUID } from "node:crypto";
 import { Prisma, type PrismaClient } from "@/generated/prisma/client";
 import { getVerifiedWorkspaceActor, withWorkspaceAccess, WorkspaceAccessError, type WorkspaceAccess, type WorkspaceActor } from "@/lib/workspaces/access";
@@ -46,11 +47,13 @@ async function listing(tx: Prisma.TransactionClient, access: WorkspaceAccess, id
 }
 async function options(tx: Prisma.TransactionClient, access: WorkspaceAccess, productId?: string | null, shopId?: string | null): Promise<ListingEditorOptions> {
   if (access.role === "reviewer") return { access, products: [], shops: [], channels: LISTING_CHANNELS };
-  const products = await tx.product.findMany({ where: { workspaceId: access.id }, select: { id: true, name: true, type: true }, orderBy: [{ updatedAt: "desc" }, { id: "asc" }], take: 200 });
-  if (productId && !products.some((product) => product.id === productId)) { const selected = await tx.product.findFirst({ where: { id: uuid(productId, "productId"), workspaceId: access.id }, select: { id: true, name: true, type: true } }); if (!selected) throw new ListingEditorValidationError("productId", "Choose a product in this workspace.", 404); products.push(selected); }
+  let products = await tx.product.findMany({ where: { workspaceId: access.id }, select: { id: true, name: true, type: true }, orderBy: [{ updatedAt: "desc" }, { id: "asc" }], take: 200 });
+  const lifecycles = await productLifecyclesInTransaction(tx, access.id, products.map((product) => product.id));
+  products = products.filter((product) => { const lifecycle = lifecycles.get(product.id); return product.id === productId || lifecycle?.status !== "archived" && !lifecycle?.retiredAt; });
+  if (productId && !products.some((product) => product.id === productId)) { const selected = await tx.product.findFirst({ where: { id: uuid(productId, "productId"), workspaceId: access.id }, select: { id: true, name: true, type: true } }); if (!selected) throw new ListingEditorValidationError("productId", "Choose a product in this workspace.", 404); products.push(selected); lifecycles.set(selected.id, await productLifecycleInTransaction(tx, access.id, selected.id)); }
   const shops = await tx.shop.findMany({ where: { workspaceId: access.id }, select: { id: true, name: true, configuration: { select: { channel: true } } }, orderBy: [{ name: "asc" }, { id: "asc" }], take: 200 });
   if (shopId && !shops.some((shop) => shop.id === shopId)) { const selected = await tx.shop.findFirst({ where: { id: shopId, workspaceId: access.id }, select: { id: true, name: true, configuration: { select: { channel: true } } } }); if (!selected) throw new ListingEditorValidationError("shopId", "Choose a shop in this workspace.", 404); shops.push(selected); }
-  return { access, products, shops: shops.map((shop) => ({ id: shop.id, name: shop.name, channel: shop.configuration?.channel ?? "etsy" })), channels: LISTING_CHANNELS };
+  return { access, products: products.map((product) => ({ ...product, status: lifecycles.get(product.id)?.status ?? "active" })), shops: shops.map((shop) => ({ id: shop.id, name: shop.name, channel: shop.configuration?.channel ?? "etsy" })), channels: LISTING_CHANNELS };
 }
 async function detail(tx: Prisma.TransactionClient, access: WorkspaceAccess, id: string, at: Date): Promise<ListingEditorDetail> {
   const row = await listing(tx, access, id), editor = state(row);
@@ -119,6 +122,7 @@ export function createListingLibraryService(configuration: { database: PrismaCli
         const at = now(), person = await getVerifiedWorkspaceActor(tx, actor), editor = parsed(input, emptyListingEditor);
         const product = editor.productId ? await tx.product.findFirst({ where: { id: editor.productId, workspaceId }, select: { name: true } }) : null;
         if (editor.productId && !product) throw new ListingEditorValidationError("productId", "Choose a product in this workspace.");
+        if (editor.productId) await assertProductActiveForNewWork(tx, workspaceId, editor.productId);
         const title = input.title === undefined ? product?.name : text(input.title, "title");
         if (!title) throw new ListingEditorValidationError("title", "Enter a draft title or choose its source product.");
         editor.variants = await materializeListingSelectionsInTransaction(tx, workspaceId, editor.productId, editor.market, editor.currency, input.variants === undefined || !editor.variants.length ? undefined : editor.variants, at);
@@ -141,6 +145,7 @@ export function createListingLibraryService(configuration: { database: PrismaCli
         const at = now(), person = await getVerifiedWorkspaceActor(tx, actor), editor = parsed(input, current);
         if (before.productLinks.length && before.productLinks.some((link) => link.productId !== editor.productId)) throw new ListingEditorValidationError("productId", "This draft retains historical catalogue links. Start another draft to use a different product.", 409);
         const productChanged = current.productId !== editor.productId;
+        if (productChanged && editor.productId) await assertProductActiveForNewWork(tx, workspaceId, editor.productId);
         editor.variants = await materializeListingSelectionsInTransaction(tx, workspaceId, editor.productId, editor.market, editor.currency, productChanged && (!input.variants || !editor.variants.length) ? undefined : editor.variants, at);
         const sources = await validateSources(tx, assessmentInput(before, editor), at);
         let title = input.title === undefined ? before.title : text(input.title, "title");

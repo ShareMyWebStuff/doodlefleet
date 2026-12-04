@@ -2,6 +2,7 @@ import "server-only";
 import { randomUUID } from "node:crypto";
 import type { Prisma, PrismaClient } from "@/generated/prisma/client";
 import { normalizeSku } from "@/lib/products/policy";
+import { productLifecyclesInTransaction } from "@/lib/products/lifecycle";
 import { normalizeMarket } from "@/lib/suppliers/policy";
 import { productionEligibilityInTransaction } from "@/lib/suppliers/service";
 import { collectionComponents, collectionFields, collectionHash, collectionInteger, collectionPurchaseAt, collectionSku, collectionText, collectionUuid, CollectionValidationError } from "@/lib/collections/policy";
@@ -63,6 +64,7 @@ export type SetDetail = {
     permissions: {
         canEdit: boolean;
         canPurchase: boolean;
+        blockedReason?: string | null;
     };
 };
 export type CollectionRecord = {
@@ -192,23 +194,37 @@ async function getSetDetail(tx: Prisma.TransactionClient, access: WorkspaceAcces
     const current = versions.find((version) => version.number === row.currentVersion);
     if (!current)
         throw new WorkspaceAccessError(503, "The current set version is unavailable.");
+    const lifecycles = await productLifecyclesInTransaction(tx, access.id, [...new Set(current.components.map((component) => component.productId))]);
+    const retiredProduct = current.components.some((component) => { const state = lifecycles.get(component.productId); return state?.status === "archived" || Boolean(state?.retiredAt); });
+    const retiredVariant = await tx.productVariant.count({ where: { workspaceId: access.id, id: { in: current.components.map((component) => component.variantId) }, status: "archived" } }) > 0;
+    const blockedReason = row.status === "archived" ? "This set is retired. Its saved versions and purchases remain available." : retiredProduct || retiredVariant ? "A saved component is retired. Replace its SKU in a new set version before recording another sale or release. Existing purchases remain available." : null;
     const purchases = access.role === "owner" ? (await tx.orderLine.findMany({ where: { workspaceId: access.id, setId: id }, orderBy: [{ createdAt: "desc" }, { id: "asc" }], take: 100, include: { setVersion: { select: { number: true } } } })).map(purchaseRecord) : [];
-    return { access, set: setRecord(row), current, versions, purchases, ...(savedVersionId ? { savedVersion: versions.find((version) => version.id === savedVersionId) } : {}), permissions: { canEdit: true, canPurchase: access.role === "owner" } };
+    return { access, set: setRecord(row), current, versions, purchases, ...(savedVersionId ? { savedVersion: versions.find((version) => version.id === savedVersionId) } : {}), permissions: { canEdit: true, canPurchase: access.role === "owner" && !blockedReason, blockedReason } };
 }
-async function preview(tx: Prisma.TransactionClient, workspaceId: string, value: unknown) {
+async function assertActiveComponents(tx: Prisma.TransactionClient, workspaceId: string, components: SetComponentRecord[]) {
+    const lifecycles = await productLifecyclesInTransaction(tx, workspaceId, [...new Set(components.map((component) => component.productId))]);
+    const variants = await tx.productVariant.findMany({ where: { workspaceId, id: { in: components.map((component) => component.variantId) } }, select: { id: true, status: true } });
+    for (const [position, component] of components.entries()) {
+        const lifecycle = lifecycles.get(component.productId);
+        if (lifecycle?.status === "archived" || lifecycle?.retiredAt)
+            throw new CollectionValidationError(`components.${position}.variantId`, `${component.sku}: a retired product cannot be added to a new set version. Its saved sets and purchase history remain available.`, 409);
+        if (variants.find((variant) => variant.id === component.variantId)?.status === "archived")
+            throw new CollectionValidationError(`components.${position}.variantId`, `${component.sku}: a retired variant cannot be added to a new set version.`, 409);
+    }
+}
+async function preview(tx: Prisma.TransactionClient, workspaceId: string, value: unknown, allowRetired = false) {
     const inputs = collectionComponents(value);
     const components: SetComponentRecord[] = [];
     for (const [position, input] of inputs.entries()) {
         const variant = await tx.productVariant.findFirst({ where: { id: input.variantId, workspaceId }, include: { product: true } });
         if (!variant)
             throw new CollectionValidationError(`components.${position}.variantId`, "Choose a variant in this workspace.");
-        if (variant.status === "archived")
-            throw new CollectionValidationError(`components.${position}.variantId`, "A retired variant cannot be added to a new set version.", 409);
         const artwork = await tx.artworkVersion.findFirst({ where: { ...(input.artworkVersionId ? { id: input.artworkVersionId } : {}), artworkId: variant.product.sourceArtworkId, workspaceId }, include: { artwork: { select: { title: true } } }, orderBy: { number: "desc" } });
         if (!artwork)
             throw new CollectionValidationError(`components.${position}.artworkVersionId`, "Choose a completed version of this product's source artwork.");
         components.push({ position, variantId: variant.id, productId: variant.productId, productName: variant.product.name, sku: variant.sku, title: variant.product.name, type: variant.product.type as "physical" | "digital", size: variant.size, frame: variant.frame, finish: variant.finish, quantity: input.quantity, artwork: { id: artwork.artworkId, title: artwork.artwork.title, versionId: artwork.id, number: artwork.number, width: artwork.width, height: artwork.height, contentType: artwork.contentType, sha256: artwork.sha256 } });
     }
+    if (!allowRetired) await assertActiveComponents(tx, workspaceId, components);
     return { components, previewHash: collectionHash(components) };
 }
 async function saveVersion(tx: Prisma.TransactionClient, access: WorkspaceAccess, row: StoredSet, input: {
@@ -256,12 +272,16 @@ async function eligible(tx: Prisma.TransactionClient, access: WorkspaceAccess, s
     const result: SetEligibility = { access, setId, version: number, market, productionReady: true, blockers: [], components: [] };
     if (row.status === "archived")
         result.blockers.push({ code: "retired_set", message: "This set is retired and cannot be released or sold again.", href: `/workspaces/${access.id}/collections/sets/${setId}`, variantId: null, sku: null });
+    const lifecycles = await productLifecyclesInTransaction(tx, access.id, [...new Set(version.components.map((component) => component.productId))]);
     for (const component of version.components) {
         const current = await tx.productVariant.findFirst({ where: { id: component.variantId, productId: component.productId, workspaceId: access.id }, include: { product: true } });
         const start = result.blockers.length;
         if (!current)
             result.blockers.push({ code: "missing_component", message: `${component.sku}: the component variant no longer exists.`, href: `/workspaces/${access.id}/collections/sets/${setId}`, variantId: component.variantId, sku: component.sku });
         else {
+            const lifecycle = lifecycles.get(component.productId);
+            if (lifecycle?.status === "archived" || lifecycle?.retiredAt)
+                result.blockers.push({ code: "retired_product", message: `${component.sku}: the product is retired and cannot be released or sold again.`, href: `/workspaces/${access.id}/products/${component.productId}`, variantId: component.variantId, sku: component.sku });
             const checked = await productionEligibilityInTransaction(tx, access, current.productId, current.id, { market });
             for (const blocker of checked.blockers)
                 result.blockers.push({ ...blocker, message: `${component.sku}: ${blocker.message}`, variantId: component.variantId, sku: component.sku });
@@ -345,6 +365,7 @@ export function createCollectionService(configuration: {
                 const products = await tx.product.findMany({ where: { workspaceId }, orderBy: [{ updatedAt: "desc" }, { id: "asc" }], take: 200 });
                 const variants = await tx.productVariant.findMany({ where: { workspaceId, status: { not: "archived" } }, include: { product: { include: { sourceArtwork: { include: { versions: { orderBy: { number: "desc" }, take: 1 } } } } } }, orderBy: [{ createdAt: "desc" }, { id: "asc" }], take: 200 });
                 const selectedProductIds: string[] = [];
+                const savedVariantIds = new Set<string>();
                 if (input.collectionId) {
                     const collection = await collectionDetail(tx, access, input.collectionId);
                     selectedProductIds.push(...collection.products.map((product) => product.id));
@@ -360,6 +381,7 @@ export function createCollectionService(configuration: {
                 }
                 if (input.setId) {
                     const set = await getSetDetail(tx, access, input.setId);
+                    for (const component of set.current.components) savedVariantIds.add(component.variantId);
                     const selectedVariants = await tx.productVariant.findMany({ where: { workspaceId, id: { in: set.current.components.map((component) => component.variantId) } }, include: { product: { include: { sourceArtwork: { include: { versions: { orderBy: { number: "desc" }, take: 1 } } } } } } });
                     for (const variant of selectedVariants) {
                         if (!variants.some((candidate) => candidate.id === variant.id))
@@ -370,6 +392,14 @@ export function createCollectionService(configuration: {
                 const missingProducts = selectedProductIds.filter((id) => !products.some((product) => product.id === id));
                 if (missingProducts.length)
                     products.push(...await tx.product.findMany({ where: { workspaceId, id: { in: missingProducts } } }));
+                const lifecycles = await productLifecyclesInTransaction(tx, workspaceId, [...new Set([...products.map((product) => product.id), ...variants.map((variant) => variant.productId)])]);
+                const retired = (id: string) => { const state = lifecycles.get(id); return state?.status === "archived" || Boolean(state?.retiredAt); };
+                for (let index = variants.length - 1; index >= 0; index--) {
+                    if (!retired(variants[index].productId)) continue;
+                    if (savedVariantIds.has(variants[index].id)) variants[index].status = "archived";
+                    else variants.splice(index, 1);
+                }
+                for (let index = products.length - 1; index >= 0; index--) if (retired(products[index].id) && !selectedProductIds.includes(products[index].id)) products.splice(index, 1);
                 return { access, products: products.map((product) => ({ id: product.id, name: product.name, type: product.type as "physical" | "digital" })), variants: variants.flatMap((variant) => { const artwork = variant.product.sourceArtwork.versions[0]; return artwork ? [{ id: variant.id, productId: variant.productId, productName: variant.product.name, sku: variant.sku, type: variant.product.type as "physical" | "digital", size: variant.size, frame: variant.frame, finish: variant.finish, status: variant.status, artwork: { id: artwork.artworkId, title: variant.product.sourceArtwork.title, versionId: artwork.id, number: artwork.number, width: artwork.width, height: artwork.height, contentType: artwork.contentType, sha256: artwork.sha256 } }] : []; }), shops: access.role === "owner" ? await tx.shop.findMany({ where: { workspaceId }, select: { id: true, name: true }, orderBy: { name: "asc" }, take: 100 }) : [], orders: access.role === "owner" ? await tx.order.findMany({ where: { workspaceId }, select: { id: true, reference: true, shopId: true }, orderBy: { createdAt: "desc" }, take: 100 }) : [] };
             });
         },
@@ -470,9 +500,13 @@ export function createCollectionService(configuration: {
                     throw new CollectionValidationError("status", "A retired set retains its history but cannot have new versions.", 409);
                 if (row.currentVersion !== expectedVersion)
                     throw new CollectionValidationError("expectedVersion", "This set has changed. Refresh and review its latest version.", 409);
-                const proof = await preview(tx, workspaceId, input.components);
+                const proof = await preview(tx, workspaceId, input.components, true);
                 if (input.previewHash !== undefined && input.previewHash !== proof.previewHash)
                     throw new CollectionValidationError("previewHash", "The component preview has changed. Review it again before saving.", 409);
+                const current = await tx.productSetVersion.findUniqueOrThrow({ where: { setId_number: { setId: id, number: row.currentVersion } }, include: versionInclude });
+                if (name === current.name && collectionHash(versionRecord(current).components) === collectionHash(proof.components))
+                    return getSetDetail(tx, access, id, current.id);
+                await assertActiveComponents(tx, workspaceId, proof.components);
                 const versionId = await saveVersion(tx, access, row, { name, components: proof.components, requestKey, fingerprint, at: now() }, await getVerifiedWorkspaceActor(tx, actor));
                 return getSetDetail(tx, access, id, versionId);
             });

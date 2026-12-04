@@ -1,0 +1,17 @@
+{
+  "command": "npm run demo:catalogue-impact",
+  "provider": "fixture",
+  "affectedDrafts": 2,
+  "affectedLiveListings": 1,
+  "unrelatedListingExcluded": true,
+  "originalOutputVersions": 1,
+  "regenerationJobs": 1,
+  "repeatedConfirmationExtraJobs": 0,
+  "regeneratedAwaitingReview": 1,
+  "liveMediaPreserved": true,
+  "liveMediaChecksum": "ab3b17e6d94723db1d25e64bd477803227f8286cfa94f58563252bcdddce2717",
+  "regeneratedFileChecksum": "19c9116ff5f96ccd82de1b65381d078517c6cea3b9639f4ccc07243cc2e72d53",
+  "etsyWritesDuringImpact": 0,
+  "liveNetworkRequests": 0,
+  "disposableDatabaseRemoved": true
+}

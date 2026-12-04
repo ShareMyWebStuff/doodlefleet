@@ -1,14 +1,17 @@
 import "server-only";
+import { assertProductActiveForNewWork, productLifecycleInTransaction, productLifecyclesInTransaction } from "@/lib/products/lifecycle";
+import { assertImpactReviewRequired } from "@/lib/catalogue-impact/guard";
 import { randomUUID } from "node:crypto";
 import type { Prisma, PrismaClient } from "@/generated/prisma/client";
 import { normalizeSku, normalizeVariantOptions, optionalSku, productFields, productHash, productPage, productStatus, productText, productType, productUuid, ProductValidationError, type ProductType, type ProductVariantStatus } from "@/lib/products/policy";
 import { getVerifiedWorkspaceActor, withWorkspaceAccess, WorkspaceAccessError, type WorkspaceAccess, type WorkspaceActor } from "@/lib/workspaces/access";
 const productInclude = { sourceArtwork: { select: { id: true, title: true } } } as const;
+const productReadSelect = { id: true, workspaceId: true, sourceArtworkId: true, name: true, type: true, requestKey: true, requestFingerprint: true, creatorId: true, creatorName: true, createdAt: true, updatedAt: true, ...productInclude } as const;
 const linkInclude = {
   listing: { select: { id: true, title: true, status: true } }, shop: { select: { id: true, name: true } }, variant: { select: { sku: true } }
 } as const;
 type StoredProduct = Prisma.ProductGetPayload<{
-  include: typeof productInclude;
+  select: typeof productReadSelect;
 }>;
 type StoredLink = Prisma.ProductListingLinkGetPayload<{
   include: typeof linkInclude;
@@ -17,6 +20,8 @@ export type ProductRecord = {
   id: string;
   name: string;
   type: ProductType;
+  status: string;
+  retiredAt: Date | null;
   sourceArtwork: {
     id: string;
     title: string;
@@ -105,9 +110,9 @@ export type ProductList = {
     retiredVariantCount: number;
   })[];
 };
-function productRecord(row: StoredProduct): ProductRecord {
+function productRecord(row: StoredProduct & { status?: string; retiredAt?: Date | null }, lifecycle?: { status: string; retiredAt: Date | null }): ProductRecord {
   return {
-    id: row.id, name: row.name, type: row.type as ProductType, sourceArtwork: row.sourceArtwork, createdAt: row.createdAt, updatedAt: row.updatedAt
+    id: row.id, name: row.name, type: row.type as ProductType, status: lifecycle?.status ?? row.status ?? "active", retiredAt: lifecycle?.retiredAt ?? row.retiredAt ?? null, sourceArtwork: row.sourceArtwork, createdAt: row.createdAt, updatedAt: row.updatedAt
   };
 }
 function linkRecord(row: StoredLink): ProductListingRecord {
@@ -116,7 +121,7 @@ function linkRecord(row: StoredLink): ProductListingRecord {
   };
 }
 async function product(transaction: Prisma.TransactionClient, workspaceId: string, id: string) {
-  const row = await transaction.product.findFirst({ where: { id: productUuid(id, "productId"), workspaceId }, include: productInclude });
+  const row = await transaction.product.findFirst({ where: { id: productUuid(id, "productId"), workspaceId }, select: productReadSelect });
   if (!row)
     throw new WorkspaceAccessError(404, "Product not found in this workspace.");
   return row;
@@ -135,7 +140,7 @@ async function read(transaction: Prisma.TransactionClient, access: WorkspaceAcce
     where: { workspaceId: access.id }, select: { id: true, name: true }, orderBy: [{ name: "asc" }, { id: "asc" }], take: 100
   });
   return {
-    access, product: productRecord(row), variants: variants.map((variant) => ({
+    access, product: productRecord(row, await productLifecycleInTransaction(transaction, access.id, id)), variants: variants.map((variant) => ({
       id: variant.id, sku: variant.sku, size: variant.size, frame: variant.frame, finish: variant.finish, status: variant.status as ProductVariantStatus, createdAt: variant.createdAt, retiredAt: variant.retiredAt, links: mappedLinks.filter((link) => link.variantId === variant.id)
     })), links: mappedLinks, candidateListings, shops, permissions: { canEdit: true }
   };
@@ -185,12 +190,14 @@ export function createProductService(configuration: {
         return read(transaction, access, id);
       if (variant.status === "archived")
         throw new ProductValidationError("status", "A retired variant keeps its original SKU and history and cannot be reactivated.", 409);
+      if (status === "archived") await assertImpactReviewRequired(transaction, workspaceId, { sourceKind: "variant", sourceId: variant.id, operation: "retire" });
+      else await assertProductActiveForNewWork(transaction, workspaceId, id);
       const person = await getVerifiedWorkspaceActor(transaction, actor);
       const at = now();
       await transaction.productVariant.update({
         where: { id: variant.id }, data: { status, retiredAt: status === "archived" ? at : null, updatedAt: at }
       });
-      await transaction.product.update({ where: { id }, data: { updatedAt: at } });
+      await transaction.product.update({ where: { id }, data: { updatedAt: at }, select: { id: true } });
       await event(transaction, workspaceId, id, variant.id, person, "status_changed", { from: variant.status, to: status, sku: variant.sku }, at);
       return read(transaction, access, id);
     });
@@ -248,8 +255,9 @@ export function createProductService(configuration: {
         };
         const total = await transaction.product.count({ where });
         const rows = await transaction.product.findMany({
-          where, include: { ...productInclude, _count: { select: { variants: true } } }, orderBy: [{ updatedAt: "desc" }, { id: "asc" }], take: 20, skip: (page - 1) * 20
+          where, select: { ...productReadSelect, _count: { select: { variants: true } } }, orderBy: [{ updatedAt: "desc" }, { id: "asc" }], take: 20, skip: (page - 1) * 20
         });
+        const lifecycle = await productLifecyclesInTransaction(transaction, workspaceId, rows.map((row) => row.id));
         const grouped = rows.length ? await transaction.productVariant.groupBy({
           by: ["productId", "status"], where: { workspaceId, productId: { in: rows.map((row) => row.id) } }, _count: { _all: true }
         }) : [];
@@ -257,7 +265,7 @@ export function createProductService(configuration: {
           access, total, page, pageSize: 20, query, matchedSku: matched?.sku ?? matchedSet?.sku ?? null, setMatch: matchedSet ? { ...matchedSet, status: matchedSet.status as ProductVariantStatus } : null, match: matched ? {
             productId: matched.productId, variantId: matched.id, sku: matched.sku, status: matched.status as ProductVariantStatus
           } : null, records: rows.map((row) => ({
-            ...productRecord(row), variantCount: row._count.variants, activeVariantCount: grouped.find((group) => group.productId === row.id && group.status === "active")?._count._all ?? 0, retiredVariantCount: grouped.find((group) => group.productId === row.id && group.status === "archived")?._count._all ?? 0
+            ...productRecord(row, lifecycle.get(row.id)), variantCount: row._count.variants, activeVariantCount: grouped.find((group) => group.productId === row.id && group.status === "active")?._count._all ?? 0, retiredVariantCount: grouped.find((group) => group.productId === row.id && group.status === "archived")?._count._all ?? 0
           }))
         };
       });
@@ -274,7 +282,7 @@ export function createProductService(configuration: {
       const fingerprint = productHash({ name, type, artworkId });
       try {
         return await withWorkspaceAccess(database, actor, workspaceId, "products:edit", async (transaction, access) => {
-          const existing = await transaction.product.findUnique({ where: { workspaceId_requestKey: { workspaceId, requestKey } } });
+          const existing = await transaction.product.findUnique({ where: { workspaceId_requestKey: { workspaceId, requestKey } }, select: productReadSelect });
           if (existing) {
             if (existing.requestFingerprint !== fingerprint || existing.creatorId !== actor.id)
               throw new ProductValidationError("form", "This request key belongs to another product.", 409);
@@ -288,7 +296,7 @@ export function createProductService(configuration: {
           const row = await transaction.product.create({
             data: {
               workspaceId, sourceArtworkId: artworkId, name, type, requestKey, requestFingerprint: fingerprint, creatorId: person.id, creatorName: person.name, createdAt: at, updatedAt: at
-            }
+            }, select: { id: true }
           });
           await event(transaction, workspaceId, row.id, null, person, "created", { name, type, sourceArtworkId: artworkId }, at);
           return read(transaction, access, row.id);
@@ -307,7 +315,7 @@ export function createProductService(configuration: {
           return read(transaction, access, id);
         const person = await getVerifiedWorkspaceActor(transaction, actor);
         const at = now();
-        await transaction.product.update({ where: { id }, data: { name, updatedAt: at } });
+        await transaction.product.update({ where: { id }, data: { name, updatedAt: at }, select: { id: true } });
         await event(transaction, workspaceId, id, null, person, "renamed", { from: row.name, to: name }, at);
         return read(transaction, access, id);
       });
@@ -322,6 +330,7 @@ export function createProductService(configuration: {
       try {
         return await withWorkspaceAccess(database, actor, workspaceId, "products:edit", async (transaction, access) => {
           const row = await product(transaction, workspaceId, id);
+          await assertProductActiveForNewWork(transaction, workspaceId, id);
           const options = normalizeVariantOptions({ size: input.size, frame: input.frame, finish: input.finish }, row.type as ProductType);
           const fingerprint = productHash({ productId: id, sku: suppliedSku, status, ...options });
           const previous = await transaction.productVariant.findUnique({ where: { workspaceId_requestKey: { workspaceId, requestKey } } });
@@ -349,7 +358,7 @@ export function createProductService(configuration: {
               productId: id, workspaceId, sku, ...options, status, requestKey, requestFingerprint: fingerprint, creatorId: person.id, creatorName: person.name, createdAt: at, updatedAt: at
             }
           });
-          await transaction.product.update({ where: { id }, data: { updatedAt: at } });
+          await transaction.product.update({ where: { id }, data: { updatedAt: at }, select: { id: true } });
           await event(transaction, workspaceId, id, variant.id, person, "variant_added", { sku, size: options.size, frame: options.frame, finish: options.finish, status }, at);
           return read(transaction, access, id);
         });
@@ -377,6 +386,7 @@ export function createProductService(configuration: {
         const existing = await transaction.productListingLink.findUnique({ where: { variantId_listingId_shopId_channel: { variantId, listingId, shopId, channel: "etsy" } } });
         if (existing)
           return read(transaction, access, id);
+        await assertProductActiveForNewWork(transaction, workspaceId, id);
         if (variant.status === "archived")
           throw new ProductValidationError("variantId", "A retired variant keeps its historical links but cannot be added to another listing.", 409);
         const listing = await transaction.listing.findFirst({ where: { id: listingId, workspaceId, status: { not: "archived" } }, select: { id: true } });

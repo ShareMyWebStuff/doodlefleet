@@ -119,6 +119,7 @@ model AdminRoleAudit {
 // The unique owner key preserves PP-002 personal workspace provisioning.
 // Delegated grants belong to a workspace, never to the platform role.
 model Workspace {
+  catalogueImpactPreviews CatalogueImpactPreview[]
   digitalFilePacks DigitalFilePack[]
   scheduledListingUpdates ScheduledListingUpdate[]
   seoResearch SeoResearch[]
@@ -1305,6 +1306,8 @@ model EtsyConnectionEvent {
 // File bytes live only in private object storage. A completed master is never
 // replaced in place; rights revisions and previous versions remain addressable.
 model Artwork {
+  currentVersionId String? @map("current_version_id") @db.Uuid
+  currentVersion ArtworkVersion? @relation("CurrentArtworkVersion", fields: [currentVersionId, id, workspaceId], references: [id, artworkId, workspaceId], onDelete: NoAction, onUpdate: NoAction)
   id String @id @default(uuid())
   workspaceId String @map("workspace_id")
   title String @db.VarChar(200)
@@ -1354,6 +1357,7 @@ model ArtworkUpload {
 }
 
 model ArtworkVersion {
+  currentFor Artwork[] @relation("CurrentArtworkVersion")
   id String @id @db.Uuid
   artworkId String @map("artwork_id")
   workspaceId String @map("workspace_id")
@@ -2147,6 +2151,8 @@ model PersonalisationVersion {
 // Source artwork and sellable variant identities survive catalogue renames,
 // retirement and local listing associations. No provider state is inferred.
 model Product {
+  status String @default("active") @db.VarChar(16)
+  retiredAt DateTime? @map("retired_at") @db.Timestamptz(6)
   id String @id @default(uuid()) @db.Uuid
   workspaceId String @map("workspace_id")
   sourceArtworkId String @map("source_artwork_id")
@@ -5561,4 +5567,49 @@ model DigitalFileDelivery {
  @@unique([workspaceId,lineId,channel,reference,kind],map:"digital_file_deliveries_external_key")
  @@index([workspaceId,orderId,occurredAt],map:"digital_file_deliveries_order_idx")
  @@map("digital_file_deliveries")
+}
+
+
+model CatalogueImpactPreview {
+  id String @id @default(uuid()) @db.Uuid
+  workspaceId String @map("workspace_id")
+  sourceKind String @map("source_kind") @db.VarChar(24)
+  sourceId String @map("source_id") @db.VarChar(200)
+  operation String @db.VarChar(16)
+  replacementId String? @map("replacement_id") @db.VarChar(200)
+  snapshot Json @db.JsonB
+  fingerprint String @db.VarChar(64)
+  status String @default("preview") @db.VarChar(16)
+  requestKey String @map("request_key") @db.Uuid
+  requestFingerprint String @map("request_fingerprint") @db.VarChar(64)
+  confirmationKey String? @map("confirmation_key") @db.Uuid
+  actorId String @map("actor_id")
+  actorName String @map("actor_name")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  confirmedAt DateTime? @map("confirmed_at") @db.Timestamptz(6)
+  cancelledAt DateTime? @map("cancelled_at") @db.Timestamptz(6)
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  effects CatalogueImpactEffect[]
+  @@unique([id, workspaceId], map: "catalogue_impact_previews_scope_key")
+  @@unique([workspaceId, requestKey], map: "catalogue_impact_previews_request_key")
+  @@index([workspaceId, sourceKind, sourceId, createdAt], map: "catalogue_impact_previews_source_idx")
+  @@map("catalogue_impact_previews")
+}
+
+model CatalogueImpactEffect {
+  id String @id @default(uuid()) @db.Uuid
+  workspaceId String @map("workspace_id")
+  previewId String @map("preview_id") @db.Uuid
+  kind String @db.VarChar(32)
+  sourceId String @map("source_id") @db.VarChar(200)
+  status String @default("queued") @db.VarChar(32)
+  jobId String? @map("job_id") @db.Uuid
+  resultId String? @map("result_id") @db.VarChar(200)
+  reason String? @db.VarChar(2000)
+  href String? @db.VarChar(1000)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  preview CatalogueImpactPreview @relation(fields: [previewId, workspaceId], references: [id, workspaceId], onDelete: NoAction, onUpdate: NoAction)
+  @@unique([previewId, kind, sourceId], map: "catalogue_impact_effects_work_key")
+  @@index([workspaceId, previewId], map: "catalogue_impact_effects_preview_idx")
+  @@map("catalogue_impact_effects")
 }

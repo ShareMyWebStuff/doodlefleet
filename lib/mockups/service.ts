@@ -1,4 +1,5 @@
 import "server-only";
+import { assertImpactReviewRequired } from "@/lib/catalogue-impact/guard";
 
 import { createHash, randomUUID } from "node:crypto";
 import type { MockupAsset, MockupTest, Prisma, PrismaClient } from "@/generated/prisma/client";
@@ -224,7 +225,7 @@ export function createMockupService(configuration: { database: PrismaClient; sto
     },
     async archive(actor: WorkspaceActor, workspaceId: string, id: string, value: unknown): Promise<MockupDetail> {
       const input = mockupFields(value, ["revision"]);
-      return withWorkspaceAccess(database, actor, workspaceId, "mockups:edit", async (tx, access) => { const row = await template(tx, workspaceId, id); if (row.archivedAt) return read(tx, access, actor, id); revision(row.revision, input.revision); await tx.mockupTemplate.update({ where: { id }, data: { archivedAt: now(), revision: { increment: 1 }, updatedAt: now() } }); return read(tx, access, actor, id); });
+      return withWorkspaceAccess(database, actor, workspaceId, "mockups:edit", async (tx, access) => { const row = await template(tx, workspaceId, id); if (row.archivedAt) return read(tx, access, actor, id); revision(row.revision, input.revision); const savedVersion = await tx.mockupTemplateVersion.findFirst({ where: { templateId: id, workspaceId }, orderBy: { number: "desc" }, select: { id: true } }); if (savedVersion) await assertImpactReviewRequired(tx, workspaceId, { sourceKind: "template_version", sourceId: savedVersion.id, operation: "archive" }); await tx.mockupTemplate.update({ where: { id }, data: { archivedAt: now(), revision: { increment: 1 }, updatedAt: now() } }); return read(tx, access, actor, id); });
     },
     async downloadAsset(actor: WorkspaceActor, workspaceId: string, id: string, assetId: string) {
       const selected = await withWorkspaceAccess(database, actor, workspaceId, "mockups:read", async (tx) => { await template(tx, workspaceId, id); const row = await tx.mockupAsset.findFirst({ where: { id: mockupUuid(assetId, "source asset ID"), workspaceId, templateId: id, status: "completed" } }); if (!row || !row.sha256) throw new WorkspaceAccessError(404, "Completed mockup source not found."); return row; });

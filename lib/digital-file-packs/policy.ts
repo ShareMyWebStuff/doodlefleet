@@ -21,7 +21,7 @@ export type DigitalFilePackDetail = {
   destination: { shopId: string | null; name: string | null; channel: string | null };
   pack: { id: string; currentRevision: number } | null;
   current: DigitalPackRevisionRecord | null; effective: ReleasedDigitalPack | null; history: DigitalPackRevisionRecord[];
-  options: ApprovedDigitalFile[]; permissions: { canEdit: boolean; canRelease: boolean };
+  options: ApprovedDigitalFile[]; permissions: { canEdit: boolean; canRelease: boolean; blockedReason?: string | null };
 };
 export class DigitalFilePackError extends Error {
   constructor(readonly field: string, message: string, readonly status = 400, readonly issues: ReturnType<typeof validateDigitalManifest>["issues"] = []) { super(message); this.name = "DigitalFilePackError"; }

@@ -104,6 +104,14 @@ export function isTaskOverdue(task: { dueDate: string | null; status: TaskStatus
 export const LAUNCH_TASK_KIND = "launch_checklist";
 export const ORDER_HOLD_TASK_KIND = "order_hold";
 export const CUSTOMER_CASE_TASK_KIND = "customer_case";
+export const CATALOGUE_IMPACT_TASK_KIND = "catalogue_impact";
+export type CatalogueImpactWorkContext = { previewId: string; subjectKind: string; subjectId: string; href: string };
+export function readCatalogueImpactWorkContext(value: unknown, workspaceId: string): CatalogueImpactWorkContext | null {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const row = value as Record<string, unknown>;
+  if (![row.previewId, row.subjectId].every((id) => typeof id === "string" && /^[A-Za-z0-9_-]{1,200}$/u.test(id)) || typeof row.subjectKind !== "string" || !["variant", "scene_revision", "print_revision", "artwork_version", "template_version"].includes(row.subjectKind)) return null;
+  return { previewId: row.previewId as string, subjectKind: row.subjectKind, subjectId: row.subjectId as string, href: `/workspaces/${encodeURIComponent(workspaceId)}/catalogue-impact/${encodeURIComponent(row.previewId as string)}` };
+}
 export const OWNER_ONLY_TASK_KINDS = [LAUNCH_TASK_KIND, ORDER_HOLD_TASK_KIND, CUSTOMER_CASE_TASK_KIND] as const;
 export function isOwnerOnlyTaskKind(kind: string) { return (OWNER_ONLY_TASK_KINDS as readonly string[]).includes(kind); }
 export type OrderHoldWorkContext = { orderId: string; lineId: string; holdId: string; href: string };
