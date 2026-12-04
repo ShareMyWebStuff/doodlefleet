@@ -70,7 +70,9 @@
     "demo:brand-guides": "node --conditions=react-server --import tsx scripts/demo-brand-guides.mjs",
     "verify:brand-guides": "node --conditions=react-server --import tsx scripts/verify-brand-guides.mjs",
     "demo:content-calendar": "node --conditions=react-server --import tsx scripts/demo-content-calendar.mjs",
-    "verify:content-calendar": "node --conditions=react-server --import tsx scripts/verify-content-calendar.mjs"
+    "verify:content-calendar": "node --conditions=react-server --import tsx scripts/verify-content-calendar.mjs",
+    "demo:social-posts": "node --conditions=react-server --import tsx scripts/demo-social-posts.mjs",
+    "verify:social-posts": "node --conditions=react-server --import tsx scripts/verify-social-posts.mjs"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "3.1183.0",

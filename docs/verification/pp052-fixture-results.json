@@ -1,0 +1,20 @@
+{
+  "provider": "fixture",
+  "manualPackMatchesApprovedCreative": true,
+  "manualPackMatchesApprovedCopy": true,
+  "packDownloadRemainsAwaitingConfirmation": true,
+  "publicPostAndListingUrlsSeparate": true,
+  "providerPostCount": 1,
+  "providerCreateCalls": 1,
+  "lostResponseRecoveredOriginalPost": true,
+  "duplicateCommentTasks": 0,
+  "responseTaskAssigned": true,
+  "zeroClicks": 0,
+  "unavailableClicks": null,
+  "liveProviderRequests": 0,
+  "command": "npm run demo:social-posts",
+  "recordedDate": "2026-12-04",
+  "environment": "Windows; Node 24.10.0; Next.js 16.4.6; isolated PostgreSQL 18; local private storage; injected fixture provider",
+  "disposableDatabaseRemoved": true,
+  "liveVerification": false
+}

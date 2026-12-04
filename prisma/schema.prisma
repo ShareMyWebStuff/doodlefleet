@@ -119,6 +119,11 @@ model AdminRoleAudit {
 // The unique owner key preserves PP-002 personal workspace provisioning.
 // Delegated grants belong to a workspace, never to the platform role.
 model Workspace {
+  socialPostingGrants SocialPostingGrant[]
+  socialPublications SocialPublicationAttempt[]
+  socialComments SocialPostComment[]
+  socialMetrics SocialPostMetric[]
+  socialEvents SocialPostEvent[]
   marketingCampaigns MarketingCampaign[]
   marketingCampaignProducts MarketingCampaignProduct[]
   marketingEntries MarketingEntry[]
@@ -266,6 +271,7 @@ model WorkspaceAccessAudit {
 // Tasks retain the workspace, draft and creating actor independently. A grant
 // being revoked must not remove an assignment or its completion/history facts.
 model WorkspaceTask {
+  socialComment SocialPostComment?
   brandGuideReview BrandGuideDraftReview?
   serviceDeliveredWork ServiceDeliveredWork[]
   id                String    @id @default(uuid())
@@ -410,6 +416,7 @@ model ListingTitleVersion {
 }
 
 model ApprovalRequest {
+ socialPublications SocialPublicationAttempt[]
   marketingEntryRevision MarketingEntryRevision?
   id                 String   @id @default(uuid())
   workspaceId        String   @map("workspace_id")
@@ -6073,6 +6080,7 @@ model MarketingCampaignProduct {
  @@map("marketing_campaign_products")
 }
 model MarketingEntry {
+ socialPublication SocialPublicationAttempt?
  id String @id @default(uuid()) @db.Uuid
  workspaceId String @map("workspace_id")
  campaignId String @map("campaign_id") @db.Uuid
@@ -6089,6 +6097,7 @@ model MarketingEntry {
  @@map("marketing_entries")
 }
 model MarketingEntryRevision {
+ socialPublications SocialPublicationAttempt[]
  id String @id @default(uuid()) @db.Uuid
  workspaceId String @map("workspace_id")
  entryId String @map("entry_id") @db.Uuid
@@ -6138,4 +6147,122 @@ model MarketingEvent {
  @@unique([workspaceId,requestKey],map:"marketing_events_request_key")
  @@index([workspaceId,entryId,createdAt],map:"marketing_events_entry_idx")
  @@map("marketing_events")
+}
+
+// PP052: publication is distinct from local planning and creative approval.
+model SocialPostingGrant {
+ id String @id @default(uuid()) @db.Uuid
+ workspaceId String @map("workspace_id")
+ userId String @map("user_id")
+ channel String @db.VarChar(24)
+ account String @db.VarChar(500)
+ grantedById String @map("granted_by_id")
+ grantedByName String @map("granted_by_name")
+ expiresAt DateTime @map("expires_at") @db.Timestamptz(6)
+ revokedAt DateTime? @map("revoked_at") @db.Timestamptz(6)
+ createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+ workspace Workspace @relation(fields:[workspaceId],references:[id],onDelete:NoAction,onUpdate:NoAction)
+ @@unique([workspaceId,userId,channel,account],map:"social_posting_grants_account_key")
+ @@index([workspaceId,userId,expiresAt],map:"social_posting_grants_user_idx")
+ @@map("social_posting_grants")
+}
+model SocialPublicationAttempt {
+ id String @id @default(uuid()) @db.Uuid
+ workspaceId String @map("workspace_id")
+ entryId String @unique @map("entry_id") @db.Uuid
+ entryRevisionId String @map("entry_revision_id") @db.Uuid
+ revision Int
+ approvalRequestId String @map("approval_request_id")
+ route String @db.VarChar(16)
+ providerKey String? @map("provider_key") @db.VarChar(100)
+ providerAccountId String? @map("provider_account_id") @db.VarChar(500)
+ evidenceOrigin String @map("evidence_origin") @db.VarChar(16)
+ status String @db.VarChar(32)
+ externalReference String @unique @map("external_reference") @db.VarChar(100)
+ snapshot Json @db.JsonB
+ initiatedById String @map("initiated_by_id")
+ initiatedByName String @map("initiated_by_name")
+ scheduledAt DateTime @map("scheduled_at") @db.Timestamptz(6)
+ outboundStartedAt DateTime? @map("outbound_started_at") @db.Timestamptz(6)
+ attemptedAt DateTime? @map("attempted_at") @db.Timestamptz(6)
+ confirmedAt DateTime? @map("confirmed_at") @db.Timestamptz(6)
+ providerPostId String? @map("provider_post_id") @db.VarChar(500)
+ publicPostUrl String? @map("public_post_url") @db.VarChar(2000)
+ publishedAt DateTime? @map("published_at") @db.Timestamptz(6)
+ failureCode String? @map("failure_code") @db.VarChar(100)
+ nextAction String? @map("next_action") @db.VarChar(2000)
+ nextAttemptAt DateTime? @map("next_attempt_at") @db.Timestamptz(6)
+ leaseToken String? @map("lease_token") @db.Uuid
+ leaseExpiresAt DateTime? @map("lease_expires_at") @db.Timestamptz(6)
+ attempts Int @default(0)
+ generation Int @default(1)
+ createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+ updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+ workspace Workspace @relation(fields:[workspaceId],references:[id],onDelete:NoAction,onUpdate:NoAction)
+ entry MarketingEntry @relation(fields:[entryId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+ entryRevision MarketingEntryRevision @relation(fields:[entryRevisionId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+ approvalRequest ApprovalRequest @relation(fields:[approvalRequestId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+ comments SocialPostComment[]
+ metrics SocialPostMetric[]
+ @@unique([entryId,workspaceId],map:"social_publication_attempts_entry_scope_key")
+ @@unique([id,workspaceId],map:"social_publication_attempts_scope_key")
+ @@index([status,nextAttemptAt,scheduledAt],map:"social_publication_attempts_due_idx")
+ @@map("social_publication_attempts")
+}
+model SocialPostComment {
+ id String @id @default(uuid()) @db.Uuid
+ workspaceId String @map("workspace_id")
+ attemptId String @map("attempt_id") @db.Uuid
+ source String @db.VarChar(24)
+ reference String @db.VarChar(2000)
+ referenceHash String @map("reference_hash") @db.VarChar(64)
+ commentUrl String? @map("comment_url") @db.VarChar(2000)
+ body String @db.VarChar(4000)
+ taskId String? @unique @map("task_id")
+ actorId String @map("actor_id")
+ actorName String @map("actor_name")
+ observedAt DateTime @map("observed_at") @db.Timestamptz(6)
+ createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+ workspace Workspace @relation(fields:[workspaceId],references:[id],onDelete:NoAction,onUpdate:NoAction)
+ attempt SocialPublicationAttempt @relation(fields:[attemptId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+ task WorkspaceTask? @relation(fields:[taskId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+ @@unique([taskId,workspaceId],map:"social_post_comments_task_scope_key")
+ @@unique([attemptId,source,referenceHash],map:"social_post_comments_reference_key")
+ @@unique([id,workspaceId],map:"social_post_comments_scope_key")
+ @@map("social_post_comments")
+}
+model SocialPostMetric {
+ id String @id @default(uuid()) @db.Uuid
+ workspaceId String @map("workspace_id")
+ attemptId String @map("attempt_id") @db.Uuid
+ source String @db.VarChar(500)
+ reference String @db.VarChar(2000)
+ referenceHash String @map("reference_hash") @db.VarChar(64)
+ clicks Int?
+ measuredAt DateTime @map("measured_at") @db.Timestamptz(6)
+ actorId String @map("actor_id")
+ actorName String @map("actor_name")
+ createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+ workspace Workspace @relation(fields:[workspaceId],references:[id],onDelete:NoAction,onUpdate:NoAction)
+ attempt SocialPublicationAttempt @relation(fields:[attemptId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+ @@unique([attemptId,source,referenceHash],map:"social_post_metrics_reference_key")
+ @@map("social_post_metrics")
+}
+model SocialPostEvent {
+ id String @id @default(uuid()) @db.Uuid
+ workspaceId String @map("workspace_id")
+ attemptId String? @map("attempt_id") @db.Uuid
+ action String @db.VarChar(50)
+ actorId String @map("actor_id")
+ actorName String @map("actor_name")
+ outcome String @db.VarChar(24)
+ requestKey String @map("request_key") @db.Uuid
+ requestFingerprint String @map("request_fingerprint") @db.VarChar(64)
+ resultId String? @map("result_id")
+ details Json @db.JsonB
+ createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+ workspace Workspace @relation(fields:[workspaceId],references:[id],onDelete:NoAction,onUpdate:NoAction)
+ @@unique([workspaceId,requestKey],map:"social_post_events_request_key")
+ @@index([workspaceId,attemptId,createdAt],map:"social_post_events_attempt_idx")
+ @@map("social_post_events")
 }

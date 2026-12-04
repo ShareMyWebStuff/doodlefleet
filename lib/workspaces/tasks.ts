@@ -1,11 +1,12 @@
 import "server-only";
 
+import { assertSocialTaskAccess, socialTaskAssignees, visibleSocialTaskIds } from "@/lib/social-posts/access";
 import { visibleCustomerCaseTaskIds } from "@/lib/customer-cases/tasks";
 import { casePeople } from "@/lib/customer-cases/data";
 import type { Prisma, PrismaClient } from "@/generated/prisma/client";
 import { assertWorkspacePermission, WorkspaceAccessError, withWorkspaceAccess, type WorkspaceAccess, type WorkspaceActor } from "@/lib/workspaces/access";
 import {
-  CHECKLIST_ITEMS, CATALOGUE_IMPACT_TASK_KIND, readCatalogueImpactWorkContext, CUSTOMER_CASE_TASK_KIND, readCustomerCaseWorkContext, LAUNCH_TASK_KIND, ORDER_HOLD_TASK_KIND, OWNER_ONLY_TASK_KINDS, isOwnerOnlyTaskKind, readOrderHoldWorkContext, TASK_STATUSES, TaskPolicyError, isTaskOverdue, parseTaskFilters, readLaunchWorkContext, validateTaskDate,
+  SOCIAL_COMMENT_TASK_KIND, readSocialPostWorkContext, CHECKLIST_ITEMS, CATALOGUE_IMPACT_TASK_KIND, readCatalogueImpactWorkContext, CUSTOMER_CASE_TASK_KIND, readCustomerCaseWorkContext, LAUNCH_TASK_KIND, ORDER_HOLD_TASK_KIND, OWNER_ONLY_TASK_KINDS, isOwnerOnlyTaskKind, readOrderHoldWorkContext, TASK_STATUSES, TaskPolicyError, isTaskOverdue, parseTaskFilters, readLaunchWorkContext, validateTaskDate,
   type LaunchWorkContext, type OrderHoldWorkContext, type TaskStatus,
 } from "@/lib/workspaces/task-policy";
 import { PRIVATE_APPROVAL_SUBJECTS, type ApprovalStatus } from "@/lib/workspaces/approval-policy";
@@ -37,7 +38,8 @@ export type TaskRecord = Omit<StoredTask, "dueDate" | "status" | "listing" | "ki
   assigneeEligible: boolean;
   needsReassignment: boolean;
   listing: StoredTask["listing"] | null;
-  kind: "checklist" | "approval" | "launch_checklist" | "order_hold" | "customer_case" | "catalogue_impact";
+  kind: "checklist" | "approval" | "launch_checklist" | "order_hold" | "customer_case" | "catalogue_impact" | "social_comment";
+  socialPost: ReturnType<typeof readSocialPostWorkContext>;
   catalogueImpact?: ReturnType<typeof readCatalogueImpactWorkContext>;
   customerCase:ReturnType<typeof readCustomerCaseWorkContext>;
   launchChecklist: LaunchWorkContext | null;
@@ -137,6 +139,7 @@ function taskRecord(task: StoredTask, eligibleIds: ReadonlySet<string>): TaskRec
     ...task, status: task.status as TaskStatus, dueDate: calendarDate(task.dueDate), assigneeEligible,
     listing: task.listing?.status === "draft" ? task.listing : null,
     kind: task.kind as TaskRecord["kind"],
+    socialPost: task.kind === SOCIAL_COMMENT_TASK_KIND ? task.events.map((event) => readSocialPostWorkContext((event.details as Record<string, unknown> | null)?.socialPostContext, task.workspaceId)).find((context) => context !== null) ?? null : null,
     catalogueImpact: task.kind === CATALOGUE_IMPACT_TASK_KIND ? task.events.map((event) => readCatalogueImpactWorkContext((event.details as Record<string, unknown> | null)?.catalogueImpactContext, task.workspaceId)).find((context) => context !== null) ?? null : null,
     customerCase: task.kind===CUSTOMER_CASE_TASK_KIND?task.events.map((event)=>readCustomerCaseWorkContext((event.details as Record<string,unknown>|null)?.caseContext,task.workspaceId)).find((context)=>context!==null)??null:null,
     orderHold: task.kind === ORDER_HOLD_TASK_KIND ? task.events.map((event) => readOrderHoldWorkContext((event.details as Record<string, unknown> | null)?.orderHoldContext, task.workspaceId)).find((context) => context !== null) ?? null : null,
@@ -154,6 +157,11 @@ function assertChecklistTask(task: StoredTask) {
 }
 
 async function recordFor(transaction: Prisma.TransactionClient, access: WorkspaceAccess, task: StoredTask, actor?:WorkspaceActor, at=new Date()): Promise<TaskRecord> {
+  if (task.kind === SOCIAL_COMMENT_TASK_KIND) {
+    if (!actor) throw new WorkspaceAccessError(404, "Task not found.");
+    await assertSocialTaskAccess(transaction, access.id, actor, task.id, at);
+    return taskRecord(task, new Set((await socialTaskAssignees(transaction, access.id, task.id, at)).map((person) => person.id)));
+  }
   if(task.kind===CUSTOMER_CASE_TASK_KIND){if(access.role!=="owner"&&(!actor||!(await visibleCustomerCaseTaskIds(transaction,access.id,actor,at)).includes(task.id)))throw new WorkspaceAccessError(404,"Task not found.");const context=task.events.map((event)=>readCustomerCaseWorkContext((event.details as Record<string,unknown>|null)?.caseContext,access.id)).find(Boolean);return taskRecord(task,new Set(context?(await casePeople(transaction,access.id,context.shopId,at)).map((person)=>person.id):[]));}
   if (access.role !== "owner" && (isOwnerOnlyTaskKind(task.kind) || task.approvalRequest && (PRIVATE_APPROVAL_SUBJECTS as readonly string[]).includes(task.approvalRequest.subjectKind))) throw new WorkspaceAccessError(404, "Task not found.");
   const eligible = await eligibleAssignees(transaction, access);
@@ -225,9 +233,10 @@ export async function listWorkspaceTasksInTransaction(transaction: Prisma.Transa
   assertWorkspacePermission(access, "tasks:read");
   const workspaceId = access.id, eligible = new Set((await eligibleAssignees(transaction, access)).map((person) => person.id));
   const caseTaskIds = access.role === "operator" ? await visibleCustomerCaseTaskIds(transaction, workspaceId, actor, at) : [];
-  const rows = await transaction.workspaceTask.findMany({ where: { workspaceId, ...(access.role === "owner" ? {} : { OR: [{ kind: { notIn: [...OWNER_ONLY_TASK_KINDS] }, OR: [{ approvalRequest: null }, { approvalRequest: { subjectKind: { notIn: [...PRIVATE_APPROVAL_SUBJECTS] } } }] }, { kind: CUSTOMER_CASE_TASK_KIND, id: { in: caseTaskIds } }] }) }, select: taskSelect });
+  const socialTaskIds = access.role === "operator" ? await visibleSocialTaskIds(transaction, workspaceId, actor, at) : [];
+  const rows = await transaction.workspaceTask.findMany({ where: { workspaceId, ...(access.role === "owner" ? {} : { OR: [{ kind: { notIn: [...OWNER_ONLY_TASK_KINDS, SOCIAL_COMMENT_TASK_KIND] }, OR: [{ approvalRequest: null }, { approvalRequest: { subjectKind: { notIn: [...PRIVATE_APPROVAL_SUBJECTS] } } }] }, { kind: CUSTOMER_CASE_TASK_KIND, id: { in: caseTaskIds } }, { kind: SOCIAL_COMMENT_TASK_KIND, id: { in: socialTaskIds } }] }) }, select: taskSelect });
   const tasks: TaskRecord[] = [];
-  for (const task of rows) tasks.push(task.kind === CUSTOMER_CASE_TASK_KIND ? await recordFor(transaction, access, task, actor, at) : taskRecord(task, eligible));
+  for (const task of rows) tasks.push((task.kind === CUSTOMER_CASE_TASK_KIND || task.kind === SOCIAL_COMMENT_TASK_KIND) ? await recordFor(transaction, access, task, actor, at) : taskRecord(task, eligible));
   return tasks;
 }
 
@@ -240,9 +249,10 @@ export function createTaskRepository(database: PrismaClient, config: { now?: () 
   }
 
   return {
-    options(actor: WorkspaceActor, workspaceId: string) {
+    options(actor: WorkspaceActor, workspaceId: string, taskId?: string) {
       return withWorkspaceAccess(database, actor, workspaceId, "tasks:read", async (transaction, access) => {
-        const assignees = await eligibleAssignees(transaction, access);
+        let assignees = await eligibleAssignees(transaction, access);
+        if (taskId) { const task = await storedTask(transaction, workspaceId, taskId); if (task.kind === SOCIAL_COMMENT_TASK_KIND) { await assertSocialTaskAccess(transaction, workspaceId, actor, task.id, now()); assignees = await socialTaskAssignees(transaction, workspaceId, task.id, now()); } }
         const drafts = await transaction.listing.findMany({ where: { workspaceId, status: "draft" }, select: { id: true, title: true }, orderBy: [{ title: "asc" }, { id: "asc" }] });
         return { access, assignees, drafts };
       });
@@ -286,6 +296,7 @@ export function createTaskRepository(database: PrismaClient, config: { now?: () 
       return withWorkspaceAccess(database, actor, workspaceId, "tasks:manage", async (transaction, access) => {
         const fields = inputFields(input, ["version", "title", "expectedEvidence", "evidenceRequired", "dueDate", "assigneeId", "status", "nextAction"]);
         const task = await storedTask(transaction, workspaceId, id);
+        if (task.kind === SOCIAL_COMMENT_TASK_KIND) await assertSocialTaskAccess(transaction, workspaceId, actor, id, now());
         assertChecklistTask(task);
         currentVersion(task, fields.version);
         if (task.status === "completed") throw new WorkspaceAccessError(409, "Reopen this task before changing it.");
@@ -298,7 +309,10 @@ export function createTaskRepository(database: PrismaClient, config: { now?: () 
         if (Object.hasOwn(fields, "expectedEvidence")) patch.expectedEvidence = text(fields.expectedEvidence, "Expected evidence", 2000);
         if (Object.hasOwn(fields, "evidenceRequired")) patch.evidenceRequired = boolean(fields.evidenceRequired);
         if (Object.hasOwn(fields, "dueDate")) patch.dueDate = dueDate(fields.dueDate);
-        if (Object.hasOwn(fields, "assigneeId")) patch.assigneeId = await validAssignee(transaction, access, fields.assigneeId);
+        if (Object.hasOwn(fields, "assigneeId")) {
+          patch.assigneeId = await validAssignee(transaction, access, fields.assigneeId);
+          if (task.kind === SOCIAL_COMMENT_TASK_KIND && patch.assigneeId && !(await socialTaskAssignees(transaction, workspaceId, id, now())).some((person) => person.id === patch.assigneeId)) throw new WorkspaceAccessError(400, "Assign this response to an owner or Operator authorised for the intended social account.");
+        }
         if (Object.hasOwn(fields, "nextAction")) patch.nextAction = nextAction(fields.nextAction);
         if (Object.hasOwn(fields, "status")) {
           if (typeof fields.status !== "string" || fields.status === "completed" || !(TASK_STATUSES as readonly string[]).includes(fields.status)) {
@@ -333,10 +347,11 @@ export function createTaskRepository(database: PrismaClient, config: { now?: () 
       return withWorkspaceAccess(database, actor, workspaceId, "tasks:manage", async (transaction, access) => {
         const fields = inputFields(input, ["version", "evidence"]);
         const task = await storedTask(transaction, workspaceId, id);
+        if (task.kind === SOCIAL_COMMENT_TASK_KIND) await assertSocialTaskAccess(transaction, workspaceId, actor, id, now());
         assertChecklistTask(task);
         // A second click observes the existing completion before checking a
         // stale version. It cannot replace evidence, attribution or timestamps.
-        if (task.status === "completed") return recordFor(transaction, access, task);
+        if (task.status === "completed") return recordFor(transaction, access, task, actor, now());
         currentVersion(task, fields.version);
         if (typeof fields.evidence !== "string" || fields.evidence.trim().length > 4000 || (task.evidenceRequired && !fields.evidence.trim())) {
           throw new WorkspaceAccessError(400, "Provide the required completion evidence, using up to 4000 characters.");
@@ -360,6 +375,7 @@ export function createTaskRepository(database: PrismaClient, config: { now?: () 
       return withWorkspaceAccess(database, actor, workspaceId, "tasks:manage", async (transaction, access) => {
         const fields = inputFields(input, ["version"]);
         const task = await storedTask(transaction, workspaceId, id);
+        if (task.kind === SOCIAL_COMMENT_TASK_KIND) await assertSocialTaskAccess(transaction, workspaceId, actor, id, now());
         assertChecklistTask(task);
         currentVersion(task, fields.version);
         if (task.status !== "completed") throw new WorkspaceAccessError(409, "Only completed tasks can be reopened.");

@@ -18,8 +18,8 @@ export async function main() {
   const stop = () => { stopping = true; idle.abort(); };
   process.once("SIGINT", stop); process.once("SIGTERM", stop);
   try {
-    const [{ createDatabaseClient }, { createR2ArtworkStorage }, { readArtworkConfiguration, assertArtworkConfigured }, { configurePreviewRenderer }, { createRenderWorker }, { getEtsyPublishingWorker }, { getEtsySyncWorker }, { getEtsyReceiptWorker }, { getBuyerProofService }, { getOperationalAlertWorker }] = await Promise.all([
-      import("../lib/prisma-client.ts"), import("../lib/artwork/storage.ts"), import("../lib/artwork/config.ts"), import("../lib/render-jobs/renderer.ts"), import("../lib/render-jobs/worker.ts"), import("../lib/etsy-publishing/runtime.ts"), import("../lib/etsy-sync/runtime.ts"), import("../lib/etsy-receipts/runtime.ts"), import("../lib/buyer-proofs/runtime.ts"), import("../lib/operational-alerts/runtime.ts"),
+    const [{ createDatabaseClient }, { createR2ArtworkStorage }, { readArtworkConfiguration, assertArtworkConfigured }, { configurePreviewRenderer }, { createRenderWorker }, { getEtsyPublishingWorker }, { getEtsySyncWorker }, { getEtsyReceiptWorker }, { getBuyerProofService }, { getOperationalAlertWorker }, { createSocialPublicationWorker }, { configuredSocialPublicationProviders }] = await Promise.all([
+      import("../lib/prisma-client.ts"), import("../lib/artwork/storage.ts"), import("../lib/artwork/config.ts"), import("../lib/render-jobs/renderer.ts"), import("../lib/render-jobs/worker.ts"), import("../lib/etsy-publishing/runtime.ts"), import("../lib/etsy-sync/runtime.ts"), import("../lib/etsy-receipts/runtime.ts"), import("../lib/buyer-proofs/runtime.ts"), import("../lib/operational-alerts/runtime.ts"), import("../lib/social-posts/worker.ts"), import("../lib/social-posts/provider.ts"),
     ]);
     const storageConfiguration = readArtworkConfiguration(); assertArtworkConfigured(storageConfiguration);
     database = createDatabaseClient(process.env.DATABASE_URL);
@@ -31,12 +31,15 @@ export async function main() {
     const receipts = getEtsyReceiptWorker({ database });
     const alerts = getOperationalAlertWorker({ database });
     const proofs = getBuyerProofService({ database, storage });
+    const social = createSocialPublicationWorker({ database, storage, providers: configuredSocialPublicationProviders() });
     console.log(`Image render worker started with concurrency ${concurrency}.`);
     while (!stopping) {
       const result = await worker.runOnce();
       if (result.claimed) console.log(`Render items processed: ${result.completed} completed, ${result.failed} failed, ${result.queued} awaiting retry, ${result.lost} superseded claims.`);
       const publication = await publishing.runOnce();
       if (publication.claimed) console.log("Etsy publishing cycle processed persisted work. Open the private publishing queue for its saved outcome.");
+      const socialPosts = await social.runOnce();
+      if (socialPosts.claimed) console.log("Organic social publication cycle processed persisted work. Open Content calendar for its confirmed outcome or reconciliation action.");
       const sync = await syncing.runOnce();
       if (sync.claimed) console.log("Etsy sync cycle processed reviewed fields and due scheduled updates. Open the publishing queue or Sync conflicts for the saved outcomes.");
       const receipt = await receipts.runOnce();
@@ -45,7 +48,7 @@ export async function main() {
       if (reminder.sent || reminder.suppressed || reminder.failed) console.log("Buyer proof reminders processed. Open the private Proof queue for the retained delivery outcome.");
       await alerts.runOnce({ workspaceLimit: 10, deliveryLimit: 20 });
       if (args.includes("--once")) break;
-      if (!result.claimed && !publication.claimed && !sync.claimed && !receipt.claimed && !reminder.sent && !reminder.suppressed && !stopping) await delay(2000, undefined, { signal: idle.signal }).catch(() => {});
+      if (!result.claimed && !publication.claimed && !socialPosts.claimed && !sync.claimed && !receipt.claimed && !reminder.sent && !reminder.suppressed && !stopping) await delay(2000, undefined, { signal: idle.signal }).catch(() => {});
     }
     console.log("Image render worker stopped; unfinished claims can recover after their lease expires.");
   } catch {

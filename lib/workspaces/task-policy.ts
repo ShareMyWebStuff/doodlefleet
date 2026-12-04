@@ -105,6 +105,15 @@ export const LAUNCH_TASK_KIND = "launch_checklist";
 export const ORDER_HOLD_TASK_KIND = "order_hold";
 export const CUSTOMER_CASE_TASK_KIND = "customer_case";
 export const CATALOGUE_IMPACT_TASK_KIND = "catalogue_impact";
+export const SOCIAL_COMMENT_TASK_KIND = "social_comment";
+export type SocialPostWorkContext = { attemptId: string; commentId: string; entryId: string; href: string };
+export function readSocialPostWorkContext(value: unknown, workspaceId: string): SocialPostWorkContext | null {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const row = value as Record<string, unknown>;
+  if (![row.attemptId, row.commentId, row.entryId].every((id) => typeof id === "string" && /^[A-Za-z0-9_-]{1,200}$/u.test(id))) return null;
+  return { attemptId: row.attemptId as string, commentId: row.commentId as string, entryId: row.entryId as string, href: `/workspaces/${encodeURIComponent(workspaceId)}/content-calendar/entries/${encodeURIComponent(row.entryId as string)}/publication#comment-${encodeURIComponent(row.commentId as string)}` };
+}
+
 export type CatalogueImpactWorkContext = { previewId: string; subjectKind: string; subjectId: string; href: string };
 export function readCatalogueImpactWorkContext(value: unknown, workspaceId: string): CatalogueImpactWorkContext | null {
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;
