@@ -2965,3 +2965,9 @@ Run `npm run demo:assigned-client-work -- --smoke` for the isolated authenticate
 **Your listings > Bulk edit** prepares a saved selection of explicit listings, the current page or all matching results. Title, description and tag changes are previewed per shop; existing listing-specific copy is preserved by default. The owner approves the exact batch, and every item rechecks its revision and authority before applying. Local changes stay local. Etsy updates reuse signed-off revisions, launch gates and the existing sync worker's safe recovery.
 
 Run `npm run demo:bulk-listings -- --smoke` for the isolated local/partial-failure journey. Build, then run `npm run verify:bulk-listings -- --smoke` for the production browser check. See [the PP-046 guide](docs/verification/pp046.md) for migration, recovery behavior, checks and the shortest walkthrough.
+
+## PP-047 - SEO research and AI-assisted copy
+
+Open **SEO review** from a listing editor to record keyword intent and sources, request proposed title/description/tags, compare and edit each field, then save only explicitly accepted local overrides. Catalogue facts and accepted brand-brief context ground the proposal; research cannot establish product claims. Channel blockers, known unsupported claims and advisory SEO feedback are separated. Provider failure, retry, discard and stale comparisons preserve saved draft copy.
+
+Generation requires server-side `OPENAI_API_KEY` and an explicitly selected `SEO_AI_MODEL`. The isolated fixture uses no live provider credentials: run `npm run demo:seo-review -- --smoke`, or build then `npm run verify:seo-review -- --smoke`. See [the PP-047 guide](docs/verification/pp047.md) for provider configuration, migration, checks and the shortest walkthrough. No SEO action updates Etsy.

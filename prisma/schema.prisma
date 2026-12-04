@@ -119,6 +119,9 @@ model AdminRoleAudit {
 // The unique owner key preserves PP-002 personal workspace provisioning.
 // Delegated grants belong to a workspace, never to the platform role.
 model Workspace {
+  seoResearch SeoResearch[]
+  seoSuggestions SeoSuggestion[]
+
   bulkListingBatches BulkListingBatch[]
   buyerProofViewGrants BuyerProofViewGrant[]
   serviceInvoices ServiceInvoice[]
@@ -329,6 +332,9 @@ model WorkspaceTaskEvent {
 }
 
 model Listing {
+  seoResearch SeoResearch[]
+  seoSuggestions SeoSuggestion[]
+
   bulkListingItems BulkListingItem[]
   serviceDeliveredWork ServiceDeliveredWork[]
   id        String   @id
@@ -5263,4 +5269,110 @@ model BulkListingEvent {
  batch BulkListingBatch @relation(fields:[batchId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
  @@index([workspaceId,batchId,createdAt],map:"bulk_listing_events_history_idx")
  @@map("bulk_listing_events")
+}
+
+// PP-047 separates research and proposed wording from saved draft overrides.
+model SeoResearch {
+ id String @id @default(uuid()) @db.Uuid
+ workspaceId String @map("workspace_id")
+ listingId String @map("listing_id")
+ phrase String @db.VarChar(200)
+ intent String @db.VarChar(2000)
+ source String @db.VarChar(1000)
+ sourceUrl String? @map("source_url") @db.VarChar(2048)
+ checkedAt String? @map("checked_at") @db.VarChar(10)
+ searchVolume Int? @map("search_volume")
+ rank Int?
+ metricSource String? @map("metric_source") @db.VarChar(1000)
+ requestKey String @map("request_key") @db.Uuid
+ fingerprint String @db.VarChar(64)
+ actorId String @map("actor_id")
+ actorName String @map("actor_name")
+ createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+ workspace Workspace @relation(fields:[workspaceId],references:[id],onDelete:NoAction,onUpdate:NoAction)
+ listing Listing @relation(fields:[listingId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+ @@unique([workspaceId,requestKey],map:"seo_research_request_key")
+ @@index([workspaceId,listingId,createdAt],map:"seo_research_listing_idx")
+ @@map("seo_research")
+}
+model SeoSuggestion {
+ id String @id @default(uuid()) @db.Uuid
+ workspaceId String @map("workspace_id")
+ listingId String @map("listing_id")
+ fields Json
+ source Json
+ contextFingerprint String @map("context_fingerprint") @db.VarChar(64)
+ proposed Json?
+ status String @db.VarChar(16)
+ attempts Int @default(1)
+ attemptKey String @map("attempt_key") @db.Uuid
+ leaseExpiresAt DateTime @map("lease_expires_at") @db.Timestamptz(6)
+ error String? @db.VarChar(1000)
+ providerName String @map("provider_name") @db.VarChar(100)
+ model String @db.VarChar(200)
+ requestKey String @map("request_key") @db.Uuid
+ fingerprint String @db.VarChar(64)
+ actorId String @map("actor_id")
+ actorName String @map("actor_name")
+ createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+ updatedAt DateTime @default(now()) @map("updated_at") @db.Timestamptz(6)
+ workspace Workspace @relation(fields:[workspaceId],references:[id],onDelete:NoAction,onUpdate:NoAction)
+ listing Listing @relation(fields:[listingId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+ reviews SeoCopyReview[]
+ applications SeoCopyApplication[]
+ events SeoCopyEvent[]
+ @@unique([id,workspaceId],map:"seo_suggestions_scope_key")
+ @@unique([workspaceId,requestKey],map:"seo_suggestions_request_key")
+ @@index([workspaceId,listingId,createdAt],map:"seo_suggestions_listing_idx")
+ @@map("seo_suggestions")
+}
+model SeoCopyReview {
+ sequence Int @default(autoincrement())
+ id String @id @default(uuid()) @db.Uuid
+ workspaceId String @map("workspace_id")
+ suggestionId String @map("suggestion_id") @db.Uuid
+ snapshot Json
+ fingerprint String @db.VarChar(64)
+ requestKey String @map("request_key") @db.Uuid
+ requestFingerprint String @map("request_fingerprint") @db.VarChar(64)
+ actorId String @map("actor_id")
+ actorName String @map("actor_name")
+ createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+ suggestion SeoSuggestion @relation(fields:[suggestionId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+ @@unique([workspaceId,requestKey],map:"seo_copy_reviews_request_key")
+ @@index([workspaceId,suggestionId,createdAt],map:"seo_copy_reviews_history_idx")
+ @@map("seo_copy_reviews")
+}
+model SeoCopyApplication {
+ id String @id @default(uuid()) @db.Uuid
+ workspaceId String @map("workspace_id")
+ suggestionId String @map("suggestion_id") @db.Uuid
+ reviewId String @map("review_id") @db.Uuid
+ fields Json
+ before Json
+ after Json
+ requestKey String @map("request_key") @db.Uuid
+ fingerprint String @db.VarChar(64)
+ actorId String @map("actor_id")
+ actorName String @map("actor_name")
+ createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+ suggestion SeoSuggestion @relation(fields:[suggestionId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+ @@unique([workspaceId,requestKey],map:"seo_copy_applications_request_key")
+ @@index([workspaceId,suggestionId,createdAt],map:"seo_copy_applications_history_idx")
+ @@map("seo_copy_applications")
+}
+model SeoCopyEvent {
+ id String @id @default(uuid()) @db.Uuid
+ workspaceId String @map("workspace_id")
+ suggestionId String @map("suggestion_id") @db.Uuid
+ action String @db.VarChar(40)
+ details Json
+ requestKey String? @map("request_key") @db.Uuid
+ actorId String @map("actor_id")
+ actorName String @map("actor_name")
+ createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+ suggestion SeoSuggestion @relation(fields:[suggestionId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+ @@unique([workspaceId,requestKey],map:"seo_copy_events_request_key")
+ @@index([workspaceId,suggestionId,createdAt],map:"seo_copy_events_history_idx")
+ @@map("seo_copy_events")
 }

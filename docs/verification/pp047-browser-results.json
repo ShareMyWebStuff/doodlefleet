@@ -1,0 +1,243 @@
+{
+  "generatedAt": "2026-12-04T00:06:38.735Z",
+  "environment": {
+    "node": "v24.10.0",
+    "next": "16.4.6",
+    "platform": "win32",
+    "architecture": "x64",
+    "application": "Production next start with disposable PostgreSQL and external-network fences",
+    "browser": "Headless Chrome, fixture owner"
+  },
+  "ok": true,
+  "checks": [
+    {
+      "name": "Keyboard research, accepted brief, fixture generation, edited-title acceptance and tag discard preserve every other saved field after refresh at 360px and desktop"
+    },
+    {
+      "name": "Unsupported frame inclusion and an invalid channel tag block application; corrected wording and tags are revalidated without changing the draft"
+    },
+    {
+      "name": "Provider timeout and retry preserve saved copy, and another workspace cannot open the SEO record"
+    }
+  ],
+  "focus": [
+    {
+      "label": "Open SEO review from the saved listing editor",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Research phrase",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Buyer intent for the phrase",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Seller-entered research source",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Save sourced research without changing the listing",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Use the accepted brand brief",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Select recorded research as wording guidance",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Request title and tags from the local fixture provider",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Edit the proposed title",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Accept only the edited title",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Discard proposed tags",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Check edited wording and independent field decisions",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Save accepted title as a local override",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Generate deliberate unsupported frame and invalid tag fixture",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Review the flagged title",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Review the invalid tag",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Validate the unsupported proposal",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Correct unsupported frame wording",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Correct the channel-invalid tag",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Recheck the corrected proposal",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Exercise a fixture provider timeout",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Retry a failed provider proposal",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    }
+  ],
+  "accessibility": [
+    {
+      "name": "Keyword or phrase",
+      "role": "textbox",
+      "required": true
+    }
+  ],
+  "viewports": [
+    {
+      "stage": "seo-research-360",
+      "width": 360,
+      "document": 345,
+      "body": 345
+    },
+    {
+      "stage": "seo-research-1280",
+      "width": 1280,
+      "document": 1265,
+      "body": 1265
+    },
+    {
+      "stage": "seo-proposal-360",
+      "width": 360,
+      "document": 345,
+      "body": 345
+    },
+    {
+      "stage": "seo-proposal-1280",
+      "width": 1280,
+      "document": 1265,
+      "body": 1265
+    }
+  ],
+  "browserMutationRequests": 9,
+  "browserErrors": [],
+  "blockedExternalRequests": 0,
+  "summary": {
+    "editedTitleAccepted": true,
+    "proposedTagsDiscarded": true,
+    "otherDraftFieldsPreserved": true,
+    "sourceMetricsRemainUnknown": true,
+    "unsupportedFrameClaimShown": true,
+    "invalidChannelTagShown": true,
+    "correctionsRevalidated": true,
+    "timeoutAndRetryPreserveDraft": true,
+    "provider": "Loopback Responses fixture",
+    "providerRequests": 4,
+    "marketplaceWrites": 0,
+    "crossWorkspaceReadDenied": true,
+    "viewportWidths": [
+      360,
+      1280
+    ],
+    "externalProviderRequests": 0
+  },
+  "runtimeCleaned": true,
+  "manualChecks": [
+    "NVDA/JAWS or VoiceOver spoken output and reading order",
+    "High-contrast/forced-colours, zoom and magnification",
+    "Touch interaction"
+  ],
+  "screenshots": [
+    "seo-title-only-360.png"
+  ]
+}

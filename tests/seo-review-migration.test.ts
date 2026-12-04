@@ -1,0 +1,37 @@
+import assert from "node:assert/strict";
+import { execFile } from "node:child_process";
+import { randomUUID } from "node:crypto";
+import { resolve } from "node:path";
+import { promisify } from "node:util";
+import test from "node:test";
+import { createTestDatabase } from "./helpers/database";
+import { resolvePersonalWorkspace } from "../lib/data/workspaces";
+import { createDraftRepository } from "../lib/workspaces/drafts";
+import { createListingLibraryService } from "../lib/listings/service";
+import { createSeoReviewService } from "../lib/seo-review/service";
+
+test("PP047 additive migration preserves existing copy and makes sourced research and successful proposal evidence immutable", { timeout: 120_000 }, async (t) => {
+ const database = await createTestDatabase({ migrateThrough: "20261204140000_bulk_listing_changes" }); t.after(() => database.close());
+ const actor = await database.prisma.user.create({ data: { id: randomUUID(), name: "SEO migration merchant", email: `seo-migration-${randomUUID()}@example.test`, emailVerified: true, role: "seller", banned: false } }), workspace = await resolvePersonalWorkspace(database.prisma, actor);
+ const drafts = createDraftRepository(database.prisma), library = createListingLibraryService({ database: database.prisma });
+ const legacy = await drafts.create(actor, workspace.id, { title: "Existing Kingfisher title" });
+ const custom = await library.create(actor, workspace.id, { title: "Existing seller wording", description: "Retain the exact existing description.", tags: ["original"], requestKey: randomUUID() });
+ const before = { legacy: await database.prisma.listing.findUnique({ where: { id: legacy.id } }), custom: await database.prisma.listing.findUnique({ where: { id: custom.listing.id } }), editor: await database.prisma.listingEditorState.findUnique({ where: { listingId: custom.listing.id } }) };
+ await database.migrate(); await database.migrate();
+ assert.deepEqual(await database.prisma.listing.findUnique({ where: { id: legacy.id } }), before.legacy);
+ assert.deepEqual(await database.prisma.listing.findUnique({ where: { id: custom.listing.id } }), before.custom);
+ assert.deepEqual(await database.prisma.listingEditorState.findUnique({ where: { listingId: custom.listing.id } }), before.editor);
+ const service = createSeoReviewService({ database: database.prisma }), input = { phrase: "kingfisher wall print", intent: "Find an unframed bird print", source: "Etsy autocomplete, checked 3 December", requestKey: randomUUID() };
+ const result = await service.research(actor, workspace.id, legacy.id, input); assert.equal(result.research.length, 1); assert.equal(result.research[0].searchVolume, null); assert.equal(result.research[0].rank, null);
+ await service.research(actor, workspace.id, legacy.id, input); assert.equal(await database.prisma.seoResearch.count(), 1);
+ await assert.rejects(async () => service.research(actor, workspace.id, legacy.id, { ...input, requestKey: randomUUID(), searchVolume: 100 }));
+ await assert.rejects(database.prisma.seoResearch.create({ data: { workspaceId: workspace.id, listingId: legacy.id, phrase: "Unsourced count", intent: "A buyer search", source: "Seller note", searchVolume: 10, metricSource: null, requestKey: randomUUID(), fingerprint: "0".repeat(64), actorId: actor.id, actorName: actor.name } }));
+ const research = result.research[0];
+ await assert.rejects(database.prisma.seoResearch.update({ where: { id: research.id }, data: { source: "Rewritten" } }));
+ await assert.rejects(database.prisma.seoResearch.delete({ where: { id: research.id } }));
+ const suggestion = await database.prisma.seoSuggestion.create({ data: { workspaceId: workspace.id, listingId: legacy.id, fields: ["title"], source: {}, contextFingerprint: "a".repeat(64), status: "generating", attemptKey: randomUUID(), leaseExpiresAt: new Date(Date.now() + 60000), providerName: "fixture", model: "fixture-copy", requestKey: randomUUID(), fingerprint: "b".repeat(64), actorId: actor.id, actorName: actor.name } });
+ await database.prisma.seoSuggestion.update({ where: { id: suggestion.id }, data: { status: "completed", proposed: { title: "A proposed title" } } });
+ await assert.rejects(database.prisma.seoSuggestion.update({ where: { id: suggestion.id }, data: { proposed: { title: "Rewritten proposal" } } }));
+ await assert.rejects(database.prisma.seoSuggestion.delete({ where: { id: suggestion.id } }));
+ await promisify(execFile)(process.execPath, [resolve("node_modules/prisma/build/index.js"), "migrate", "diff", "--config", "prisma7.config.ts", "--from-config-datasource", "--to-schema", "prisma/schema.prisma", "--exit-code"], { cwd: resolve("."), env: { ...process.env, DATABASE_URL: database.connectionString }, windowsHide: true });
+});

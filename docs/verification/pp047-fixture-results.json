@@ -1,0 +1,33 @@
+{
+  "generatedAt": "2026-12-04T00:06:36.568396+00:00",
+  "command": "npm run demo:seo-review -- --smoke",
+  "ok": true,
+  "environment": {
+    "node": "v24.10.0",
+    "next": "16.4.6",
+    "platform": "win32",
+    "architecture": "x64",
+    "database": "Disposable local PostgreSQL",
+    "provider": "Injected fixture; genuine catalogue, accepted brand brief and captured verification/invitation email; live traffic disabled"
+  },
+  "mode": "fixture",
+  "editedTitleAccepted": true,
+  "tagsDiscarded": true,
+  "onlyTitleChanged": true,
+  "sourceListingIdPreserved": true,
+  "publicationNeedsFreshSignoff": true,
+  "originalResearchSourceRetained": true,
+  "fabricatedMetrics": false,
+  "externalProviderRequests": 0,
+  "unsupportedFrameClaimVisible": true,
+  "invalidChannelTagVisible": true,
+  "editedProposalRevalidated": true,
+  "correctionClearsBlockingCopyIssues": true,
+  "timeoutRetrySucceeded": true,
+  "generationRetryAndDiscardPreserveDraft": true,
+  "marketplaceWrites": 0,
+  "provider": "fixture",
+  "providerRequests": 4,
+  "authenticatedHandlerRequests": 14,
+  "runtimeCleaned": true
+}

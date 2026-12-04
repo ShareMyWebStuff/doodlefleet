@@ -1,0 +1,56 @@
+"use client";
+
+import { useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import { SupplierFeedback, SupplierField, supplierButton, supplierField } from "@/components/suppliers/shared";
+import { WordingDiff, TagDiff } from "@/components/seo-review/diff";
+import { SEO_FIELDS, type SeoField, type SeoIssue, type SeoReviewRecord, type SeoSuggestionDetail, type SeoValues } from "@/lib/seo-review/policy";
+
+type Choice = "pending" | "accept" | "discard";
+export function SeoIssues({ title, issues, kind }: { title: string; issues: SeoIssue[]; kind: "blocking" | "advisory" | "publication" }) {
+  return <section className="min-w-0 rounded-lg border p-4" aria-label={title}><h3 className="font-semibold">{title}</h3>{issues.length ? <ul className="mt-3 space-y-3 text-sm">{issues.map((issue, index) => <li key={`${issue.code}:${issue.field}:${index}`} className="[overflow-wrap:anywhere]"><p className="font-semibold">{issue.field}: {issue.message}</p><p className="mt-1">{issue.fix}</p><p className="mt-1 text-xs text-muted-foreground">{issue.origin === "claims" ? "Product-fact check" : issue.origin === "channel" ? "Channel rule" : issue.origin === "seo" ? "SEO advice" : "Seller convention"}</p>{issue.href && <a href={issue.href} className="mt-2 inline-flex min-h-11 items-center text-primary underline underline-offset-4">Open the related editor control</a>}</li>)}</ul> : <p className="mt-3 text-sm">{kind === "blocking" ? "No blocking copy or known-claim issues in this proposal." : kind === "publication" ? "No other publication gaps were found." : "No additional SEO advice."}</p>}</section>;
+}
+function selectionSignature(proposed: SeoValues, acceptedFields: SeoField[], discardedFields: SeoField[]) { return JSON.stringify({ proposed: Object.fromEntries(SEO_FIELDS.filter((field) => proposed[field] !== undefined).map((field) => [field, proposed[field]])), acceptedFields: SEO_FIELDS.filter((field) => acceptedFields.includes(field)), discardedFields: SEO_FIELDS.filter((field) => discardedFields.includes(field)) }); }
+export function SeoProposalReview({ initial }: { initial: SeoSuggestionDetail }) {
+  const router = useRouter(), pending = useRef(false), keys = useRef(new Map<string, { serialized: string; key: string }>());
+  const [data, setData] = useState(initial), [review, setReview] = useState(initial.suggestion.review);
+  const original = initial.suggestion.review?.proposed ?? initial.suggestion.proposed ?? {};
+  const [values, setValues] = useState<SeoValues>(original), [tagsText, setTagsText] = useState((original.tags ?? []).join("\n"));
+  const [choices, setChoices] = useState<Partial<Record<SeoField, Choice>>>(Object.fromEntries(initial.suggestion.fields.map((field) => [field, initial.suggestion.decisions[field] ? "pending" : initial.suggestion.review?.acceptedFields.includes(field) ? "accept" : initial.suggestion.review?.discardedFields.includes(field) ? "discard" : "pending"])));
+  const [checkedSignature, setCheckedSignature] = useState(initial.suggestion.review ? selectionSignature(original, initial.suggestion.review.acceptedFields, initial.suggestion.review.discardedFields) : "");
+  const [busy, setBusy] = useState(false), [error, setError] = useState(""), [message, setMessage] = useState(""), [stale, setStale] = useState(false);
+  const unresolved = data.suggestion.fields.filter((field) => !data.suggestion.decisions[field]);
+  const acceptedFields = unresolved.filter((field) => choices[field] === "accept"), discardedFields = unresolved.filter((field) => choices[field] === "discard");
+  const proposed: SeoValues = { ...values, ...(data.suggestion.fields.includes("tags") ? { tags: tagsText.split(/[,\n]/u).map((tag) => tag.trim()).filter(Boolean) } : {}) };
+  const signature = selectionSignature(proposed, acceptedFields, discardedFields), isChecked = Boolean(review && signature === checkedSignature && !stale);
+  const endpoint = `/api/workspaces/${data.access.id}/listing-library/${data.listing.id}/seo/suggestions/${data.suggestion.id}`;
+  function requestKey(action: string, body: unknown) { const serialized = JSON.stringify(body), previous = keys.current.get(action); if (previous?.serialized === serialized) return previous.key; const key = crypto.randomUUID(); keys.current.set(action, { serialized, key }); return key; }
+  async function request(action: "review" | "apply" | "discard", body: Record<string, unknown>) {
+    if (pending.current) return; pending.current = true; setBusy(true); setError(""); setMessage("");
+    try {
+      const response = await fetch(`${endpoint}/${action}`, { method: "POST", headers: { "Content-Type": "application/json" }, cache: "no-store", body: JSON.stringify({ ...body, requestKey: requestKey(action, body) }) });
+      const result = await response.json() as SeoSuggestionDetail & { error?: string; comparison?: SeoReviewRecord };
+      if (!response.ok) {
+        setError(result.error ?? "The copy review could not be saved.");
+        if (response.status === 409) { setStale(true); setCheckedSignature(""); if (result.comparison) { setReview(result.comparison); setData((before) => ({ ...before, current: result.comparison!.current })); } }
+        return;
+      }
+      setData(result); setReview(result.suggestion.review); setStale(false); keys.current.delete(action);
+      if (action === "review" && result.suggestion.review) {
+        const next = result.suggestion.review; setValues(next.proposed); setTagsText((next.proposed.tags ?? []).join("\n")); setCheckedSignature(selectionSignature(next.proposed, next.acceptedFields, next.discardedFields)); setMessage("Proposal checked against the latest saved values, product facts and channel rules. Inspect the comparison before applying.");
+      } else { setMessage(action === "apply" ? "Only the accepted fields were saved as local draft overrides. Review publication sign-off before any later publishing." : "The selected suggestions were discarded. Saved listing copy is unchanged."); setCheckedSignature(""); router.refresh(); }
+    } catch { setError("The copy review could not be saved. Check your connection and retry the same action."); }
+    finally { pending.current = false; setBusy(false); }
+  }
+  return <form className="mt-6 space-y-5" data-testid="seo-proposal-form" onSubmit={async (event) => { event.preventDefault(); if (!review || !isChecked || !acceptedFields.length || !review.canApply) return; await request("apply", { reviewId: review.id, fingerprint: review.fingerprint, acceptedFields }); }}>
+    <p className="font-semibold">Reviewing local copy for {data.access.name}</p><p className="text-sm">Removed words are struck through; added words are underlined. Choose each field independently. Nothing is saved to the listing until accepted fields are explicitly applied.</p>
+    {stale && <p role="alert" className="rounded-lg border p-4 font-semibold">The saved draft or review changed. Compare the latest values below, then check the edited proposal again before applying. Your newer saved copy has been preserved.</p>}
+    <fieldset disabled={busy} className="min-w-0 space-y-5">{data.suggestion.fields.map((field) => <section key={field} className="min-w-0 rounded-xl border p-4 sm:p-5" data-testid={`seo-field-${field}`}><h2 className="text-xl font-semibold capitalize">{field}</h2>{data.suggestion.decisions[field] && <p role="status" className="mt-3 font-semibold">{data.suggestion.decisions[field] === "accepted" ? "Accepted and saved locally" : "Discarded - saved field retained"}</p>}{field === "tags" ? <TagDiff before={data.current.tags} after={proposed.tags ?? []} /> : <WordingDiff before={data.current[field]} after={(proposed[field] as string | undefined) ?? ""} />}<div className="mt-4 grid min-w-0 gap-4 lg:grid-cols-2"><SupplierField label={field === "tags" ? "Edit proposed tags (comma or line separated)" : `Edit proposed ${field}`}>
+      {field === "tags" ? <textarea id="seo-proposed-tags" name="tags" rows={4} value={tagsText} disabled={Boolean(data.suggestion.decisions[field])} onChange={(event) => setTagsText(event.target.value)} className={supplierField} /> : field === "description" ? <textarea id="seo-proposed-description" name="description" rows={6} maxLength={10000} value={values.description ?? ""} disabled={Boolean(data.suggestion.decisions[field])} onChange={(event) => setValues((before) => ({ ...before, description: event.target.value }))} className={supplierField} /> : <input id="seo-proposed-title" name="title" maxLength={200} value={values.title ?? ""} disabled={Boolean(data.suggestion.decisions[field])} onChange={(event) => setValues((before) => ({ ...before, title: event.target.value }))} className={supplierField} />}
+    </SupplierField><SupplierField label={`Decision for ${field}`}><select name={`decision-${field}`} value={choices[field] ?? "pending"} disabled={Boolean(data.suggestion.decisions[field])} onChange={(event) => setChoices((before) => ({ ...before, [field]: event.target.value as Choice }))} className={supplierField}><option value="pending">Still reviewing</option><option value="accept">Accept edited value</option><option value="discard">Discard this suggestion</option></select></SupplierField></div></section>)}
+      {review && <div className="grid min-w-0 gap-4 lg:grid-cols-2"><SeoIssues title="Blocking copy and product-claim issues" issues={review.blocking} kind="blocking" /><SeoIssues title="Advisory SEO feedback" issues={review.advisories} kind="advisory" /></div>}
+      {review && <details className="rounded-lg border p-4"><summary className="min-h-11 cursor-pointer py-2 font-semibold focus-visible:outline-2 focus-visible:outline-offset-2">Other publication requirements ({review.publicationBlocking.length})</summary><p className="mt-3 text-sm">These requirements remain part of the full publication review. Saving local copy does not approve or publish the listing.</p><div className="mt-4"><SeoIssues title="Publication gaps outside this copy proposal" issues={review.publicationBlocking} kind="publication" /></div></details>}
+      {unresolved.length > 0 ? <div className="space-y-4"><p className="text-sm">Check the proposal after editing wording or decisions. Only blockers affecting accepted fields prevent their save; discarded copy is never applied.</p><div className="flex flex-wrap gap-4"><button type="button" className={supplierButton} onClick={() => request("review", { proposed, acceptedFields, discardedFields })}>Check edited proposal</button><button type="submit" className={supplierButton} disabled={!isChecked || !review?.canApply || !acceptedFields.length}>Save accepted fields locally</button>{discardedFields.length > 0 && acceptedFields.length === 0 && <button type="button" className={supplierButton} onClick={() => request("discard", { fields: discardedFields })}>Discard selected suggestions</button>}</div>{!isChecked && <p role="status" className="text-sm">Recheck the current wording and field decisions before applying.</p>}</div> : <p role="status" className="rounded-lg border p-4 font-semibold">All requested fields have recorded decisions. The saved listing remains a local draft.</p>}
+    </fieldset><SupplierFeedback error={error} message={message} busy={busy} />
+  </form>;
+}
