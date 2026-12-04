@@ -1,0 +1,380 @@
+{
+  "result": "passed",
+  "scope": "Production campaign planning, channel-specific crops, exact PP005 approval, readiness and sibling isolation with local private storage. Date/time controls use native value/input automation; other controls use keyboard events.",
+  "checks": [
+    {
+      "name": "Campaign and two independently saved social entries retain their crops, copy, alt text, accounts, dates and live shop destination"
+    },
+    {
+      "name": "Normal PP005 merchant decisions and Mark ready produce two persisted ready entries without publishing or buying adverts"
+    },
+    {
+      "name": "Changing the Pin image requires fresh review while Instagram and the original approval stay intact; private cross-workspace requests are denied"
+    }
+  ],
+  "focus": [
+    {
+      "label": "Name the merchant campaign",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Record the campaign goal",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Select the Kingfisher product",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Create the campaign",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Name the pinterest entry",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Choose the pinterest channel",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Record the channel account",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Record account ownership",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Assign the entry's responsible operator",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Choose the planned date",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Choose the local publication time",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Select the correct Etsy shop",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Select its confirmed live Kingfisher listing",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Pin the exact approved media image",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Choose the Portrait 2:3 social crop",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Write channel-specific copy",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Describe the creative accessibly",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": false
+    },
+    {
+      "label": "Describe what needs review",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Save this entry and inspect its preview",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Choose the merchant review due date",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Record the approval request summary",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Request exact-version approval",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Name the instagram entry",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Choose the instagram channel",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Record the channel account",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Record account ownership",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Assign the entry's responsible operator",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Choose the planned date",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Choose the local publication time",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Select the correct Etsy shop",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Select its confirmed live Kingfisher listing",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Pin the exact approved media image",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Choose the Square social crop",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Write channel-specific copy",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Describe the creative accessibly",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": false
+    },
+    {
+      "label": "Describe what needs review",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Save this entry and inspect its preview",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Choose the merchant review due date",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Record the approval request summary",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Request exact-version approval",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Approve the exact saved creative and copy",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Mark the approved entry ready",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Approve the exact saved creative and copy",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Mark the approved entry ready",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Replace only the Pin's saved creative crop",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Save the revised Pin image for fresh review",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    }
+  ],
+  "accessibility": [],
+  "viewports": [
+    {
+      "stage": "saved-pin-preview-360",
+      "width": 360,
+      "document": 345,
+      "body": 345
+    },
+    {
+      "stage": "saved-pin-preview-1280",
+      "width": 1280,
+      "document": 1265,
+      "body": 1265
+    },
+    {
+      "stage": "calendar-ready-entries-360",
+      "width": 360,
+      "document": 345,
+      "body": 345
+    },
+    {
+      "stage": "calendar-ready-entries-1280",
+      "width": 1280,
+      "document": 1265,
+      "body": 1265
+    }
+  ],
+  "browserErrors": [],
+  "blockedExternalRequests": 0,
+  "storageReads": 15,
+  "displayWrites": 3,
+  "manualChecks": [
+    "NVDA/JAWS or VoiceOver spoken output and reading order",
+    "High-contrast/forced-colours, zoom and magnification",
+    "Touch interaction"
+  ],
+  "recordedDate": "2026-12-04",
+  "environment": "Windows; Node 24.10.0; Next.js 16.4.6 production build; Chrome; isolated PostgreSQL 18; private local-storage fixtures",
+  "liveProviderRequests": 0,
+  "disposableDatabaseRemoved": true,
+  "fixtureVerificationOnly": true
+}

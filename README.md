@@ -3010,3 +3010,10 @@ Apply `20261204200000_reviewable_portfolio` with `npm run db:migrate:deploy`, th
 Open **Brand and range > Open brand guide** to prepare dated revisions with exact private file versions, a palette, voice guidance, writing sample and permitted uses. The owner clears specific file uses, then publishes or authorises a named Reviewer for the exact revision. Authoring screens show the current guide and let permitted users explicitly adopt it. Earlier approvals retain their recorded guide; selected older drafts receive deduplicated review tasks without content changes.
 
 Apply `20261204210000_versioned_brand_guides` with `npm run db:migrate:deploy`, then run `npm run db:generate`. Run `npm run demo:brand-guides` for the isolated logo/guide/listing history and selected-draft journey, or build then run `npm run verify:brand-guides` for the production keyboard/browser check. See [the PP-062 guide](docs/verification/pp062.md) for changed files, permissions, migration, results and the shortest walkthrough. No new provider credentials or worker are required.
+
+
+## PP-051 - Plan a marketing calendar and creative
+
+Open **Content calendar** to choose campaign products and plan organic Pins/social posts, shopping-feed items or paid advert creative. Each entry has its own account owner, responsible person, named-zone publication time, approved-media crop, copy and alt text. PP-005 reviews the exact saved version. Mark ready rechecks its confirmed live listing destination, source and dated offer; planning makes no external publishing or advertising calls.
+
+Apply `20261204220000_marketing_content_calendar` with `npm run db:migrate:deploy`, then run `npm run db:generate`. Use `npm run demo:content-calendar` for the isolated Kingfisher Pin/Instagram journey, or build then run `npm run verify:content-calendar` for the production browser check. See [the PP-051 guide](docs/verification/pp051.md) for changed files, private storage, permissions, migration, checks and the shortest walkthrough. No new provider credentials or worker are required.

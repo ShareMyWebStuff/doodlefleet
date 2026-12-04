@@ -11,7 +11,7 @@ import { LAUNCH_APPROVAL_SUBJECTS, PRIVATE_APPROVAL_SUBJECTS } from "@/lib/works
 
 export type HomeAttention = {
   id: string; kind: "approval" | "task"; title: string; dueDate: string | null;
-  status: string; href: string; overdue: boolean;
+  status: string; href: string; overdue: boolean; approvalSubjectKind?: string;
 };
 export type HomeMilestone = { taskId: string; title: string; status: string; href: string; selectedAt: Date };
 export type HomeCounts = {
@@ -30,7 +30,7 @@ const milestoneSelect = {
   taskId: true, selectedAt: true, task: { select: { title: true, status: true, kind: true, approvalRequest: { select: { subjectKind: true } } } },
 } as const satisfies Prisma.WorkspaceLaunchMilestoneSelect;
 type StoredMilestone = Prisma.WorkspaceLaunchMilestoneGetPayload<{ select: typeof milestoneSelect }>;
-type ApprovalPreview = { id: string; submitted_title: string; due_date: Date };
+type ApprovalPreview = { id: string; submitted_title: string; due_date: Date; subject_kind: string };
 
 function milestoneRecord(workspaceId: string, selected: StoredMilestone | null): HomeMilestone | null {
   return selected ? {
@@ -41,7 +41,7 @@ function milestoneRecord(workspaceId: string, selected: StoredMilestone | null):
 
 // This is the exact PP-005 decision boundary, expressed once for both COUNT
 // and the bounded preview. Cross-row version/title comparisons stay in SQL.
-function approvalPredicate(access: WorkspaceAccess, actor: WorkspaceActor, refundsAvailable = false): Prisma.Sql {
+function approvalPredicate(access: WorkspaceAccess, actor: WorkspaceActor, refundsAvailable = false, calendarAvailable = false): Prisma.Sql {
   return Prisma.sql`
     request.workspace_id = ${access.id}
     AND request.status = 'pending' AND request.approver_id = ${actor.id}
@@ -70,6 +70,12 @@ function approvalPredicate(access: WorkspaceAccess, actor: WorkspaceActor, refun
         WHERE price.id=request.pricing_revision_id AND price.workspace_id=request.workspace_id
           AND price.number=profile.current_revision AND variant.status<>'archived'
       ))
+      ${calendarAvailable ? Prisma.sql`OR (request.subject_kind = 'campaign_entry' AND EXISTS (
+        SELECT 1 FROM marketing_entry_revisions creative
+        JOIN marketing_entries entry ON entry.id=creative.entry_id AND entry.workspace_id=creative.workspace_id
+        WHERE creative.approval_request_id=request.id AND creative.workspace_id=request.workspace_id
+          AND creative.number=entry.current_revision
+      ))` : Prisma.empty}
       ${refundsAvailable ? Prisma.sql`OR (request.subject_kind = 'order_refund' AND EXISTS (
         SELECT 1 FROM order_refund_revisions financial
         JOIN order_refunds refund ON refund.id=financial.refund_id AND refund.workspace_id=financial.workspace_id
@@ -120,8 +126,8 @@ export function createHomeRepository(database: PrismaClient, config: { now?: () 
       return withWorkspaceAccess(database, actor, workspaceId, "read", async (transaction, access) => {
         const owner = access.role === "owner";
         const work = owner || access.role === "operator";
-        const refundTables = await transaction.$queryRaw<{available:boolean}[]>`SELECT to_regclass('public.order_refund_revisions') IS NOT NULL AS available`;
-        const predicate = approvalPredicate(access, actor, refundTables[0]?.available === true);
+        const refundTables = await transaction.$queryRaw<{available:boolean;calendar_available:boolean}[]>`SELECT to_regclass('public.order_refund_revisions') IS NOT NULL AS available, to_regclass('public.marketing_entry_revisions') IS NOT NULL AS calendar_available`;
+        const predicate = approvalPredicate(access, actor, refundTables[0]?.available === true, refundTables[0]?.calendar_available === true);
         const caseTaskIds=access.role==="operator"?await visibleCustomerCaseTaskIds(transaction,workspaceId,actor,now()):[];
         const taskWhere = assignedTaskWhere(workspaceId, actor, owner,caseTaskIds);
         // An interactive transaction owns one pg client; issue its queries in
@@ -135,7 +141,7 @@ export function createHomeRepository(database: PrismaClient, config: { now?: () 
           WHERE ${predicate}
         `);
         const approvalRows = await transaction.$queryRaw<ApprovalPreview[]>(Prisma.sql`
-          SELECT request.id, request.submitted_title, request.due_date FROM approval_requests AS request
+          SELECT request.id, request.submitted_title, request.due_date, request.subject_kind FROM approval_requests AS request
           LEFT JOIN listings AS listing ON listing.id = request.listing_id AND listing.workspace_id = request.workspace_id
           WHERE ${predicate} ORDER BY request.due_date ASC, request.id ASC LIMIT ${previewLimit.attention}
         `);
@@ -153,7 +159,7 @@ export function createHomeRepository(database: PrismaClient, config: { now?: () 
         const attention: HomeAttention[] = [
           ...approvalRows.map((request): HomeAttention => {
             const dueDate = request.due_date.toISOString().slice(0, 10);
-            return { id: request.id, kind: "approval", title: request.submitted_title, dueDate, status: "pending", overdue: dueDate < today, href: `/workspaces/${encodeURIComponent(workspaceId)}/approvals/${encodeURIComponent(request.id)}` };
+            return { id: request.id, kind: "approval", title: request.submitted_title, approvalSubjectKind: request.subject_kind, dueDate, status: "pending", overdue: dueDate < today, href: `/workspaces/${encodeURIComponent(workspaceId)}/approvals/${encodeURIComponent(request.id)}` };
           }),
           ...taskRows.map((task): HomeAttention => {
             const dueDate = task.dueDate?.toISOString().slice(0, 10) ?? null;

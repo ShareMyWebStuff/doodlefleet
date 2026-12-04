@@ -119,6 +119,11 @@ model AdminRoleAudit {
 // The unique owner key preserves PP-002 personal workspace provisioning.
 // Delegated grants belong to a workspace, never to the platform role.
 model Workspace {
+  marketingCampaigns MarketingCampaign[]
+  marketingCampaignProducts MarketingCampaignProduct[]
+  marketingEntries MarketingEntry[]
+  marketingEntryRevisions MarketingEntryRevision[]
+  marketingEvents MarketingEvent[]
   brandGuide WorkspaceBrandGuide?
   brandGuideVersions BrandGuideVersion[]
   brandGuideClearances BrandGuideAssetClearance[]
@@ -346,6 +351,7 @@ model WorkspaceTaskEvent {
 }
 
 model Listing {
+  marketingEntryRevisions MarketingEntryRevision[]
   digitalFilePacks DigitalFilePack[]
   scheduledListingUpdates ScheduledListingUpdate[]
   seoResearch SeoResearch[]
@@ -404,6 +410,7 @@ model ListingTitleVersion {
 }
 
 model ApprovalRequest {
+  marketingEntryRevision MarketingEntryRevision?
   id                 String   @id @default(uuid())
   workspaceId        String   @map("workspace_id")
   listingId          String?  @map("listing_id")
@@ -492,6 +499,7 @@ model ApprovalNotification {
 }
 
 model Shop {
+  marketingEntryRevisions MarketingEntryRevision[]
   performanceReviews PerformanceReview[]
   digitalFilePacks DigitalFilePack[]
   pilotEvidenceOrigins PilotEvidenceOrigin[]
@@ -2042,6 +2050,7 @@ model MediaHeroReview {
 }
 
 model MediaPackVersion {
+  marketingEntryRevisions MarketingEntryRevision[]
   id String @id @default(uuid()) @db.Uuid
   packId String @map("pack_id") @db.Uuid
   workspaceId String @map("workspace_id")
@@ -2168,6 +2177,7 @@ model PersonalisationVersion {
 // Source artwork and sellable variant identities survive catalogue renames,
 // retirement and local listing associations. No provider state is inferred.
 model Product {
+  marketingCampaigns MarketingCampaignProduct[]
   status String @default("active") @db.VarChar(16)
   retiredAt DateTime? @map("retired_at") @db.Timestamptz(6)
   id String @id @default(uuid()) @db.Uuid
@@ -6032,4 +6042,100 @@ model BrandGuideEvent {
   @@unique([workspaceId, requestKey], map: "brand_guide_events_request_key")
   @@index([workspaceId, createdAt], map: "brand_guide_events_workspace_created_idx")
   @@map("brand_guide_events")
+}
+
+// PP051: planning and consent only. No row authorises an external post or spend.
+model MarketingCampaign {
+ id String @id @default(uuid()) @db.Uuid
+ workspaceId String @map("workspace_id")
+ title String @db.VarChar(200)
+ goal String @db.VarChar(4000)
+ version Int @default(1)
+ creatorId String @map("creator_id")
+ creatorName String @map("creator_name")
+ createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+ updatedAt DateTime @default(now()) @map("updated_at") @db.Timestamptz(6)
+ workspace Workspace @relation(fields:[workspaceId],references:[id],onDelete:NoAction,onUpdate:NoAction)
+ products MarketingCampaignProduct[]
+ entries MarketingEntry[]
+ @@unique([id,workspaceId],map:"marketing_campaigns_scope_key")
+ @@index([workspaceId,updatedAt],map:"marketing_campaigns_workspace_updated_idx")
+ @@map("marketing_campaigns")
+}
+model MarketingCampaignProduct {
+ workspaceId String @map("workspace_id")
+ campaignId String @map("campaign_id") @db.Uuid
+ productId String @map("product_id") @db.Uuid
+ campaign MarketingCampaign @relation(fields:[campaignId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+ workspace Workspace @relation(fields:[workspaceId],references:[id],onDelete:NoAction,onUpdate:NoAction)
+ product Product @relation(fields:[productId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+ @@id([campaignId,productId])
+ @@map("marketing_campaign_products")
+}
+model MarketingEntry {
+ id String @id @default(uuid()) @db.Uuid
+ workspaceId String @map("workspace_id")
+ campaignId String @map("campaign_id") @db.Uuid
+ currentRevision Int @default(1) @map("current_revision")
+ creatorId String @map("creator_id")
+ creatorName String @map("creator_name")
+ createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+ updatedAt DateTime @default(now()) @map("updated_at") @db.Timestamptz(6)
+ workspace Workspace @relation(fields:[workspaceId],references:[id],onDelete:NoAction,onUpdate:NoAction)
+ campaign MarketingCampaign @relation(fields:[campaignId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+ revisions MarketingEntryRevision[]
+ @@unique([id,workspaceId],map:"marketing_entries_scope_key")
+ @@index([workspaceId,campaignId,updatedAt],map:"marketing_entries_campaign_idx")
+ @@map("marketing_entries")
+}
+model MarketingEntryRevision {
+ id String @id @default(uuid()) @db.Uuid
+ workspaceId String @map("workspace_id")
+ entryId String @map("entry_id") @db.Uuid
+ number Int
+ content Json @db.JsonB
+ creative Json? @db.JsonB
+ fingerprint String @db.VarChar(64)
+ listingId String? @map("listing_id")
+ shopId String? @map("shop_id")
+ mediaPackVersionId String? @map("media_pack_version_id") @db.Uuid
+ plannedAt DateTime? @map("planned_at") @db.Timestamptz(6)
+ approvalRequestId String? @unique @map("approval_request_id")
+ readyAt DateTime? @map("ready_at") @db.Timestamptz(6)
+ readyById String? @map("ready_by_id")
+ readyByName String? @map("ready_by_name")
+ actorId String @map("actor_id")
+ actorName String @map("actor_name")
+ changeSummary String @map("change_summary") @db.VarChar(2000)
+ createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+ workspace Workspace @relation(fields:[workspaceId],references:[id],onDelete:NoAction,onUpdate:NoAction)
+ entry MarketingEntry @relation(fields:[entryId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+ listing Listing? @relation(fields:[listingId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+ shop Shop? @relation(fields:[shopId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+ mediaPackVersion MediaPackVersion? @relation(fields:[mediaPackVersionId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+ approvalRequest ApprovalRequest? @relation(fields:[approvalRequestId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+ @@unique([entryId,number],map:"marketing_entry_revisions_number_key")
+ @@unique([id,workspaceId],map:"marketing_entry_revisions_scope_key")
+ @@unique([approvalRequestId,workspaceId],map:"marketing_entry_revisions_approval_scope_key")
+ @@index([workspaceId,plannedAt],map:"marketing_entry_revisions_calendar_idx")
+ @@map("marketing_entry_revisions")
+}
+model MarketingEvent {
+ id String @id @default(uuid()) @db.Uuid
+ workspaceId String @map("workspace_id")
+ campaignId String? @map("campaign_id") @db.Uuid
+ entryId String? @map("entry_id") @db.Uuid
+ revision Int?
+ action String @db.VarChar(40)
+ actorId String @map("actor_id")
+ actorName String @map("actor_name")
+ requestKey String @map("request_key") @db.Uuid
+ requestFingerprint String @map("request_fingerprint") @db.VarChar(64)
+ resultId String? @map("result_id")
+ details Json @db.JsonB
+ createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+ workspace Workspace @relation(fields:[workspaceId],references:[id],onDelete:NoAction,onUpdate:NoAction)
+ @@unique([workspaceId,requestKey],map:"marketing_events_request_key")
+ @@index([workspaceId,entryId,createdAt],map:"marketing_events_entry_idx")
+ @@map("marketing_events")
 }

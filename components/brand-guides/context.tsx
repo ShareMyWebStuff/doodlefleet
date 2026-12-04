@@ -5,7 +5,7 @@ export { RecordedBrandGuide } from "@/components/brand-guides/recorded";
 import { getBrandGuideService } from "@/lib/brand-guides/runtime";
 import type { WorkspaceActor } from "@/lib/workspaces/access";
 
-type SubjectKind = "listing" | "artwork" | "shop";
+type SubjectKind = "campaign" | "listing" | "artwork" | "shop";
 const linkClass = "inline-flex min-h-11 items-center text-sm font-semibold text-primary underline underline-offset-4 [overflow-wrap:anywhere] focus-visible:outline-2 focus-visible:outline-offset-4";
 
 export async function BrandGuideWorkContext({ actor, workspaceId, subjectKind, subjectId, canAdopt = false }: { actor: WorkspaceActor; workspaceId: string; subjectKind: SubjectKind; subjectId: string; canAdopt?: boolean }) {

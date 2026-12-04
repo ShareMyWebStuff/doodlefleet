@@ -32,7 +32,7 @@ function failure(error: unknown): ArtworkStorageError {
   return new ArtworkStorageError("unavailable");
 }
 function key(value: string, prefix?: string) {
-  if (typeof value !== "string" || value.length > 1000 || !/^(?:artwork-staging|artwork-versions|artwork-previews|artwork-prints|mockup-sources|mockup-previews|scene-images|listing-media|personalisation-previews|supplier-sample-photos|buyer-proof-files|buyer-proof-previews|case-evidence|portfolio-displays)\/[A-Za-z0-9_/-]+$/u.test(value) || value.includes("//") || value.endsWith("/") || (prefix && !value.startsWith(prefix + "/"))) throw new ArtworkStorageError("unavailable");
+  if (typeof value !== "string" || value.length > 1000 || !/^(?:artwork-staging|artwork-versions|artwork-previews|artwork-prints|mockup-sources|mockup-previews|scene-images|listing-media|personalisation-previews|supplier-sample-photos|buyer-proof-files|buyer-proof-previews|case-evidence|portfolio-displays|content-calendar-creatives)\/[A-Za-z0-9_/-]+$/u.test(value) || value.includes("//") || value.endsWith("/") || (prefix && !value.startsWith(prefix + "/"))) throw new ArtworkStorageError("unavailable");
   return value;
 }
 function byteSize(value: number) {
@@ -104,7 +104,7 @@ export function createR2ArtworkStorage(configuration: ArtworkConfiguration = rea
     },
     async writeImmutable(input) {
       const sdk = storageClient(); const finalKey = key(input.key);
-      if (!finalKey.startsWith("artwork-versions/") && !finalKey.startsWith("artwork-previews/") && !finalKey.startsWith("artwork-prints/") && !finalKey.startsWith("mockup-sources/") && !finalKey.startsWith("mockup-previews/") && !finalKey.startsWith("scene-images/") && !finalKey.startsWith("listing-media/") && !finalKey.startsWith("personalisation-previews/") && !finalKey.startsWith("supplier-sample-photos/") && !finalKey.startsWith("buyer-proof-files/") && !finalKey.startsWith("buyer-proof-previews/") && !finalKey.startsWith("case-evidence/") && !finalKey.startsWith("portfolio-displays/")) throw new ArtworkStorageError("unavailable");
+      if (!finalKey.startsWith("artwork-versions/") && !finalKey.startsWith("artwork-previews/") && !finalKey.startsWith("artwork-prints/") && !finalKey.startsWith("mockup-sources/") && !finalKey.startsWith("mockup-previews/") && !finalKey.startsWith("scene-images/") && !finalKey.startsWith("listing-media/") && !finalKey.startsWith("personalisation-previews/") && !finalKey.startsWith("supplier-sample-photos/") && !finalKey.startsWith("buyer-proof-files/") && !finalKey.startsWith("buyer-proof-previews/") && !finalKey.startsWith("case-evidence/") && !finalKey.startsWith("portfolio-displays/") && !finalKey.startsWith("content-calendar-creatives/")) throw new ArtworkStorageError("unavailable");
       if (!Buffer.isBuffer(input.bytes)) throw new ArtworkStorageError("unavailable");
       const length = byteSize(input.bytes.length); const type = contentType(input.contentType);
       await timed(async (signal) => {

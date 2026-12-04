@@ -19,7 +19,7 @@ export async function readBrandGuideContextInTransaction(transaction:Prisma.Tran
   return {current:brandGuideSummary(current?.currentVersion??null,workspaceId),adopted:brandGuideSummary(binding?.guideVersion??null,workspaceId),recorded:brandGuideSummary(recorded?.guideVersion??null,workspaceId),label:recorded?`Version ${recorded.guideVersion.number}`:"Version not recorded"};
 }
 export async function assertGuideWorkSubject(transaction:Prisma.TransactionClient,workspaceId:string,subjectKind:string,subjectId:string){
-  const target=subjectKind==="listing"?await transaction.listing.findFirst({where:{id:subjectId,workspaceId},select:{id:true}}):subjectKind==="artwork"?await transaction.artwork.findFirst({where:{id:subjectId,workspaceId},select:{id:true}}):subjectKind==="shop"?await transaction.shop.findFirst({where:{id:subjectId,workspaceId},select:{id:true}}):null;
+  const target=subjectKind==="campaign"?await transaction.marketingCampaign.findFirst({where:{id:subjectId,workspaceId},select:{id:true}}):subjectKind==="listing"?await transaction.listing.findFirst({where:{id:subjectId,workspaceId},select:{id:true}}):subjectKind==="artwork"?await transaction.artwork.findFirst({where:{id:subjectId,workspaceId},select:{id:true}}):subjectKind==="shop"?await transaction.shop.findFirst({where:{id:subjectId,workspaceId},select:{id:true}}):null;
   if(!target)throw new WorkspaceAccessError(404,"The selected work record is not available in this workspace.");
 }
 export async function captureBrandGuideUseInTransaction(transaction:Prisma.TransactionClient,input:{workspaceId:string;actorId:string;actorName:string;subjectKind:string;subjectId:string;subjectVersion:string;at:Date}):Promise<GuideSummary|null>{
