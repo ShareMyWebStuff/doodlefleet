@@ -1,4 +1,5 @@
 import "server-only";
+import type { DigitalPackManifest } from "@/lib/digital-file-packs/policy";
 import type { WorkspaceAccess } from "@/lib/workspaces/access";
 import { WorkspaceAccessError } from "@/lib/workspaces/access";
 import { listingEditorFields, listingEditorHash, listingEditorInteger, listingEditorText, listingEditorUuid } from "@/lib/listings/policy";
@@ -11,6 +12,7 @@ export type ListingPublicationSettingsRecord = { version: number; content: Listi
 export type ListingPublicationValidation = ReturnType<typeof validateListingForPublication>;
 export type ListingPublicationSnapshot = {
   schemaVersion: 1;
+  digitalFiles?: { revisionId: string; number: number; fingerprint: string; manifest: DigitalPackManifest } | null;
   listing: { id: string; title: string; titleVersion: number; editorVersion: number; description: string; tags: string[]; product: { id: string; name: string; type: string } | null };
   destination: { shopId: string | null; shopName: string | null; channel: string | null; market: string; currency: string };
   settings: { version: number; content: ListingPublicationContent };

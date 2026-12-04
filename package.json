@@ -58,7 +58,9 @@
     "demo:restore": "node --conditions=react-server --import tsx scripts/demo-restore.mjs",
     "demo:handover": "node --conditions=react-server --import tsx scripts/demo-handover.mjs",
     "demo:scheduled-listings": "node --conditions=react-server --import tsx scripts/demo-scheduled-listings.mjs",
-    "verify:scheduled-listings": "node --conditions=react-server --import tsx scripts/verify-scheduled-listings.mjs"
+    "verify:scheduled-listings": "node --conditions=react-server --import tsx scripts/verify-scheduled-listings.mjs",
+    "demo:digital-file-packs": "node --conditions=react-server --import tsx scripts/demo-digital-file-packs.mjs",
+    "verify:digital-file-packs": "node --conditions=react-server --import tsx scripts/verify-digital-file-packs.mjs"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "3.1183.0",

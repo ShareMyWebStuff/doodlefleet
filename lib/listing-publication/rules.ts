@@ -1,4 +1,6 @@
 import "server-only";
+import { DIGITAL_CHANNEL_RULES, validateDigitalManifest } from "@/lib/listing-publication/digital-rules";
+import type { DigitalPackManifest } from "@/lib/digital-file-packs/policy";
 import type { ListingEditorDetail } from "@/lib/listings/policy";
 
 export type PublicationRuleSettings = {
@@ -36,12 +38,12 @@ export const ETSY_WHO_MADE = ["i_did", "collective", "someone_else"] as const;
 export const ETSY_WHEN_MADE = ["made_to_order", "2020_2026", "2010_2019", "2007_2009", "before_2007", "2000_2006", "1990s", "1980s", "1970s", "1960s", "1950s", "1940s", "1930s", "1920s", "1910s", "1900s", "1800s", "1700s", "before_1700"] as const;
 export const PUBLICATION_IMAGE_BASES = ["actual_photo", "authorised_pod_mockup", "digital_preview"] as const;
 
-function source(id: string) { return PUBLICATION_RULE_SOURCES.find((item) => item.id === id)!; }
+function source(id: string) { return id === DIGITAL_CHANNEL_RULES.source.id ? DIGITAL_CHANNEL_RULES.source : PUBLICATION_RULE_SOURCES.find((item) => item.id === id)!; }
 function positiveChannelId(value: string) { return /^[1-9]\d{0,18}$/u.test(value) && BigInt(value) <= 9_223_372_036_854_775_807n; }
-function ruleSet(channel: string): PublicationRuleSet {
+function ruleSet(channel: string, digital = false): PublicationRuleSet {
   return {
-    id: channel === "etsy" ? "etsy-listing-review" : "unsupported-listing-review", version: PUBLICATION_RULE_VERSION,
-    channel, checkedAt: "2026-12-02", sources: PUBLICATION_RULE_SOURCES.map((entry) => ({ ...entry })),
+    id: channel === "etsy" ? "etsy-listing-review" : "unsupported-listing-review", version: digital ? `${PUBLICATION_RULE_VERSION}+digital-${DIGITAL_CHANNEL_RULES.version}` : PUBLICATION_RULE_VERSION,
+    channel, checkedAt: digital ? DIGITAL_CHANNEL_RULES.checkedAt : "2026-12-02", sources: [...PUBLICATION_RULE_SOURCES.map((entry) => ({ ...entry })), ...(digital ? [{ ...DIGITAL_CHANNEL_RULES.source }] : [])],
     limitations: [
       "Review and sign-off are local; no marketplace request is made and no connection or publication is authorised.",
       "Category and shop-profile IDs are checked for positive int64 format only, not existence, ownership or current channel validity.",
@@ -49,7 +51,8 @@ function ruleSet(channel: string): PublicationRuleSet {
       "Image-policy basis and evidence are seller-reported. The validator does not classify photographs, establish stock-photo rights or verify the referenced evidence.",
       "Return-policy exemptions are seller-recorded; the sales market does not establish the shop's country or an exemption from Etsy's conditional return-policy requirement.",
       "Only Etsy has a verified local rule set here. Other channels remain blocked for sign-off.",
-      "Instant-download file delivery is not modelled in this listing editor; an instant digital listing cannot be signed off as ready.",
+      digital ? "Digital file release is local: it does not upload files to Etsy or confirm availability or a buyer download. Only approved PNG/JPEG print outputs are selectable; other documented Etsy formats need a future source workflow." : "Instant-download file delivery is not modelled in this listing editor; an instant digital listing cannot be signed off as ready.",
+      ...(digital ? [DIGITAL_CHANNEL_RULES.byteInterpretation] : []),
     ],
     conventions: [
       "Require a linked workspace product, compatible selected shop and approved local media/pricing sources.",
@@ -65,6 +68,7 @@ function ruleSet(channel: string): PublicationRuleSet {
 export function validateListingForPublication(input: {
   detail: ListingEditorDetail; settings: PublicationRuleSettings;
   shopDelivery: { destinations: string | null; processingEstimate: string | null };
+  digitalFiles?: DigitalPackManifest | null;
 }): PublicationValidation {
   const { detail, settings, shopDelivery } = input, { listing, editor, assessment, access } = detail;
   const channel = editor.channel ?? "unassigned", blocking: PublicationIssue[] = [], advisories: PublicationIssue[] = [];
@@ -78,7 +82,7 @@ export function validateListingForPublication(input: {
   }
   if (channel !== "etsy") {
     add("channel_rules_unavailable", "channel", "A verified local publication rule set is not available for this channel.", "Choose an Etsy destination, or keep this draft incomplete until a rule set for its channel is supported.", "listing-channel", "details", "peppypress", "seller_convention");
-    return { ruleSet: ruleSet(channel), blocking, advisories };
+    return { ruleSet: ruleSet(channel, assessment.product?.type === "digital"), blocking, advisories };
   }
 
   // Local source approval and channel constraints are identified separately.
@@ -114,7 +118,10 @@ export function validateListingForPublication(input: {
   if (!assessment.media.items.length && !assessment.missing.some((missing) => missing.tab === "media")) add("etsy_media_required", "media", "At least one listing image is required before an Etsy listing can be active.", "Select an eligible approved gallery with a hero image.", "listing-media", "media", "etsy-listings-api");
   const digital = assessment.product?.type === "digital";
   if (digital && variants.length > 1) add("etsy_digital_variants", "variants", "Etsy does not support variations on digital listings.", "Select a single digital variant or use separate listings for distinct downloads.", "listing-variants", "variants", "etsy-variations");
-  if (digital && settings.whenMade !== "made_to_order") add("etsy_digital_file_required", "digitalFiles", "Instant digital listings need downloadable files; this editor does not yet retain an approved delivery-file association.", "Keep this listing incomplete until its delivery files are supported. Choose made-to-order only when that accurately describes the product.", "publication-when-made", "details", "etsy-api-reference");
+  if (digital) {
+    const issues = input.digitalFiles ? validateDigitalManifest(input.digitalFiles).issues : [{ code: "files_required", field: "files", message: "This digital listing has no released file pack for its selected destination.", fix: "Choose approved print files, review the buyer-facing manifest and release a valid pack." }];
+    for (const issue of issues) blocking.push({ code: `etsy_digital_${issue.code}`, field: `digitalFiles.${issue.field}`, severity: "blocking", origin: "channel", message: issue.message, fix: issue.fix, tab: "details", focus: "digital-file-pack-editor", href: `${base}/digital-files#digital-file-pack-editor`, source: { ...DIGITAL_CHANNEL_RULES.source } });
+  }
   if (!digital && assessment.product) {
     if (!positiveChannelId(settings.shippingProfileId)) add("etsy_shipping_profile", "shippingProfileId", "A positive numeric Etsy shipping-profile reference is required for a physical listing.", "Record the shipping profile selected for this exact shop. Its reference alone does not prove channel validity.", "publication-shipping-profile", "details", "etsy-listings-api");
     if (!positiveChannelId(settings.readinessStateId)) add("etsy_readiness_state", "readinessStateId", "A positive numeric Etsy processing-profile reference is required for a physical listing.", "Record the shop's processing profile (readiness state) and save the channel settings.", "publication-readiness-state", "details", "etsy-listings-api");
@@ -130,5 +137,5 @@ export function validateListingForPublication(input: {
   if (listing.title.trim().split(/\s+/u).filter(Boolean).length >= 15) add("seo_title_words", "title", "Etsy recommends considering a clear title with fewer than 15 words.", "Review clarity and repetition. This suggestion does not block sign-off.", "listing-title", "details", "etsy-create", "seo", "advisory");
   if (assessment.media.items.some((item) => item.width < 2000 || item.height < 2000)) add("seo_media_size", "media", "Some images are below Etsy's recommended 2000-pixel width or height.", "Consider larger listing images for buyer clarity; this recommendation does not block sign-off.", "listing-media", "media", "etsy-images", "seo", "advisory");
   add("seller_recorded_metadata", "categoryAttributesReference", "Category properties, profile references and image-policy evidence are seller-recorded, not verified live with Etsy.", "Before actual publication, verify current category-specific requirements, profile validity and the evidence on Etsy. Local sign-off does not publish.", "publication-category-attributes", "details", "etsy-api-reference", "seller_convention", "advisory");
-  return { ruleSet: ruleSet(channel), blocking, advisories };
+  return { ruleSet: ruleSet(channel, assessment.product?.type === "digital"), blocking, advisories };
 }

@@ -1,4 +1,5 @@
 import "server-only";
+import { digitalOrderFileBindingInTransaction } from "@/lib/digital-file-packs/binding";
 import { cancellationQuantities } from "@/lib/order-cancellations/quantities";
 import type { Prisma } from "@/generated/prisma/client";
 import { getVerifiedWorkspaceActor, type WorkspaceAccess, type WorkspaceActor } from "@/lib/workspaces/access";
@@ -41,6 +42,7 @@ export async function computeOrderReadiness(tx:Prisma.TransactionClient,access:W
     const variant=line.variantId&&line.productId?await tx.productVariant.findFirst({where:{id:line.variantId,productId:line.productId,workspaceId:access.id},include:{product:true}}):null;
     if(line.mappingStatus!=="matched"||!variant)add("catalogue_mapping","Match the purchased variant",line.mappingReason??"Match this exact external transaction to a variant in this workspace.",line.listingId?`/workspaces/${access.id}/listings/${line.listingId}/etsy`:base);
     else if(variant.status==="archived"||line.isDigital!==(variant.product.type==="digital"))add("catalogue_mapping","Variant unavailable","The mapped catalogue variant is retired or its physical/digital type does not match this transaction.",`/workspaces/${access.id}/products/${variant.productId}/variants/${variant.id}`);
+    if(line.isDigital){const digital=await digitalOrderFileBindingInTransaction(tx,access.id,line.id);if(digital.available&&(!digital.binding?.revisionId||digital.binding.resolution!=="resolved"))add("digital_pack","Purchase-time digital files required","No released digital pack was recorded for this line at its original purchase time. Review the exact listing and historical file evidence; a later pack cannot be silently substituted.",base+`#digital-delivery-${line.id}`,"Review the purchased listing and its effective digital pack version.");}
     if(!line.isDigital){if(addressStatus!=="complete")add("address","Complete the buyer address",addressStatus==="unknown"?"The provider did not supply a usable postal address. Record the merchant's confirmed buyer address.":`Complete: ${missing.join(", ")}.`,base+"#buyer");if(!country)add("destination","Destination required","Record the buyer's delivery country before checking this SKU's market-specific mapping.",base+"#buyer");
       if(variant&&country&&line.mappingStatus==="matched"){const check=await productionEligibilityInTransaction(tx,access,variant.productId,variant.id,{market:country});if(!check.productionReady)add("supplier_mapping","Supplier mapping needs attention",check.blockers.map((row)=>row.message).join(" "),check.blockers[0]?.href??base);}
       for(const hold of release?.holds??[])add(`supplier_${hold.code}`,"Supplier release needs attention",hold.reason,hold.href);

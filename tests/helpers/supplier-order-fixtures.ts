@@ -8,11 +8,12 @@ import { createSupplierOrderWorker } from "../../lib/supplier-orders/worker";
 import { createSupplierArtworkDelivery } from "../../lib/supplier-orders/artwork";
 import { createSupplierOrderCredentialSession } from "../../lib/supplier-orders/session";
 import { createPrintShrimpCrypto } from "../../lib/supplier-connections/crypto";
+import { createDigitalFilePackService } from "../../lib/digital-file-packs/service";
 import { supplierOrderTransport } from "./supplier-order-transport";
 import type { SceneFixtureContext } from "./scene-fixtures";
 
 /** Real PP021 sample, PP031 receipt and PP033 approved production bytes. */
-export async function readySupplierOrderCatalogue(context: SceneFixtureContext, shopId: string) {
+export async function readySupplierOrderCatalogue(context: SceneFixtureContext, shopId: string, initialOrder: { quantity?: number; digital?: boolean; corrected?: boolean } = {}) {
   const retained = await readyBuyerProofCatalogue(context, shopId), { actor, workspaceId, database } = context;
   async function approveSupplierOption(maxBytes = 10 * 1024 * 1024, suffix = "standard") {
     const option = await retained.supplier.createOption(actor, workspaceId, {
@@ -34,6 +35,14 @@ export async function readySupplierOrderCatalogue(context: SceneFixtureContext, 
     return { option, mapped };
   }
   const { option, mapped } = await approveSupplierOption();
+  // Contemporary digital orders need a genuine release that predates purchase.
+  // Older migration fixtures intentionally have no PP049 tables yet.
+  const digitalTables = await database.$queryRaw<{ available: boolean }[]>`SELECT to_regclass('public.digital_file_packs') IS NOT NULL AS available`;
+  if (digitalTables[0]?.available) {
+    const packs = createDigitalFilePackService({ database, storage: context.store.storage, now: () => new Date("2026-12-03T07:30:00Z") });
+    const pack = await packs.save(actor, workspaceId, retained.listings.digital, { expectedVersion: 0, shopId, channel: "etsy", files: [{ printApprovalId: retained.print.approvalId, filename: "Kingfisher-A4.png" }], requestKey: randomUUID() });
+    await packs.release(actor, workspaceId, retained.listings.digital, { revisionId: pack.current!.id, fingerprint: pack.current!.fingerprint, requestKey: randomUUID(), confirmed: true });
+  }
   let sequence = 0;
   async function newOrder(input: { quantity?: number; digital?: boolean; corrected?: boolean } = {}) {
     const serial = ++sequence, receiptId = String(35100000 + serial), transactionId = String(45100000 + serial * 10 + 1), digitalTransactionId = String(45100000 + serial * 10 + 2), quantity = input.quantity ?? 2;
@@ -53,7 +62,7 @@ export async function readySupplierOrderCatalogue(context: SceneFixtureContext, 
     assert.equal(readiness.ready, true, JSON.stringify(readiness.lines.map((item) => ({ sku: item.sku, blockers: item.blockers }))));
     return { order, orderId: order.order.id, lineId: line.id, transactionId, receiptId, digitalLineId: order.lines.find((item) => item.transactionId === digitalTransactionId)?.id ?? null, production, version, raw };
   }
-  const current = await newOrder(), delivery = createSupplierArtworkDelivery({ database, storage: context.store.storage, baseURL: "https://peppypress.example.test", now: context.now }), delivered: { url: string; lineId: string; checksum: string; byteSize: number }[] = [];
+  const current = await newOrder(initialOrder), delivery = createSupplierArtworkDelivery({ database, storage: context.store.storage, baseURL: "https://peppypress.example.test", now: context.now }), delivered: { url: string; lineId: string; checksum: string; byteSize: number }[] = [];
   const transport = supplierOrderTransport({ now: context.now, checkArtwork: async (value) => {
     const uri = new URL(value), parts = uri.pathname.split("/"); assert.equal(parts.slice(0, 3).join("/"), "/api/supplier-order-artwork");
     const lineId = parts[4], file = await delivery.file(parts[3], lineId, uri.searchParams.get("token")); assert.equal(createHash("sha256").update(file.bytes).digest("hex"), file.sha256);

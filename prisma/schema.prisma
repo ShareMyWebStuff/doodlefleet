@@ -119,6 +119,7 @@ model AdminRoleAudit {
 // The unique owner key preserves PP-002 personal workspace provisioning.
 // Delegated grants belong to a workspace, never to the platform role.
 model Workspace {
+  digitalFilePacks DigitalFilePack[]
   scheduledListingUpdates ScheduledListingUpdate[]
   seoResearch SeoResearch[]
   seoSuggestions SeoSuggestion[]
@@ -333,6 +334,7 @@ model WorkspaceTaskEvent {
 }
 
 model Listing {
+  digitalFilePacks DigitalFilePack[]
   scheduledListingUpdates ScheduledListingUpdate[]
   seoResearch SeoResearch[]
   seoSuggestions SeoSuggestion[]
@@ -478,6 +480,7 @@ model ApprovalNotification {
 }
 
 model Shop {
+  digitalFilePacks DigitalFilePack[]
   pilotEvidenceOrigins PilotEvidenceOrigin[]
   transactionFinanceGrants TransactionFinanceGrant[]
   transactionEntries TransactionEntry[]
@@ -524,6 +527,7 @@ model Shop {
 }
 
 model Order {
+  digitalFileBindings DigitalOrderFileBinding[]
   pilotObservations PilotScenarioObservation[]
   boundFinancialEntries TransactionEntry[] @relation("TransactionBoundOrder")
   financialAllocationParts TransactionAllocationPart[] @relation("TransactionAllocatedOrder")
@@ -1423,6 +1427,7 @@ model RenderJob {
 }
 
 model ArtworkRender {
+  digitalFilePackItems DigitalFilePackItem[]
   measurements RenderAttemptMeasurement[]
   id String @id @default(uuid()) @db.Uuid
   workspaceId String @map("workspace_id")
@@ -1580,6 +1585,7 @@ model PrintVisualReview {
 }
 
 model PrintApproval {
+  digitalFilePackItems DigitalFilePackItem[]
   id String @id @default(uuid()) @db.Uuid
   revisionId String @unique @map("revision_id") @db.Uuid
   workspaceId String @map("workspace_id")
@@ -3600,6 +3606,7 @@ model EtsyOrderReceipt {
 }
 
 model EtsyOrderTransaction {
+  digitalFileBinding DigitalOrderFileBinding?
   proofViewGrants BuyerProofViewGrant[]
   pilotJourneys PilotJourney[]
   pilotObservations PilotScenarioObservation[]
@@ -5446,4 +5453,112 @@ model SeoCopyEvent {
  @@unique([workspaceId,requestKey],map:"seo_copy_events_request_key")
  @@index([workspaceId,suggestionId,createdAt],map:"seo_copy_events_history_idx")
  @@map("seo_copy_events")
+}
+
+// Released download manifests retain exact approved private print files.
+model DigitalFilePack {
+ id String @id @default(uuid()) @db.Uuid
+ workspaceId String @map("workspace_id")
+ listingId String @map("listing_id")
+ shopId String @map("shop_id")
+ channel String @db.VarChar(40)
+ currentRevision Int @map("current_revision")
+ createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+ updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+ workspace Workspace @relation(fields:[workspaceId],references:[id],onDelete:NoAction,onUpdate:NoAction,map:"digital_file_packs_workspace_fkey")
+ listing Listing @relation(fields:[listingId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction,map:"digital_file_packs_listing_fkey")
+ shop Shop @relation(fields:[shopId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction,map:"digital_file_packs_shop_fkey")
+ revisions DigitalFilePackRevision[]
+ bindings DigitalOrderFileBinding[]
+ @@unique([id,workspaceId],map:"digital_file_packs_scope_key")
+ @@unique([workspaceId,listingId,shopId,channel],map:"digital_file_packs_destination_key")
+ @@map("digital_file_packs")
+}
+model DigitalFilePackRevision {
+ id String @id @default(uuid()) @db.Uuid
+ workspaceId String @map("workspace_id")
+ packId String @map("pack_id") @db.Uuid
+ number Int
+ manifest Json @db.JsonB
+ fingerprint String @db.VarChar(64)
+ requestKey String @map("request_key") @db.Uuid
+ requestFingerprint String @map("request_fingerprint") @db.VarChar(64)
+ actorId String @map("actor_id")
+ actorName String @map("actor_name")
+ createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+ releasedAt DateTime? @map("released_at") @db.Timestamptz(6)
+ releaseActorId String? @map("release_actor_id")
+ releaseActorName String? @map("release_actor_name")
+ releaseRequestKey String? @map("release_request_key") @db.Uuid
+ pack DigitalFilePack @relation(fields:[packId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction,map:"digital_file_pack_revisions_pack_fkey")
+ files DigitalFilePackItem[]
+ bindings DigitalOrderFileBinding[]
+ deliveries DigitalFileDelivery[]
+ @@unique([id,workspaceId],map:"digital_file_pack_revisions_scope_key")
+ @@unique([packId,number],map:"digital_file_pack_revisions_number_key")
+ @@unique([workspaceId,requestKey],map:"digital_file_pack_revisions_request_key")
+ @@unique([workspaceId,releaseRequestKey],map:"digital_file_pack_revisions_release_key")
+ @@index([workspaceId,packId,releasedAt],map:"digital_file_pack_revisions_effective_idx")
+ @@map("digital_file_pack_revisions")
+}
+model DigitalFilePackItem {
+ id String @id @db.Uuid
+ workspaceId String @map("workspace_id")
+ revisionId String @map("revision_id") @db.Uuid
+ printApprovalId String @map("print_approval_id") @db.Uuid
+ renderId String @map("render_id") @db.Uuid
+ revision DigitalFilePackRevision @relation(fields:[revisionId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction,map:"digital_file_pack_items_revision_fkey")
+ approval PrintApproval @relation(fields:[printApprovalId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction,map:"digital_file_pack_items_approval_fkey")
+ render ArtworkRender @relation(fields:[renderId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction,map:"digital_file_pack_items_render_fkey")
+ @@index([workspaceId,revisionId],map:"digital_file_pack_items_revision_idx")
+ @@map("digital_file_pack_items")
+}
+model DigitalOrderFileBinding {
+ id String @id @default(uuid()) @db.Uuid
+ workspaceId String @map("workspace_id")
+ orderId String @map("order_id")
+ shopId String @map("shop_id")
+ lineId String @map("line_id") @db.Uuid
+ listingId String? @map("listing_id")
+ packId String? @map("pack_id") @db.Uuid
+ revisionId String? @map("revision_id") @db.Uuid
+ channel String @default("etsy") @db.VarChar(40)
+ purchaseAt DateTime @map("purchase_at") @db.Timestamptz(6)
+ resolution String @db.VarChar(20)
+ manifest Json @db.JsonB
+ resolvedAt DateTime @default(now()) @map("resolved_at") @db.Timestamptz(6)
+ order Order @relation(fields:[orderId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction,map:"digital_order_file_bindings_order_fkey")
+ line EtsyOrderTransaction @relation(fields:[lineId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction,map:"digital_order_file_bindings_line_fkey")
+ pack DigitalFilePack? @relation(fields:[packId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction,map:"digital_order_file_bindings_pack_fkey")
+ revision DigitalFilePackRevision? @relation(fields:[revisionId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction,map:"digital_order_file_bindings_revision_fkey")
+ deliveries DigitalFileDelivery[]
+ @@unique([id,workspaceId],map:"digital_order_file_bindings_scope_key")
+ @@unique([lineId,workspaceId],map:"digital_order_file_bindings_line_key")
+ @@index([workspaceId,orderId],map:"digital_order_file_bindings_order_idx")
+ @@map("digital_order_file_bindings")
+}
+model DigitalFileDelivery {
+ id String @id @default(uuid()) @db.Uuid
+ workspaceId String @map("workspace_id")
+ orderId String @map("order_id")
+ lineId String @map("line_id") @db.Uuid
+ bindingId String @map("binding_id") @db.Uuid
+ revisionId String @map("revision_id") @db.Uuid
+ source String @db.VarChar(20)
+ kind String @db.VarChar(30)
+ channel String @db.VarChar(80)
+ reference String @db.VarChar(300)
+ permissionReference String @map("permission_reference") @db.VarChar(1000)
+ actorId String @map("actor_id")
+ actorName String @map("actor_name")
+ occurredAt DateTime @map("occurred_at") @db.Timestamptz(6)
+ createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+ requestKey String @map("request_key") @db.Uuid
+ fingerprint String @db.VarChar(64)
+ binding DigitalOrderFileBinding @relation(fields:[bindingId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction,map:"digital_file_deliveries_binding_fkey")
+ revision DigitalFilePackRevision @relation(fields:[revisionId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction,map:"digital_file_deliveries_revision_fkey")
+ @@unique([workspaceId,requestKey],map:"digital_file_deliveries_request_key")
+ @@unique([workspaceId,lineId,channel,reference,kind],map:"digital_file_deliveries_external_key")
+ @@index([workspaceId,orderId,occurredAt],map:"digital_file_deliveries_order_idx")
+ @@map("digital_file_deliveries")
 }

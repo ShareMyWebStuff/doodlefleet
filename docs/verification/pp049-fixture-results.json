@@ -1,0 +1,30 @@
+{
+  "command": "npm run demo:digital-file-packs",
+  "provider": "fixture",
+  "firstPackFiles": 3,
+  "families": [
+    "A4",
+    "2:3",
+    "4:5"
+  ],
+  "purchaseTimeOriginalVersionPreserved": true,
+  "originalChecksums": [
+    "f4a0f3e3fb41cdde520e63fea98187ef4833c91a0201e03d59a2c4b56c934901",
+    "f4f22e897b0db71ff7b147027b4f701e2dc0fbf19cc255b649963da04c231362",
+    "3a20fe89239f9999c253f4bb4830656f9f0a7ade6b6aac9aadd478277ef81685"
+  ],
+  "replacementChecksum": "16b8ef4fad5db06af9160204d6de54cf6bc3ac1264ad4ae72b67d68c2c823b96",
+  "latePurchaseUsesReplacement": true,
+  "digitalDeliveryRecords": 1,
+  "digitalEvidence": "manual_handoff_files_available",
+  "supplierSubmissions": 1,
+  "supplierProducts": 1,
+  "supplierSize": "A3",
+  "supplierType": "Frame",
+  "supplierVariant": "Oak",
+  "mixedReceiptDispatchHeld": true,
+  "digitalDispatchNotifications": 0,
+  "receiptReplayDuplicates": 0,
+  "liveNetworkRequests": 0,
+  "disposableDatabaseRemoved": true
+}

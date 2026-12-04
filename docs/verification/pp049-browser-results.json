@@ -1,0 +1,155 @@
+{
+  "command": "npm run verify:digital-file-packs",
+  "result": "passed",
+  "build": "Next.js 16.4.6 production",
+  "checks": [
+    {
+      "name": "Normal digital listing entry, exact manifest metadata, replacement draft persistence and original version retrieval"
+    },
+    {
+      "name": "Normal mixed-order detail, keyboard manual handoff and refresh-persistent single availability record"
+    },
+    {
+      "name": "Unauthorised pack/order reads denied, zero supplier submissions and zero external requests"
+    }
+  ],
+  "focusChecks": [
+    {
+      "label": "Open digital file packs from the digital listing",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Edit the buyer-facing filename without changing original bytes",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Save an incomplete replacement draft locally",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Open the manual handoff evidence form",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Record a stable manual Etsy reference",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Record why the manual channel is permitted",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Confirm the exact purchased files were made available",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Record manual availability without sending a message or supplier order",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Return to the exact line handoff history after refresh",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    }
+  ],
+  "accessibleControls": [
+    {
+      "name": "Approved print output for file 1",
+      "role": "combobox",
+      "required": false
+    },
+    {
+      "name": "Buyer-facing filename for file 1",
+      "role": "textbox",
+      "required": false
+    },
+    {
+      "name": "Order actions",
+      "role": "navigation",
+      "required": false
+    },
+    {
+      "name": "External handoff reference",
+      "role": "textbox",
+      "required": true
+    }
+  ],
+  "viewports": [
+    {
+      "stage": "digital-pack-360",
+      "width": 360,
+      "document": 345,
+      "body": 345
+    },
+    {
+      "stage": "digital-pack-1280",
+      "width": 1280,
+      "document": 1265,
+      "body": 1265
+    },
+    {
+      "stage": "mixed-order-360",
+      "width": 360,
+      "document": 345,
+      "body": 345
+    },
+    {
+      "stage": "mixed-order-1280",
+      "width": 1280,
+      "document": 1265,
+      "body": 1265
+    },
+    {
+      "stage": "handoff-history-360",
+      "width": 360,
+      "document": 345,
+      "body": 345
+    },
+    {
+      "stage": "handoff-history-1280",
+      "width": 1280,
+      "document": 1265,
+      "body": 1265
+    }
+  ],
+  "browserErrors": 0,
+  "digitalDeliveryRecords": 1,
+  "supplierSubmissions": 0,
+  "liveProviderRequests": 0,
+  "mutationRoutes": [
+    "save-digital-pack-draft",
+    "record-manual-handoff"
+  ],
+  "scope": "Production browser metadata, local draft save and manual handoff; exact byte preview/download and released versions are verified through authenticated fixture handlers in the integration suite.",
+  "manualChecks": [
+    "NVDA/JAWS or VoiceOver spoken output and reading order",
+    "High-contrast/forced-colours, zoom and magnification",
+    "Touch interaction"
+  ]
+}

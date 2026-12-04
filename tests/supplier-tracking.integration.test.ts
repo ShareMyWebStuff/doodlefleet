@@ -109,6 +109,18 @@ test("PP035 tracks real submitted files, proves parcel coverage and reconciles E
     const unsupported = await record(target, { parcelId: parcel.id, expectedRevision: updated.parcels[0].revision, carrier: "Unknown fixture carrier", tracking: "RMFRESHREVIEWGB" }); assert.equal(unsupported.parcels[0].eligible, false); assert.ok(unsupported.parcels[0].blockers.some((item) => /carrier|tracking/iu.test(item.message))); assert.equal((await dispatchRoute.POST(request(owner, target.orderId, `parcels/${parcel.id}/dispatch`, { fingerprint: unsupported.parcels[0].fingerprint, confirmed: true, requestKey: randomUUID() }), ctx(target.orderId, parcel.id))).status, 409); assert.equal(writes().length, before);
   });
 
+  await t.test("PP049 mixed receipts retain physical tracking and hold whole-receipt Etsy notifications away from digital downloads", async () => {
+    const target = await fixture.newSubmittedOrder({ digital: true, corrected: false }); assert.ok(target.digitalLineId);
+    const before = writes().length, state = await ready(target), parcel = state.parcels[0];
+    assert.equal(state.lines.length, 1); assert.equal(state.lines[0].lineId, target.lineId); assert.equal(state.lines[0].dispatchedQuantity, 2);
+    assert.ok(!parcel.scope.some((part) => part.lineId === target.digitalLineId)); assert.equal(state.allPhysicalDispatched, true);
+    assert.equal(parcel.eligible, false); assert.ok(parcel.blockers.some((item) => item.code === "mixed_digital_receipt"));
+    const response = await dispatchRoute.POST(request(owner, target.orderId, `parcels/${parcel.id}/dispatch`, { fingerprint: parcel.fingerprint, confirmed: true, requestKey: randomUUID() }), ctx(target.orderId, parcel.id));
+    assert.equal(response.status, 409); await fixture.trackingWorker().runOnce(); assert.equal(writes().length, before);
+    assert.equal((await fixture.receipts.get(owner, workspace.id, target.orderId)).receipt!.isShipped, false);
+    const refreshed = await detail(target.orderId); assert.equal(refreshed.lines[0].dispatchedQuantity, 2); assert.ok(refreshed.parcels[0].blockers.some((item) => item.code === "mixed_digital_receipt"));
+  });
+
   await t.test("a shop release grant permits private polling but only an explicit dispatch grant authorises buyer notification", async () => {
     const target = await fixture.newSubmittedOrder(), state = await ready(target), parcel = state.parcels[0]; assert.equal((await detailRoute.GET(request(operator, target.orderId), ctx(target.orderId))).status, 403);
     await fixture.supplierOrders.grant(owner, workspace.id, shopA.id, { userId: operator.id, expiresAt: "2026-12-03T18:00:00Z", reason: "Owner permits local fixture supplier-order reads and release only.", confirmed: true, requestKey: randomUUID() }); assert.equal((await detail(target.orderId, operator)).canDispatch, false);

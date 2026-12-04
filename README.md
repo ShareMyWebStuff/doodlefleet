@@ -2977,3 +2977,9 @@ Generation requires server-side `OPENAI_API_KEY` and an explicitly selected `SEO
 Open **Schedule update** from the sign-off screen for an approved, linked Etsy listing. Review its exact changes and named local time zone, then confirm. Publishing queue retains the schedule, original approval, actual attempt and confirmed outcome. Pending updates can be rescheduled or cancelled; worker checks and an atomic outbound fence protect against stale claims and access loss.
 
 Run `npm run demo:scheduled-listings` for the disposable controlled-clock fixture, or build then run `npm run verify:scheduled-listings` for the production browser reschedule/cancel journey. See [the PP-048 guide](docs/verification/pp048.md) for migration, DST handling, recovery and local commands. Execution uses the existing `npm run render:worker` and Etsy read-back recovery.
+
+## PP-049 - Digital downloads and digital order routing
+
+Open **Digital file packs** from a digital listing to select approved PNG/JPEG print files, set buyer-facing names, preview exact files and release an immutable manifest. PP-026 uses the released manifest in listing sign-off. Paid digital lines retain the version effective at purchase; manual handoff evidence remains separate from buyer downloads and physical supplier tracking.
+
+Run `npm run demo:digital-file-packs` for the isolated three-file pack, late-import and mixed-order journey. Build then run `npm run verify:digital-file-packs` for the production keyboard/browser check. See [the PP-049 guide](docs/verification/pp049.md) for sourced Etsy limits, migration, safe mixed-order routing, checks and local commands. Local release does not upload files to Etsy; mixed receipts hold automatic receipt-wide dispatch notifications for manual channel review.

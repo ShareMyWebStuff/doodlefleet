@@ -1,3 +1,4 @@
+import { DigitalPublicationFiles } from "@/components/digital-file-packs/presentation";
 import Link from "next/link";
 import { ArtworkTime, artworkCard, artworkLink } from "@/components/artwork/presentation";
 import { ListingBuyerPreview } from "@/components/listings/presentation";
@@ -47,5 +48,5 @@ export function ApprovedPublicationPreview({ record, access }: { record: Listing
       media: { selectedVersionId: snapshot.media.versionId, eligible: true, packId: snapshot.media.packId, version: snapshot.media.version, heroId: snapshot.media.heroId, items: snapshot.media.items.map((item) => ({ ...item, url: `/api/workspaces/${access.id}/listing-library/${snapshot.listing.id}/publication/history/${record.approvalId}/media/${item.id}/file` })), options: [] }, missing: [], complete: true },
     options: { access, products: [], shops: [], channels: [] }, permissions: { canEdit: false },
   };
-  return <ListingBuyerPreview data={data} showCompleteness={false} />;
+  return <><ListingBuyerPreview data={data} showCompleteness={false} /><DigitalPublicationFiles snapshot={snapshot} workspaceId={access.id} /></>;
 }
