@@ -4,6 +4,17 @@ const nextConfig: NextConfig = {
   /* config options here */
   cacheComponents: true,
   partialPrefetching: true,
+  // Revocable portfolio images must always pass through their live consent
+  // check. Optimizer caches cannot be invalidated per publication, so only
+  // static public assets may use /_next/image; protected images are unoptimized.
+  images: {
+    localPatterns: [
+      { pathname: "/peppypress-icon.png", search: "" },
+      { pathname: "/images/**", search: "" },
+      { pathname: "/_next/static/media/**", search: "" },
+      { pathname: "/*.svg", search: "" },
+    ],
+  },
   outputFileTracingIncludes: { "/*": ["./public/fonts/personalisation/**/*"] },
   // Private route/query values and auth callbacks can contain buyer details,
   // bearer tokens or credentials. Next 16.4 also forwards browser logs and

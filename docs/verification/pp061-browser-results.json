@@ -1,0 +1,264 @@
+{
+  "result": "passed",
+  "scope": "Production private review and public services, exact consent/approval, revocable display-image bytes and unchanged enquiry submission, using local R2 fixtures.",
+  "checks": [
+    {
+      "name": "Keyboard private preparation pins an approved scene, while the unapproved example remains absent publicly"
+    },
+    {
+      "name": "Merchant consent and approval allow only the public derivative/copy; image optimization is blocked and the existing enquiry saves"
+    },
+    {
+      "name": "A caption draft keeps the approved public wording; consent withdrawal kills copied GET/HEAD URLs while both enquiries persist"
+    },
+    {
+      "name": "Cross-workspace private access is denied, with no live provider requests or browser errors"
+    }
+  ],
+  "focus": [
+    {
+      "label": "Name the public portfolio example",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Write the exact public caption",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Describe the image accessibly",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Select the exact approved Kingfisher scene version",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Save the image and wording privately",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Record the rights basis for every composite element",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Record the merchant's exact public-use consent",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Attest to the exact public image and copy",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Record merchant consent",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Approve the exact saved image and wording",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Confirm publication after merchant review",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Publish the approved portfolio version",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Reach the existing shop enquiry from the published example",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Enter an enquiry name",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Enter the first enquiry email",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Choose the current shop stage",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Describe the requested shop support",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": false
+    },
+    {
+      "label": "Submit the existing public enquiry",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Revise the caption privately",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Explain the draft revision",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Save a revised example without replacing the public version",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Record the merchant withdrawal",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Withdraw consent and remove the public example",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Enter the second enquiry name",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Enter the second enquiry email",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Choose the second enquiry stage",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Describe the enquiry after consent withdrawal",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Submit an enquiry after withdrawal",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    }
+  ],
+  "accessibility": [
+    {
+      "name": "Public title",
+      "role": "textbox",
+      "required": true
+    }
+  ],
+  "viewports": [
+    {
+      "stage": "private-portfolio-preview-360",
+      "width": 360,
+      "document": 345,
+      "body": 345
+    },
+    {
+      "stage": "private-portfolio-preview-1280",
+      "width": 1280,
+      "document": 1265,
+      "body": 1265
+    },
+    {
+      "stage": "published-service-example-360",
+      "width": 360,
+      "document": 345,
+      "body": 345
+    },
+    {
+      "stage": "published-service-example-1280",
+      "width": 1280,
+      "document": 1265,
+      "body": 1265
+    }
+  ],
+  "browserErrors": [],
+  "blockedExternalRequests": 0,
+  "storageReads": 14,
+  "displayWrites": 2,
+  "manualChecks": [
+    "NVDA/JAWS or VoiceOver spoken output and reading order",
+    "High-contrast/forced-colours, zoom and magnification",
+    "Touch interaction"
+  ],
+  "recordedDate": "2026-12-04",
+  "environment": "Windows; Node 24.10.0; Next.js 16.4.6 production build; Chrome; disposable PostgreSQL 18; local private-storage fixtures",
+  "liveProviderRequests": 0,
+  "enquiriesPersisted": 2,
+  "disposableDatabaseRemoved": true,
+  "fixtureVerificationOnly": true
+}

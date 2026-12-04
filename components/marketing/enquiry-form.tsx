@@ -10,7 +10,7 @@ type FieldErrors = Partial<Record<FieldName, string>>;
 
 const fieldNames: FieldName[] = ["name", "email", "stage", "shopUrl", "message"];
 const inputClassName =
-  "mt-2 min-h-12 w-full rounded-lg border border-input bg-background px-3 py-2.5 text-base text-foreground placeholder:text-muted-foreground disabled:opacity-60 aria-invalid:border-destructive";
+  "mt-2 min-h-12 w-full scroll-m-6 rounded-lg border border-input bg-background px-3 py-2.5 text-base text-foreground placeholder:text-muted-foreground disabled:opacity-60 aria-invalid:border-destructive";
 
 function readFieldErrors(value: unknown): FieldErrors {
   if (!value || typeof value !== "object") return {};
@@ -160,7 +160,7 @@ export function EnquiryForm({ available = true }: { available?: boolean }) {
       </div>
 
       <p className="text-sm leading-relaxed text-muted-foreground">We’ll use these details to respond to your enquiry. Please don’t include passwords or payment details.</p>
-      <Button type="submit" disabled={pending} className="min-h-12 w-full gap-2 whitespace-normal px-5 py-3 text-base">
+      <Button type="submit" style={{ scrollMargin: "1.5rem" }} disabled={pending} className="min-h-12 w-full gap-2 whitespace-normal px-5 py-3 text-base">
         {pending && <LoaderCircle className="size-4 animate-spin motion-reduce:animate-none" aria-hidden="true" />}
         {pending ? "Saving your enquiry…" : "Tell us about your shop"}
       </Button>

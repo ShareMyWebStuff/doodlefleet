@@ -5,6 +5,7 @@ import { connection } from "next/server";
 import { Check, Plus } from "lucide-react";
 import "@/components/marketing/marketing.css";
 
+import { ServicePortfolio, ChannelPortfolioEvidence, ChannelPortfolioStatus } from "@/components/marketing/portfolio";
 import { EnquiryForm } from "@/components/marketing/enquiry-form";
 import { HeroVisual, ProductJourney } from "@/components/marketing/product-visual";
 import { Button } from "@/components/ui/button";
@@ -118,6 +119,7 @@ export default function Home() {
                     </li>
                   ))}
                 </ul>
+                <Suspense fallback={<p className="mt-5 text-sm text-muted-foreground">Checking reviewed examples...</p>}><ServicePortfolio service={service.id} /></Suspense>
                 {service.note && <p className="mt-5 border-t pt-4 text-sm leading-6 text-muted-foreground">{service.note}</p>}
               </article>
             ))}
@@ -173,9 +175,10 @@ export default function Home() {
                   <div key={channel.name} className="py-5">
                     <div className="flex flex-wrap items-center justify-between gap-3">
                       <h4 className="text-lg font-semibold">{channel.name}</h4>
-                      <span className="rounded-full bg-muted px-3 py-1 text-sm font-medium text-muted-foreground">{channel.status}</span>
+                      <Suspense fallback={<span className="text-sm text-muted-foreground">Checking support...</span>}><ChannelPortfolioStatus channel={channel.name.toLowerCase()} /></Suspense>
                     </div>
                     <p className="mt-3 text-base leading-7 text-muted-foreground">{channel.description}</p>
+                    <Suspense fallback={<p className="mt-3 text-sm text-muted-foreground">Checking channel evidence...</p>}><ChannelPortfolioEvidence channel={channel.name.toLowerCase()} /></Suspense>
                   </div>
                 ))}
               </div>

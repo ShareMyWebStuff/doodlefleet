@@ -61,7 +61,7 @@ export const serviceAreas: ServiceArea[] = [
       "Reusable templates with product-specific details, pricing and delivery information.",
       "Organise existing products; agree assisted publishing, checks and ongoing listing maintenance.",
     ],
-    note: "Channel access and publishing support are confirmed in your plan. Automatic publishing and stock synchronisation are not currently offered.",
+    note: "Channel access and publishing support are confirmed in your plan. Any live availability is limited to the specific service and channel supported by the reviewed examples; other work must be confirmed in your plan.",
   },
   {
     id: "promotion",
@@ -141,17 +141,17 @@ export const salesChannels: SalesChannel[] = [
   {
     name: "Etsy",
     status: "Planned support",
-    description: "We’ll confirm suitable assisted work for your Etsy shop when we agree your plan. Automatic publishing and stock synchronisation are not currently offered.",
+    description: "We’ll confirm suitable assisted work for your Etsy shop when we agree your plan. Any live availability is limited to the specific service and channel supported by the reviewed examples; other work must be confirmed in your plan.",
   },
   {
     name: "eBay",
     status: "Planned support",
-    description: "We’ll confirm suitable assisted work for your eBay shop when we agree your plan. Automatic publishing and stock synchronisation are not currently offered.",
+    description: "We’ll confirm suitable assisted work for your eBay shop when we agree your plan. Any live availability is limited to the specific service and channel supported by the reviewed examples; other work must be confirmed in your plan.",
   },
   {
     name: "Shopify",
     status: "Planned support",
-    description: "We’ll confirm suitable assisted work for your Shopify shop when we agree your plan. Automatic publishing and stock synchronisation are not currently offered.",
+    description: "We’ll confirm suitable assisted work for your Shopify shop when we agree your plan. Any live availability is limited to the specific service and channel supported by the reviewed examples; other work must be confirmed in your plan.",
   },
 ];
 
@@ -200,7 +200,7 @@ export const faqs: MarketingFaq[] = [
   },
   {
     question: "Which platforms can you help with?",
-    answer: "Etsy, eBay and Shopify are planned support areas. Tell us where you sell and we’ll confirm which assisted work is suitable before agreeing a plan. Automatic publishing and stock synchronisation are not currently offered.",
+    answer: "Etsy, eBay and Shopify are planned support areas. Tell us where you sell and we’ll confirm which assisted work is suitable before agreeing a plan. Any live availability is limited to the specific service and channel supported by the reviewed examples; other work must be confirmed in your plan.",
   },
   {
     question: "Who makes and ships the products?",

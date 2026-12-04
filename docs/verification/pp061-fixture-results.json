@@ -1,0 +1,29 @@
+{
+  "command": "npm run demo:portfolio",
+  "provider": "fixture",
+  "privateUntilExactConsentAndApproval": true,
+  "publicDisplayChecksum": "5c62c90bffac8910a47e758c942e798c6e72c40e02bb29f44a6bf66c65f8b7ea",
+  "publicCaptionPreservedDuringDraftEdit": true,
+  "withdrawnImageStatus": 404,
+  "withdrawnHeadStatus": 404,
+  "privateDecisionHistoryPreserved": true,
+  "enquiriesAcceptedBeforeAndAfter": 2,
+  "cacheInvalidations": 3,
+  "liveProviderRequests": 0,
+  "confirmedEtsyLiveClaim": true,
+  "trustedSavedLiveFixtureOnly": true,
+  "normalFixtureLiveCompletionRejected": true,
+  "secondChannel": "ebay",
+  "secondChannelClaim": "rehearsal",
+  "privateBuyerFieldsExcluded": true,
+  "liveVerification": false,
+  "recordedDate": "2026-12-04",
+  "environment": {
+    "platform": "Windows",
+    "node": "24.10.0",
+    "next": "16.4.6",
+    "database": "Disposable PostgreSQL 18",
+    "storage": "Private fixture adapter"
+  },
+  "disposableDatabaseRemoved": true
+}

@@ -41,14 +41,14 @@ type Handler = (request: Request, context: { params: Promise<Params> }) => Promi
 
 /** Calls the production HTTP handlers with real verified Better Auth sessions.
  * Only provider runtimes are replaced; guards, parsers and services are real. */
-export function pilotRehearsalHttp(actor: ListingEditorIdentity, workspaceId: string) {
+export function pilotRehearsalHttp(actor: ListingEditorIdentity, workspaceId: string, origin = PILOT_REHEARSAL_URL) {
   let requestCount = 0;
   async function response(route: string, method = "GET", params: Params = {}, body?: unknown, person: ListingEditorIdentity | null = actor) {
     const scoped = { workspaceId, ...params }, template = "/api/" + route, path = template.replace(/\[([^\]]+)\]/gu, (_, key: string) => scoped[key as keyof typeof scoped] ?? "");
     const routeHandlers = await import(new URL("../../app/api/" + route + "/route.ts", import.meta.url).href) as Record<string, Handler>;
     assert.equal(typeof routeHandlers[method], "function", `Use the supported ${method} entry point for ${template}.`);
     requestCount++;
-    return routeHandlers[method](new Request(PILOT_REHEARSAL_URL + path, { method, headers: { ...(person ? { cookie: person.cookie } : {}), ...(method === "GET" ? {} : { origin: PILOT_REHEARSAL_URL, "content-type": "application/json" }) }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) }), { params: Promise.resolve(scoped) });
+    return routeHandlers[method](new Request(origin + path, { method, headers: { ...(person ? { cookie: person.cookie } : {}), ...(method === "GET" ? {} : { origin, "content-type": "application/json" }) }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) }), { params: Promise.resolve(scoped) });
   }
   async function call<T>(route: string, method = "GET", params: Params = {}, body?: unknown): Promise<T> {
     const result = await response(route, method, params, body);
@@ -62,9 +62,9 @@ export function pilotRehearsalHttp(actor: ListingEditorIdentity, workspaceId: st
 /** A complete retained-source rehearsal. No PP045 evidence is fabricated in SQL.
  * The base fixtures exercise real upload, print, sample and approval services;
  * the two pilot journeys below use the ordinary production route handlers. */
-export async function preparePilotRehearsal(context: SceneFixtureContext & { actor: ListingEditorIdentity }, shopId: string, clock: { advance(milliseconds?: number): void }) {
+export async function preparePilotRehearsal(context: SceneFixtureContext & { actor: ListingEditorIdentity; baseURL?: string }, shopId: string, clock: { advance(milliseconds?: number): void }) {
   const { database, actor, workspaceId, store, now = () => new Date() } = context;
-  const retained = await readySupplierOrderCatalogue(context, shopId), http = pilotRehearsalHttp(actor, workspaceId);
+  const retained = await readySupplierOrderCatalogue(context, shopId), http = pilotRehearsalHttp(actor, workspaceId, context.baseURL);
   const library = createListingLibraryService({ database, storage: store.storage, now });
   const publication = createListingPublicationService({ database, storage: store.storage, now });
   const publishingConnection = await etsyPublishingConnectionFixture({ database, actor, workspaceId, shopId, now });

@@ -119,6 +119,8 @@ model AdminRoleAudit {
 // The unique owner key preserves PP-002 personal workspace provisioning.
 // Delegated grants belong to a workspace, never to the platform role.
 model Workspace {
+  portfolioExamples PortfolioExample[]
+  portfolioOperatorGrants PortfolioOperatorGrant[]
   performanceReviews PerformanceReview[]
   catalogueImpactPreviews CatalogueImpactPreview[]
   digitalFilePacks DigitalFilePack[]
@@ -5706,4 +5708,154 @@ model PerformanceReviewEvent {
   @@unique([workspaceId,requestKey],map:"performance_review_events_request_key")
   @@index([workspaceId,reviewId,createdAt],map:"performance_review_events_history_idx")
   @@map("performance_review_events")
+}
+
+// PP061 grants are additional to workspace membership; publication is never
+// implied by Operator, platform Admin, intake or engagement assignment alone.
+model PortfolioOperatorGrant {
+ id String @id @default(uuid()) @db.Uuid
+ workspaceId String @map("workspace_id")
+ userId String @map("user_id")
+ userName String @map("user_name")
+ canPublish Boolean @default(false) @map("can_publish")
+ reason String @db.VarChar(2000)
+ grantedById String @map("granted_by_id")
+ grantedByName String @map("granted_by_name")
+ expiresAt DateTime @map("expires_at") @db.Timestamptz(6)
+ revokedAt DateTime? @map("revoked_at") @db.Timestamptz(6)
+ revokedById String? @map("revoked_by_id")
+ requestKey String @map("request_key") @db.Uuid
+ createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+ workspace Workspace @relation(fields:[workspaceId],references:[id],onDelete:NoAction,onUpdate:NoAction)
+ @@unique([workspaceId,requestKey],map:"portfolio_operator_grants_request_key")
+ @@index([workspaceId,userId,expiresAt],map:"portfolio_operator_grants_actor_idx")
+ @@map("portfolio_operator_grants")
+}
+model PortfolioExample {
+ id String @id @default(uuid()) @db.Uuid
+ publicId String @unique @map("public_id") @db.Uuid
+ workspaceId String @map("workspace_id")
+ currentVersion Int @default(1) @map("current_version")
+ activePublicationId String? @map("active_publication_id") @db.Uuid
+ withdrawnAt DateTime? @map("withdrawn_at") @db.Timestamptz(6)
+ createdById String @map("created_by_id")
+ createdByName String @map("created_by_name")
+ createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+ updatedAt DateTime @default(now()) @map("updated_at") @db.Timestamptz(6)
+ workspace Workspace @relation(fields:[workspaceId],references:[id],onDelete:NoAction,onUpdate:NoAction)
+ versions PortfolioVersion[]
+ consents PortfolioConsent[]
+ decisions PortfolioDecision[]
+ publications PortfolioPublication[] @relation("PortfolioPublications")
+ activePublication PortfolioPublication? @relation("ActivePortfolioPublication",fields:[activePublicationId,id,workspaceId],references:[id,exampleId,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+ events PortfolioEvent[]
+ @@unique([id,workspaceId],map:"portfolio_examples_scope_key")
+ @@index([workspaceId,updatedAt,id],map:"portfolio_examples_workspace_idx")
+ @@map("portfolio_examples")
+}
+model PortfolioVersion {
+ id String @id @db.Uuid
+ workspaceId String @map("workspace_id")
+ exampleId String @map("example_id") @db.Uuid
+ number Int
+ publicTitle String @map("public_title") @db.VarChar(200)
+ caption String @db.VarChar(4000)
+ altText String @map("alt_text") @db.VarChar(500)
+ service String @db.VarChar(24)
+ channel String @db.VarChar(24)
+ claim String @db.VarChar(16)
+ source Json @db.JsonB
+ display Json @db.JsonB
+ evidence Json @db.JsonB
+ fingerprint String @db.VarChar(64)
+ changeSummary String @map("change_summary") @db.VarChar(2000)
+ actorId String @map("actor_id")
+ actorName String @map("actor_name")
+ createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+ example PortfolioExample @relation(fields:[exampleId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+ consent PortfolioConsent?
+ decision PortfolioDecision?
+ publications PortfolioPublication[]
+ @@unique([exampleId,number],map:"portfolio_versions_number_key")
+ @@unique([id,exampleId,workspaceId],map:"portfolio_versions_scope_key")
+ @@map("portfolio_versions")
+}
+model PortfolioConsent {
+ id String @id @default(uuid()) @db.Uuid
+ workspaceId String @map("workspace_id")
+ exampleId String @map("example_id") @db.Uuid
+ versionId String @unique @map("version_id") @db.Uuid
+ fingerprint String @db.VarChar(64)
+ publicUseConfirmed Boolean @map("public_use_confirmed")
+ rightsReference String @map("rights_reference") @db.VarChar(2000)
+ consentScope String @map("consent_scope") @db.VarChar(4000)
+ actorId String @map("actor_id")
+ actorName String @map("actor_name")
+ expiresAt DateTime? @map("expires_at") @db.Timestamptz(6)
+ withdrawnAt DateTime? @map("withdrawn_at") @db.Timestamptz(6)
+ withdrawnById String? @map("withdrawn_by_id")
+ createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+ example PortfolioExample @relation(fields:[exampleId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+ version PortfolioVersion @relation(fields:[versionId,exampleId,workspaceId],references:[id,exampleId,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+ decisions PortfolioDecision[]
+ publications PortfolioPublication[]
+ @@unique([id,exampleId,workspaceId],map:"portfolio_consents_scope_key")
+ @@unique([versionId,exampleId,workspaceId],map:"portfolio_consents_version_scope_key")
+ @@map("portfolio_consents")
+}
+model PortfolioDecision {
+ id String @id @default(uuid()) @db.Uuid
+ workspaceId String @map("workspace_id")
+ exampleId String @map("example_id") @db.Uuid
+ versionId String @unique @map("version_id") @db.Uuid
+ consentId String? @map("consent_id") @db.Uuid
+ fingerprint String @db.VarChar(64)
+ decision String @db.VarChar(24)
+ reason String @db.VarChar(2000)
+ actorId String @map("actor_id")
+ actorName String @map("actor_name")
+ createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+ example PortfolioExample @relation(fields:[exampleId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+ version PortfolioVersion @relation(fields:[versionId,exampleId,workspaceId],references:[id,exampleId,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+ consent PortfolioConsent? @relation(fields:[consentId,exampleId,workspaceId],references:[id,exampleId,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+ publications PortfolioPublication[]
+ @@unique([id,exampleId,workspaceId],map:"portfolio_decisions_scope_key")
+ @@unique([versionId,exampleId,workspaceId],map:"portfolio_decisions_version_scope_key")
+ @@map("portfolio_decisions")
+}
+model PortfolioPublication {
+ id String @id @default(uuid()) @db.Uuid
+ workspaceId String @map("workspace_id")
+ exampleId String @map("example_id") @db.Uuid
+ versionId String @map("version_id") @db.Uuid
+ consentId String @map("consent_id") @db.Uuid
+ decisionId String @map("decision_id") @db.Uuid
+ fingerprint String @db.VarChar(64)
+ actorId String @map("actor_id")
+ actorName String @map("actor_name")
+ createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+ example PortfolioExample @relation("PortfolioPublications",fields:[exampleId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+ version PortfolioVersion @relation(fields:[versionId,exampleId,workspaceId],references:[id,exampleId,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+ consent PortfolioConsent @relation(fields:[consentId,exampleId,workspaceId],references:[id,exampleId,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+ decision PortfolioDecision @relation(fields:[decisionId,exampleId,workspaceId],references:[id,exampleId,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+ currentFor PortfolioExample[] @relation("ActivePortfolioPublication")
+ @@unique([id,exampleId,workspaceId],map:"portfolio_publications_scope_key")
+ @@index([exampleId,createdAt],map:"portfolio_publications_history_idx")
+ @@map("portfolio_publications")
+}
+model PortfolioEvent {
+ id String @id @default(uuid()) @db.Uuid
+ workspaceId String @map("workspace_id")
+ exampleId String? @map("example_id") @db.Uuid
+ action String @db.VarChar(40)
+ version Int?
+ actorId String @map("actor_id")
+ actorName String @map("actor_name")
+ requestKey String @map("request_key") @db.Uuid
+ requestFingerprint String @map("request_fingerprint") @db.VarChar(64)
+ createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+ example PortfolioExample? @relation(fields:[exampleId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+ @@unique([workspaceId,requestKey],map:"portfolio_events_request_key")
+ @@index([workspaceId,exampleId,createdAt],map:"portfolio_events_history_idx")
+ @@map("portfolio_events")
 }
