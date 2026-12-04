@@ -1,0 +1,29 @@
+{
+  "verification": "Isolated local fixture rehearsal; no live eBay or supplier operations",
+  "command": "npm run demo:ebay-pilot",
+  "focusedTests": {
+    "passed": 17,
+    "failed": 0
+  },
+  "origin": "fixture",
+  "requiredEbayField": "aspects.Type",
+  "correctionPasses": true,
+  "shippedOrders": 1,
+  "cancelledOrders": 1,
+  "nativeEbayLines": 2,
+  "fixtureListingWrites": 1,
+  "lostResponseRecoveredWithoutSecondCreate": true,
+  "unknownOutcomeHeldBeforeRecovery": true,
+  "fixtureDispatchUpdates": 1,
+  "unmatchedChargeAssigned": true,
+  "supplierChargeMinor": 1100,
+  "allocatedProductionMinor": 700,
+  "allocatedPostageMinor": 400,
+  "shippedContributionMinor": 3000,
+  "cancelledContributionMinor": -200,
+  "rehearsalComplete": true,
+  "liveEvidenceOutstanding": true,
+  "broaderRolloutAllowed": false,
+  "liveExternalRequests": 0,
+  "standaloneWorkerStartup": "passed"
+}

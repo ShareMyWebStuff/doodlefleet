@@ -1,7 +1,7 @@
 import "server-only";
 import { recordPilotOrigin } from "@/lib/pilot-runs/origin";
 import { randomUUID } from "node:crypto";
-import type { Prisma } from "@/generated/prisma/client";
+import { Prisma } from "@/generated/prisma/client";
 import { transactionHash as hash, TransactionError, type TransactionEntryRecord, type TransactionOrderOption, type TransactionPartRecord } from "./policy";
 import type { FinancialContributionPart, TransactionSourceInput } from "./source-policy";
 import { isLedgerOnlyTransactionCategory } from "./source-policy";
@@ -22,18 +22,29 @@ export async function transactionRetry(tx: Prisma.TransactionClient, workspaceId
   return previous;
 }
 export function transactionComponent(category: string, lineId?: string | null, replacementId?: string) { return category === "reprint" && replacementId ? `reprint:${replacementId}` : `${category}:${lineId ?? "order"}`; }
+async function ebayFinancialOrders(tx: Prisma.TransactionClient, workspaceId: string, shopIds: string[], orderId?: string) {
+  const available = (await tx.$queryRaw<{ available: boolean }[]>`SELECT to_regclass('public.ebay_pilot_orders') IS NOT NULL AS available`)[0]?.available;
+  if (!available || !shopIds.length) return [];
+  return tx.$queryRaw<{ pilotOrderId: string; pilotId: string; orderId: string; externalOrderId: string; purchaseAt: Date }[]>(Prisma.sql`SELECT id::text AS "pilotOrderId",pilot_id::text AS "pilotId",order_id AS "orderId",external_order_id AS "externalOrderId",purchase_at AS "purchaseAt" FROM ebay_pilot_orders WHERE workspace_id=${workspaceId} AND shop_id IN (${Prisma.join(shopIds)}) ${orderId ? Prisma.sql`AND order_id=${orderId}` : Prisma.empty} ORDER BY created_at DESC,id DESC LIMIT ${orderId ? 1 : 100}`);
+}
 export async function validateTransactionTarget(tx: Prisma.TransactionClient, workspaceId: string, shopId: string, orderId: string, lineId?: string | null) {
   const order = await tx.order.findFirst({ where: { id: orderId, workspaceId, shopId }, select: { id: true, etsyReceipt: { select: { id: true, receiptId: true, purchaseAt: true } } } });
-  if (!order?.etsyReceipt) throw new TransactionError("orderId", "Choose an imported receipt from this exact shop and workspace.");
+  if (!order) throw new TransactionError("orderId", "Choose an imported order from this exact shop and workspace.");
+  if (!order.etsyReceipt) {
+    if (lineId || !(await ebayFinancialOrders(tx, workspaceId, [shopId], orderId)).length) throw new TransactionError(lineId ? "lineId" : "orderId", lineId ? "eBay source line references remain in their own register. Allocate to the exact order; an Etsy transaction line cannot stand in for an eBay line." : "Choose an imported receipt or verified eBay pilot order from this exact shop and workspace.");
+    return order;
+  }
   if (lineId && !await tx.etsyOrderTransaction.findFirst({ where: { id: lineId, workspaceId, receiptId: order.etsyReceipt.id }, select: { id: true } })) throw new TransactionError("lineId", "Choose a purchased transaction line from this exact order.");
   return order;
 }
 export async function transactionOrders(tx: Prisma.TransactionClient, workspaceId: string, shopIds: string[], orderId?: string): Promise<TransactionOrderOption[]> {
-  const orders = await tx.order.findMany({ where: { workspaceId, shopId: { in: shopIds }, etsyReceipt: { isNot: null }, ...(orderId ? { id: orderId } : {}) }, include: { shop: { select: { name: true } }, etsyReceipt: { include: { transactions: { orderBy: { transactionId: "asc" } } } } }, orderBy: [{ createdAt: "desc" }, { id: "desc" }], ...(orderId ? {} : { take: 100 }) });
+  const ebay = await ebayFinancialOrders(tx, workspaceId, shopIds, orderId);
+  const orders = await tx.order.findMany({ where: { workspaceId, shopId: { in: shopIds }, OR: [{ etsyReceipt: { isNot: null } }, { id: { in: ebay.map(row => row.orderId) } }], ...(orderId ? { id: orderId } : {}) }, include: { shop: { select: { name: true } }, etsyReceipt: { include: { transactions: { orderBy: { transactionId: "asc" } } } } }, orderBy: [{ createdAt: "desc" }, { id: "desc" }], ...(orderId ? {} : { take: 100 }) });
   const result: TransactionOrderOption[] = [];
   for (const order of orders) {
+    if (!order.etsyReceipt) { const source = ebay.find(row => row.orderId === order.id); if (source) result.push({ channel: "ebay", orderHref: `/workspaces/${workspaceId}/shops/${order.shopId}/connections/ebay-pilot#order-${source.pilotOrderId}`, id: order.id, shopId: order.shopId, shopName: order.shop.name, reference: order.reference, receiptId: null, purchaseAt: source.purchaseAt, lines: [], reprints: [] }); continue; }
     const revisions = await tx.customerReplacementRevision.findMany({ where: { workspaceId, approval: { status: "approved" }, replacement: { customerCase: { shopId: order.shopId, orderId: order.id } } }, select: { id: true, number: true, snapshot: true, replacement: { select: { caseId: true } } }, orderBy: [{ createdAt: "desc" }, { id: "desc" }] });
-    result.push({ id: order.id, shopId: order.shopId, shopName: order.shop.name, reference: order.reference, receiptId: order.etsyReceipt!.receiptId, purchaseAt: order.etsyReceipt!.purchaseAt, lines: order.etsyReceipt!.transactions.map((line) => ({ id: line.id, sku: line.sku, title: line.title, quantity: Number((line.originalSnapshot as { quantity?: number }).quantity ?? line.quantity), isDigital: line.isDigital })), reprints: revisions.map((revision) => { const snapshot = revision.snapshot as { quantity: number; costMinor: number | null; currency: string | null; lineId: string }; return { revisionId: revision.id, number: revision.number, quantity: snapshot.quantity, costMinor: snapshot.costMinor, currency: snapshot.currency, lineId: snapshot.lineId, caseId: revision.replacement.caseId }; }) });
+    result.push({ channel: "etsy", orderHref: `/workspaces/${workspaceId}/orders/${order.id}`, id: order.id, shopId: order.shopId, shopName: order.shop.name, reference: order.reference, receiptId: order.etsyReceipt!.receiptId, purchaseAt: order.etsyReceipt!.purchaseAt, lines: order.etsyReceipt!.transactions.map((line) => ({ id: line.id, sku: line.sku, title: line.title, quantity: Number((line.originalSnapshot as { quantity?: number }).quantity ?? line.quantity), isDigital: line.isDigital })), reprints: revisions.map((revision) => { const snapshot = revision.snapshot as { quantity: number; costMinor: number | null; currency: string | null; lineId: string }; return { revisionId: revision.id, number: revision.number, quantity: snapshot.quantity, costMinor: snapshot.costMinor, currency: snapshot.currency, lineId: snapshot.lineId, caseId: revision.replacement.caseId }; }) });
   }
   return result;
 }

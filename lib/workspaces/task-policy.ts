@@ -107,6 +107,14 @@ export const CUSTOMER_CASE_TASK_KIND = "customer_case";
 export const CATALOGUE_IMPACT_TASK_KIND = "catalogue_impact";
 export const SOCIAL_COMMENT_TASK_KIND = "social_comment";
 export const PAID_CAMPAIGN_TASK_KIND = "paid_review";
+export const EBAY_PILOT_TASK_KIND = "ebay_pilot";
+export type EbayPilotWorkContext = { pilotId: string; shopId: string; discrepancyId: string; href: string };
+export function readEbayPilotWorkContext(value: unknown, workspaceId: string): EbayPilotWorkContext | null {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const row = value as Record<string, unknown>;
+  if (![row.pilotId, row.shopId, row.discrepancyId].every(id => typeof id === "string" && /^[A-Za-z0-9_-]{1,200}$/u.test(id))) return null;
+  return { pilotId: row.pilotId as string, shopId: row.shopId as string, discrepancyId: row.discrepancyId as string, href: `/workspaces/${encodeURIComponent(workspaceId)}/shops/${encodeURIComponent(row.shopId as string)}/connections/ebay-pilot` };
+}
 export const SERVICE_QUALITY_TASK_KIND = "service_quality";
 export type ServiceQualityWorkContext = { engagementId: string; reviewId: string; procedureVersionId: string | null; href: string };
 export function readServiceQualityWorkContext(value: unknown): ServiceQualityWorkContext | null {

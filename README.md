@@ -3056,3 +3056,10 @@ Open **Assigned client work -> Workload, cover and playbooks**. Operators log th
 Owners authorise the named service lead for exact tasks and procedure versions through **Settings -> People and permissions -> Service cover authorisations**. Timed cover uses scoped grants, expires on every protected request and preserves other memberships. Handovers link directly to selected work and pinned procedures. Dated quality findings create one assigned follow-up.
 
 Migration: `20261205030000_service_workload`. Apply with `npm run db:migrate:deploy`, then `npm run db:generate`. Rehearsal: `npm run demo:service-workload`; production browser check after a build: `npm run verify:service-workload`. No live provider credentials or new worker are required. See [PP-057 verification](docs/verification/pp057.md) for evidence, permissions, changed files and the local walkthrough.
+
+
+## PP-058 - eBay channel pilot
+
+Open **eBay pilot**, or the selected shop's **Connections -> eBay pilot checklist**, to approve an exact SKU range and inspect listing, order, cancellation, dispatch and actual-cost evidence. The owner separately authorises each bounded test. Fixture, sandbox and live evidence stay distinct; broader rollout requires confirmed live journeys and reconciled costs for that shop. Every other shop stays disabled.
+
+Apply `20261205040000_ebay_pilot` with `npm run db:migrate:deploy`, then `npm run db:generate`. Run `npm run demo:ebay-pilot` for the isolated Kingfisher rehearsal with no live calls or charges. Run the separate `npm run ebay-pilot:worker` for durable attempts; production's eBay provider registry is empty and no live/sandbox adapter is enabled. See [the PP-058 guide](docs/verification/pp058.md) for official capability sources, permissions, conflicts, migration, checks, limitations and the walkthrough.

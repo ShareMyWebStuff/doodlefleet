@@ -2,13 +2,14 @@ import "server-only";
 
 import { assertSocialTaskAccess, socialTaskAssignees, visibleSocialTaskIds } from "@/lib/social-posts/access";
 import { assertPaidCampaignTaskAccess, paidCampaignTaskAssignees, visiblePaidCampaignTaskIds } from "@/lib/paid-campaigns/access";
+import { assertEbayPilotTaskAccess, ebayPilotTaskAssignees, visibleEbayPilotTaskIds } from "@/lib/ebay-pilot/tasks";
 import { visibleCustomerCaseTaskIds } from "@/lib/customer-cases/tasks";
 import { activeServiceCover, assertCoverTaskScope } from "@/lib/service-workload/cover-access";
 import { casePeople } from "@/lib/customer-cases/data";
 import type { Prisma, PrismaClient } from "@/generated/prisma/client";
 import { assertWorkspacePermission, WorkspaceAccessError, withWorkspaceAccess, type WorkspaceAccess, type WorkspaceActor } from "@/lib/workspaces/access";
 import {
-  SERVICE_QUALITY_TASK_KIND, readServiceQualityWorkContext, PAID_CAMPAIGN_TASK_KIND, readPaidCampaignWorkContext, SOCIAL_COMMENT_TASK_KIND, readSocialPostWorkContext, CHECKLIST_ITEMS, CATALOGUE_IMPACT_TASK_KIND, readCatalogueImpactWorkContext, CUSTOMER_CASE_TASK_KIND, readCustomerCaseWorkContext, LAUNCH_TASK_KIND, ORDER_HOLD_TASK_KIND, OWNER_ONLY_TASK_KINDS, isOwnerOnlyTaskKind, readOrderHoldWorkContext, TASK_STATUSES, TaskPolicyError, isTaskOverdue, parseTaskFilters, readLaunchWorkContext, validateTaskDate,
+  EBAY_PILOT_TASK_KIND, readEbayPilotWorkContext, SERVICE_QUALITY_TASK_KIND, readServiceQualityWorkContext, PAID_CAMPAIGN_TASK_KIND, readPaidCampaignWorkContext, SOCIAL_COMMENT_TASK_KIND, readSocialPostWorkContext, CHECKLIST_ITEMS, CATALOGUE_IMPACT_TASK_KIND, readCatalogueImpactWorkContext, CUSTOMER_CASE_TASK_KIND, readCustomerCaseWorkContext, LAUNCH_TASK_KIND, ORDER_HOLD_TASK_KIND, OWNER_ONLY_TASK_KINDS, isOwnerOnlyTaskKind, readOrderHoldWorkContext, TASK_STATUSES, TaskPolicyError, isTaskOverdue, parseTaskFilters, readLaunchWorkContext, validateTaskDate,
   type LaunchWorkContext, type OrderHoldWorkContext, type TaskStatus,
 } from "@/lib/workspaces/task-policy";
 import { PRIVATE_APPROVAL_SUBJECTS, type ApprovalStatus } from "@/lib/workspaces/approval-policy";
@@ -40,7 +41,8 @@ export type TaskRecord = Omit<StoredTask, "dueDate" | "status" | "listing" | "ki
   assigneeEligible: boolean;
   needsReassignment: boolean;
   listing: StoredTask["listing"] | null;
-  kind: "checklist" | "approval" | "launch_checklist" | "order_hold" | "customer_case" | "catalogue_impact" | "social_comment" | "paid_review" | "service_quality";
+  kind: "checklist" | "approval" | "launch_checklist" | "order_hold" | "customer_case" | "catalogue_impact" | "social_comment" | "paid_review" | "service_quality" | "ebay_pilot";
+  ebayPilot: ReturnType<typeof readEbayPilotWorkContext>;
   paidCampaign: ReturnType<typeof readPaidCampaignWorkContext>;
   serviceQuality: ReturnType<typeof readServiceQualityWorkContext>;
   socialPost: ReturnType<typeof readSocialPostWorkContext>;
@@ -163,6 +165,7 @@ function taskRecord(task: StoredTask, eligibleIds: ReadonlySet<string>): TaskRec
     listing: task.listing?.status === "draft" ? task.listing : null,
     kind: task.kind as TaskRecord["kind"],
     paidCampaign: task.kind === PAID_CAMPAIGN_TASK_KIND ? task.events.map(event => readPaidCampaignWorkContext((event.details as Record<string, unknown> | null)?.paidCampaignContext, task.workspaceId)).find(context => context !== null) ?? null : null,
+    ebayPilot: task.kind === EBAY_PILOT_TASK_KIND ? task.events.map(event => readEbayPilotWorkContext((event.details as Record<string, unknown> | null)?.ebayPilotContext, task.workspaceId)).find(context => context !== null) ?? null : null,
     serviceQuality: task.kind === SERVICE_QUALITY_TASK_KIND ? task.events.map(event => readServiceQualityWorkContext((event.details as Record<string, unknown> | null)?.serviceQualityContext)).find(context => context !== null) ?? null : null,
     socialPost: task.kind === SOCIAL_COMMENT_TASK_KIND ? task.events.map((event) => readSocialPostWorkContext((event.details as Record<string, unknown> | null)?.socialPostContext, task.workspaceId)).find((context) => context !== null) ?? null : null,
     catalogueImpact: task.kind === CATALOGUE_IMPACT_TASK_KIND ? task.events.map((event) => readCatalogueImpactWorkContext((event.details as Record<string, unknown> | null)?.catalogueImpactContext, task.workspaceId)).find((context) => context !== null) ?? null : null,
@@ -182,6 +185,11 @@ function assertChecklistTask(task: StoredTask) {
 }
 
 async function recordFor(transaction: Prisma.TransactionClient, access: WorkspaceAccess, task: StoredTask, actor?:WorkspaceActor, at=new Date()): Promise<TaskRecord> {
+  if (task.kind === EBAY_PILOT_TASK_KIND) {
+    if (!actor) throw new WorkspaceAccessError(404, "Task not found.");
+    await assertEbayPilotTaskAccess(transaction, access.id, actor, task.id);
+    return taskRecord(task, new Set((await ebayPilotTaskAssignees(transaction, access.id, task.id)).map(person => person.id)));
+  }
   if (access.role === "cover") {
     if (!actor || !["checklist", SERVICE_QUALITY_TASK_KIND].includes(task.kind)) throw new WorkspaceAccessError(403, "This cover permits only the selected checklist work.");
     await assertCoverTaskScope(transaction, access, actor, task.id, at);
@@ -281,9 +289,10 @@ export async function listWorkspaceTasksInTransaction(transaction: Prisma.Transa
   const caseTaskIds = access.role === "operator" ? await visibleCustomerCaseTaskIds(transaction, workspaceId, actor, at) : [];
   const socialTaskIds = access.role === "operator" ? await visibleSocialTaskIds(transaction, workspaceId, actor, at) : [];
   const paidTaskIds = access.role === "operator" ? await visiblePaidCampaignTaskIds(transaction, workspaceId, actor, at) : [];
-  const rows = await transaction.workspaceTask.findMany({ where: { workspaceId, ...(access.role === "owner" ? {} : { OR: [{ kind: { notIn: [...OWNER_ONLY_TASK_KINDS, SOCIAL_COMMENT_TASK_KIND, PAID_CAMPAIGN_TASK_KIND] }, OR: [{ approvalRequest: null }, { approvalRequest: { subjectKind: { notIn: [...PRIVATE_APPROVAL_SUBJECTS] } } }] }, { kind: CUSTOMER_CASE_TASK_KIND, id: { in: caseTaskIds } }, { kind: SOCIAL_COMMENT_TASK_KIND, id: { in: socialTaskIds } }, { kind: PAID_CAMPAIGN_TASK_KIND, id: { in: paidTaskIds } }] }) }, select: taskSelect });
+  const ebayTaskIds = access.role === "operator" ? await visibleEbayPilotTaskIds(transaction, workspaceId, actor) : [];
+  const rows = await transaction.workspaceTask.findMany({ where: { workspaceId, ...(access.role === "owner" ? {} : { OR: [{ kind: { notIn: [...OWNER_ONLY_TASK_KINDS, SOCIAL_COMMENT_TASK_KIND, PAID_CAMPAIGN_TASK_KIND, EBAY_PILOT_TASK_KIND] }, OR: [{ approvalRequest: null }, { approvalRequest: { subjectKind: { notIn: [...PRIVATE_APPROVAL_SUBJECTS] } } }] }, { kind: CUSTOMER_CASE_TASK_KIND, id: { in: caseTaskIds } }, { kind: SOCIAL_COMMENT_TASK_KIND, id: { in: socialTaskIds } }, { kind: PAID_CAMPAIGN_TASK_KIND, id: { in: paidTaskIds } }, { kind: EBAY_PILOT_TASK_KIND, id: { in: ebayTaskIds } }] }) }, select: taskSelect });
   const tasks: TaskRecord[] = [];
-  for (const task of rows) tasks.push((task.kind === CUSTOMER_CASE_TASK_KIND || task.kind === SOCIAL_COMMENT_TASK_KIND || task.kind === PAID_CAMPAIGN_TASK_KIND) ? await recordFor(transaction, access, task, actor, at) : taskRecord(task, eligible));
+  for (const task of rows) tasks.push((task.kind === CUSTOMER_CASE_TASK_KIND || task.kind === SOCIAL_COMMENT_TASK_KIND || task.kind === PAID_CAMPAIGN_TASK_KIND || task.kind === EBAY_PILOT_TASK_KIND) ? await recordFor(transaction, access, task, actor, at) : taskRecord(task, eligible));
   return tasks;
 }
 
@@ -305,7 +314,7 @@ export function createTaskRepository(database: PrismaClient, config: { now?: () 
     options(actor: WorkspaceActor, workspaceId: string, taskId?: string) {
       return scoped(actor, workspaceId, "tasks:read", async (transaction, access) => {
         let assignees = await eligibleAssignees(transaction, access);
-        if (taskId) { const task = await storedTask(transaction, workspaceId, taskId, access, actor, now()); if (task.kind === SOCIAL_COMMENT_TASK_KIND) { await assertSocialTaskAccess(transaction, workspaceId, actor, task.id, now()); assignees = await socialTaskAssignees(transaction, workspaceId, task.id, now()); } if (task.kind === PAID_CAMPAIGN_TASK_KIND) { await assertPaidCampaignTaskAccess(transaction, workspaceId, actor, task.id, now()); assignees = await paidCampaignTaskAssignees(transaction, workspaceId, task.id, now()); } }
+        if (taskId) { const task = await storedTask(transaction, workspaceId, taskId, access, actor, now()); if (task.kind === EBAY_PILOT_TASK_KIND) { await assertEbayPilotTaskAccess(transaction, workspaceId, actor, task.id); assignees = await ebayPilotTaskAssignees(transaction, workspaceId, task.id); } if (task.kind === SOCIAL_COMMENT_TASK_KIND) { await assertSocialTaskAccess(transaction, workspaceId, actor, task.id, now()); assignees = await socialTaskAssignees(transaction, workspaceId, task.id, now()); } if (task.kind === PAID_CAMPAIGN_TASK_KIND) { await assertPaidCampaignTaskAccess(transaction, workspaceId, actor, task.id, now()); assignees = await paidCampaignTaskAssignees(transaction, workspaceId, task.id, now()); } }
         const drafts = access.role === "cover" ? [] : await transaction.listing.findMany({ where: { workspaceId, status: "draft" }, select: { id: true, title: true }, orderBy: [{ title: "asc" }, { id: "asc" }] });
         return { access, assignees, drafts };
       });
@@ -352,6 +361,7 @@ export function createTaskRepository(database: PrismaClient, config: { now?: () 
         if (access.role === "cover" && Object.keys(fields).some(field => !["version", "status", "nextAction"].includes(field))) throw new WorkspaceAccessError(403, "Timed cover may record progress and the next action; ownership, due dates and the work definition remain with the merchant.");
         if (task.kind === SOCIAL_COMMENT_TASK_KIND) await assertSocialTaskAccess(transaction, workspaceId, actor, id, now());
         if (task.kind === PAID_CAMPAIGN_TASK_KIND) await assertPaidCampaignTaskAccess(transaction, workspaceId, actor, id, now());
+        if (task.kind === EBAY_PILOT_TASK_KIND) await assertEbayPilotTaskAccess(transaction, workspaceId, actor, id);
         assertChecklistTask(task);
         currentVersion(task, fields.version);
         if (task.status === "completed") throw new WorkspaceAccessError(409, "Reopen this task before changing it.");
@@ -367,6 +377,7 @@ export function createTaskRepository(database: PrismaClient, config: { now?: () 
         if (Object.hasOwn(fields, "assigneeId")) {
           patch.assigneeId = await validAssignee(transaction, access, fields.assigneeId);
           if (task.kind === SOCIAL_COMMENT_TASK_KIND && patch.assigneeId && !(await socialTaskAssignees(transaction, workspaceId, id, now())).some((person) => person.id === patch.assigneeId)) throw new WorkspaceAccessError(400, "Assign this response to an owner or Operator authorised for the intended social account.");
+          if (task.kind === EBAY_PILOT_TASK_KIND && patch.assigneeId && !(await ebayPilotTaskAssignees(transaction, workspaceId, id)).some(person => person.id === patch.assigneeId)) throw new WorkspaceAccessError(400, "Assign this reconciliation only to the merchant owner or currently responsible pilot Operator.");
           if (task.kind === PAID_CAMPAIGN_TASK_KIND && patch.assigneeId && !(await paidCampaignTaskAssignees(transaction, workspaceId, id, now())).some(person => person.id === patch.assigneeId)) throw new WorkspaceAccessError(400, "Assign this review to the owner or a current Operator authorised for this exact paid campaign.");
         }
         if (Object.hasOwn(fields, "nextAction")) patch.nextAction = nextAction(fields.nextAction);
@@ -405,6 +416,8 @@ export function createTaskRepository(database: PrismaClient, config: { now?: () 
         const task = await storedTask(transaction, workspaceId, id, access, actor, now());
         if (task.kind === SOCIAL_COMMENT_TASK_KIND) await assertSocialTaskAccess(transaction, workspaceId, actor, id, now());
         if (task.kind === PAID_CAMPAIGN_TASK_KIND) await assertPaidCampaignTaskAccess(transaction, workspaceId, actor, id, now());
+        if (task.kind === EBAY_PILOT_TASK_KIND) await assertEbayPilotTaskAccess(transaction, workspaceId, actor, id);
+        if (task.kind === EBAY_PILOT_TASK_KIND) throw new WorkspaceAccessError(403, "Resolve the linked pilot source condition. Ordinary task completion or reopening cannot authorise channel writes, financial facts or rollout.");
         if (task.kind === PAID_CAMPAIGN_TASK_KIND) throw new WorkspaceAccessError(403, "Open the linked paid campaign and resolve its source review condition. Ordinary task completion cannot dismiss an unresolved spend or performance breach.");
         assertChecklistTask(task);
         // A second click observes the existing completion before checking a
@@ -436,6 +449,8 @@ export function createTaskRepository(database: PrismaClient, config: { now?: () 
         if (access.role === "cover") throw new WorkspaceAccessError(403, "The merchant retains responsibility for reopening completed work.");
         if (task.kind === SOCIAL_COMMENT_TASK_KIND) await assertSocialTaskAccess(transaction, workspaceId, actor, id, now());
         if (task.kind === PAID_CAMPAIGN_TASK_KIND) await assertPaidCampaignTaskAccess(transaction, workspaceId, actor, id, now());
+        if (task.kind === EBAY_PILOT_TASK_KIND) await assertEbayPilotTaskAccess(transaction, workspaceId, actor, id);
+        if (task.kind === EBAY_PILOT_TASK_KIND) throw new WorkspaceAccessError(403, "Resolve the linked pilot source condition. Ordinary task completion or reopening cannot authorise channel writes, financial facts or rollout.");
         if (task.kind === PAID_CAMPAIGN_TASK_KIND) throw new WorkspaceAccessError(403, "Re-evaluate the linked paid campaign. A new source breach creates the next review occurrence; ordinary task reopening cannot change that source history.");
         assertChecklistTask(task);
         currentVersion(task, fields.version);

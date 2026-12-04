@@ -15,7 +15,7 @@ export type WorkspaceActor = {
 
 export type WorkspaceMemberRole = "operator" | "reviewer";
 export type WorkspaceRole = "owner" | WorkspaceMemberRole | "cover";
-export type WorkspacePermission = "paid-campaigns:read" | "paid-campaigns:draft" | "paid-campaigns:manage" | "marketing-email:read" | "marketing-email:draft" | "marketing-email:manage" | "product-feeds:read" | "product-feeds:manage" | "social-posts:read" | "social-posts:manage" | "social-posts:authorize" | "content-calendar:read" | "content-calendar:edit" | "brand-guides:read" | "brand-guides:edit" | "brand-guides:authorize" | "read" | "edit" | "manage" | "tasks:read" | "tasks:manage" | "approvals:read" | "approvals:request" | "approvals:authorize" | "briefs:read" | "briefs:edit" | "briefs:work" | "briefs:submit" | "briefs:authorize" | "shop-checklists:read" | "shop-checklists:manage" | "artwork:read" | "artwork:upload" | "artwork:rights" | "artwork:review" | "mockups:read" | "mockups:edit" | "scenes:read" | "scenes:render" | "scenes:approve" | "media:read" | "media:edit" | "media:approve" | "personalisation:read" | "personalisation:edit" | "products:read" | "products:edit" | "suppliers:read" | "suppliers:edit" | "collections:read" | "collections:edit" | "sets:purchase" | "pricing:read" | "pricing:edit" | "pricing:sales";
+export type WorkspacePermission = "ebay-pilot:read" | "ebay-pilot:configure" | "paid-campaigns:read" | "paid-campaigns:draft" | "paid-campaigns:manage" | "marketing-email:read" | "marketing-email:draft" | "marketing-email:manage" | "product-feeds:read" | "product-feeds:manage" | "social-posts:read" | "social-posts:manage" | "social-posts:authorize" | "content-calendar:read" | "content-calendar:edit" | "brand-guides:read" | "brand-guides:edit" | "brand-guides:authorize" | "read" | "edit" | "manage" | "tasks:read" | "tasks:manage" | "approvals:read" | "approvals:request" | "approvals:authorize" | "briefs:read" | "briefs:edit" | "briefs:work" | "briefs:submit" | "briefs:authorize" | "shop-checklists:read" | "shop-checklists:manage" | "artwork:read" | "artwork:upload" | "artwork:rights" | "artwork:review" | "mockups:read" | "mockups:edit" | "scenes:read" | "scenes:render" | "scenes:approve" | "media:read" | "media:edit" | "media:approve" | "personalisation:read" | "personalisation:edit" | "products:read" | "products:edit" | "suppliers:read" | "suppliers:edit" | "collections:read" | "collections:edit" | "sets:purchase" | "pricing:read" | "pricing:edit" | "pricing:sales";
 export type WorkspaceCoverScope = { ids: string[]; taskIds: string[]; procedureVersionIds: string[]; expiresAt: string; generation: string };
 export type WorkspaceAccess = { id: string; name: string; ownerId: string; role: WorkspaceRole; cover?: WorkspaceCoverScope };
 type AccessDatabase = Pick<Prisma.TransactionClient, "user" | "workspace" | "workspaceMembership"> & Partial<Pick<Prisma.TransactionClient, "$queryRaw">>;
@@ -119,6 +119,8 @@ export function assertWorkspacePermission(access: WorkspaceAccess, permission: W
     throw new WorkspaceAccessError(403, "This timed cover permits only the explicitly handed-over work.");
   }
   const permitted: Record<WorkspacePermission, readonly WorkspaceRole[]> = {
+    "ebay-pilot:read": ["owner", "operator"],
+    "ebay-pilot:configure": ["owner"],
     "paid-campaigns:read": ["owner", "operator", "reviewer"],
     "paid-campaigns:draft": ["owner", "operator"],
     "paid-campaigns:manage": ["owner"],

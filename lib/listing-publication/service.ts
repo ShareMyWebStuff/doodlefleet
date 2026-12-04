@@ -28,7 +28,7 @@ async function settings(tx: Prisma.TransactionClient, listingId: string): Promis
   const row = await tx.listingPublicationSettings.findUnique({ where: { listingId } });
   return row ? { version: row.version, content: publicationContent(row.content), updatedAt: row.updatedAt } : { version: 0, content: { ...emptyListingPublicationContent }, updatedAt: null };
 }
-export async function reviewListingPublicationInTransaction(tx: Prisma.TransactionClient, access: WorkspaceAccess, listingId: string, at: Date, projection?: "product-feed"): Promise<ListingPublicationReview> {
+export async function reviewListingPublicationInTransaction(tx: Prisma.TransactionClient, access: WorkspaceAccess, listingId: string, at: Date, projection?: "product-feed" | "ebay-pilot"): Promise<ListingPublicationReview> {
   const detail = await readListingDetailInTransaction(tx, access, listingId, at, projection), saved = await settings(tx, listingId);
   const shop = detail.editor.shopId ? await tx.shopConfiguration.findFirst({ where: { workspaceId: access.id, shopId: detail.editor.shopId } }) : null;
   const delivery = shop ? normalizeShopSetupContent(shop.content).delivery : { destinations: null, processingEstimate: null };

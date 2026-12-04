@@ -6,9 +6,10 @@ import {
   type WorkspaceAccess, type WorkspaceActor,
 } from "@/lib/workspaces/access";
 import { visibleSocialTaskIds } from "@/lib/social-posts/access";
+import { visibleEbayPilotTaskIds } from "@/lib/ebay-pilot/tasks";
 import { visiblePaidCampaignTaskIds } from "@/lib/paid-campaigns/access";
 import { visibleCustomerCaseTaskIds } from "@/lib/customer-cases/tasks";
-import { PAID_CAMPAIGN_TASK_KIND, SOCIAL_COMMENT_TASK_KIND, CUSTOMER_CASE_TASK_KIND, OWNER_ONLY_TASK_KINDS, isOwnerOnlyTaskKind, taskToday } from "@/lib/workspaces/task-policy";
+import { EBAY_PILOT_TASK_KIND, PAID_CAMPAIGN_TASK_KIND, SOCIAL_COMMENT_TASK_KIND, CUSTOMER_CASE_TASK_KIND, OWNER_ONLY_TASK_KINDS, isOwnerOnlyTaskKind, taskToday } from "@/lib/workspaces/task-policy";
 import { LAUNCH_APPROVAL_SUBJECTS, PRIVATE_APPROVAL_SUBJECTS } from "@/lib/workspaces/approval-policy";
 
 export type HomeAttention = {
@@ -102,15 +103,16 @@ function approvalPredicate(access: WorkspaceAccess, actor: WorkspaceActor, refun
   `;
 }
 
-function assignedTaskWhere(workspaceId: string, actor: WorkspaceActor, owner: boolean,caseTaskIds:string[]=[],socialTaskIds:string[]=[],paidTaskIds:string[]=[]): Prisma.WorkspaceTaskWhereInput {
+function assignedTaskWhere(workspaceId: string, actor: WorkspaceActor, owner: boolean,caseTaskIds:string[]=[],socialTaskIds:string[]=[],paidTaskIds:string[]=[],ebayTaskIds:string[]=[]): Prisma.WorkspaceTaskWhereInput {
   return {
     workspaceId, assigneeId: actor.id, status: { not: "completed" },
-    ...(!owner ? {AND:[{OR:[{kind:{notIn:[...OWNER_ONLY_TASK_KINDS,SOCIAL_COMMENT_TASK_KIND,PAID_CAMPAIGN_TASK_KIND]},OR:[{approvalRequest:null},{approvalRequest:{subjectKind:{notIn:[...PRIVATE_APPROVAL_SUBJECTS]}}}]},{kind:CUSTOMER_CASE_TASK_KIND,id:{in:caseTaskIds}},{kind:SOCIAL_COMMENT_TASK_KIND,id:{in:socialTaskIds}},{kind:PAID_CAMPAIGN_TASK_KIND,id:{in:paidTaskIds}}]}]} : {}),
+    ...(!owner ? {AND:[{OR:[{kind:{notIn:[...OWNER_ONLY_TASK_KINDS,SOCIAL_COMMENT_TASK_KIND,PAID_CAMPAIGN_TASK_KIND,EBAY_PILOT_TASK_KIND]},OR:[{approvalRequest:null},{approvalRequest:{subjectKind:{notIn:[...PRIVATE_APPROVAL_SUBJECTS]}}}]},{kind:CUSTOMER_CASE_TASK_KIND,id:{in:caseTaskIds}},{kind:SOCIAL_COMMENT_TASK_KIND,id:{in:socialTaskIds}},{kind:PAID_CAMPAIGN_TASK_KIND,id:{in:paidTaskIds}},{kind:EBAY_PILOT_TASK_KIND,id:{in:ebayTaskIds}}]}]} : {}),
     OR: [
       { kind: "checklist" },
       {kind:CUSTOMER_CASE_TASK_KIND,id:{in:caseTaskIds}},
       {kind:SOCIAL_COMMENT_TASK_KIND,...(!owner?{id:{in:socialTaskIds}}:{})},
       {kind:PAID_CAMPAIGN_TASK_KIND,...(!owner?{id:{in:paidTaskIds}}:{})},
+      {kind:EBAY_PILOT_TASK_KIND,...(!owner?{id:{in:ebayTaskIds}}:{})},
       ...(owner ? [{ kind: { in: [...OWNER_ONLY_TASK_KINDS] } }] : []),
       // A pending review assigned to someone else still leaves the assignee a
       // custodial action: inspect the request or manage its named approver.
@@ -144,7 +146,8 @@ export function createHomeRepository(database: PrismaClient, config: { now?: () 
         const caseTaskIds=access.role==="operator"?await visibleCustomerCaseTaskIds(transaction,workspaceId,actor,now()):[];
         const socialTaskIds=access.role==="operator"?await visibleSocialTaskIds(transaction,workspaceId,actor,now()):[];
         const paidTaskIds=access.role==="operator"?await visiblePaidCampaignTaskIds(transaction,workspaceId,actor,now()):[];
-        const taskWhere = assignedTaskWhere(workspaceId, actor, owner,caseTaskIds,socialTaskIds,paidTaskIds);
+        const ebayTaskIds=access.role==="operator"?await visibleEbayPilotTaskIds(transaction,workspaceId,actor):[];
+        const taskWhere = assignedTaskWhere(workspaceId, actor, owner,caseTaskIds,socialTaskIds,paidTaskIds,ebayTaskIds);
         // An interactive transaction owns one pg client; issue its queries in
         // sequence rather than queueing parallel work on that same connection.
         const listings = await transaction.listing.count({ where: { workspaceId, ...(owner ? {} : { status: "draft" }) } });
@@ -161,7 +164,7 @@ export function createHomeRepository(database: PrismaClient, config: { now?: () 
           WHERE ${predicate} ORDER BY request.due_date ASC, request.id ASC LIMIT ${previewLimit.attention}
         `);
         const approvalHistory = await transaction.approvalRequest.count({ where: { workspaceId, ...(!owner ? { subjectKind: { notIn: access.role === "reviewer" ? [...LAUNCH_APPROVAL_SUBJECTS] : [...PRIVATE_APPROVAL_SUBJECTS] } } : {}), ...(access.role === "reviewer" ? { approverId: actor.id, OR:[{subjectKind:{not:"order_refund"}},{authorizedById:access.ownerId,authorizedAt:{not:null}}] } : {}) } });
-        const taskCount = work ? await transaction.workspaceTask.count({ where: { workspaceId, ...(!owner?{OR:[{kind:{notIn:[...OWNER_ONLY_TASK_KINDS,SOCIAL_COMMENT_TASK_KIND,PAID_CAMPAIGN_TASK_KIND]},OR:[{approvalRequest:null},{approvalRequest:{subjectKind:{notIn:[...PRIVATE_APPROVAL_SUBJECTS]}}}]},{kind:CUSTOMER_CASE_TASK_KIND,id:{in:caseTaskIds}},{kind:SOCIAL_COMMENT_TASK_KIND,id:{in:socialTaskIds}},{kind:PAID_CAMPAIGN_TASK_KIND,id:{in:paidTaskIds}}]}:{}) } }) : undefined;
+        const taskCount = work ? await transaction.workspaceTask.count({ where: { workspaceId, ...(!owner?{OR:[{kind:{notIn:[...OWNER_ONLY_TASK_KINDS,SOCIAL_COMMENT_TASK_KIND,PAID_CAMPAIGN_TASK_KIND,EBAY_PILOT_TASK_KIND]},OR:[{approvalRequest:null},{approvalRequest:{subjectKind:{notIn:[...PRIVATE_APPROVAL_SUBJECTS]}}}]},{kind:CUSTOMER_CASE_TASK_KIND,id:{in:caseTaskIds}},{kind:SOCIAL_COMMENT_TASK_KIND,id:{in:socialTaskIds}},{kind:PAID_CAMPAIGN_TASK_KIND,id:{in:paidTaskIds}},{kind:EBAY_PILOT_TASK_KIND,id:{in:ebayTaskIds}}]}:{}) } }) : undefined;
         const assignedTasks = work ? await transaction.workspaceTask.count({ where: taskWhere }) : 0;
         const taskRows = work ? await transaction.workspaceTask.findMany({ where: taskWhere, select: { id: true, title: true, status: true, dueDate: true, kind: true, approvalRequest: { select: { id: true, status: true } } }, orderBy: [{ dueDate: { sort: "asc", nulls: "last" } }, { id: "asc" }], take: previewLimit.attention }) : [];
         const shopCount = owner ? await transaction.shop.count({ where: { workspaceId } }) : undefined;
@@ -190,7 +193,7 @@ export function createHomeRepository(database: PrismaClient, config: { now?: () 
             listings, drafts, approvals, ...(work ? { tasks: taskCount! } : {}),
             ...(owner ? { shops: shopCount!, orders: orderCount!, connections: connectionCount! } : {}),
           },
-          recentDrafts, shops, attention, attentionCount: approvals + assignedTasks, milestone: milestoneRecord(workspaceId, !owner && selected && (isOwnerOnlyTaskKind(selected.task.kind) || selected.task.kind === SOCIAL_COMMENT_TASK_KIND && !socialTaskIds.includes(selected.taskId) || selected.task.kind === PAID_CAMPAIGN_TASK_KIND && !paidTaskIds.includes(selected.taskId) || selected.task.approvalRequest && (PRIVATE_APPROVAL_SUBJECTS as readonly string[]).includes(selected.task.approvalRequest.subjectKind)) ? null : selected),
+          recentDrafts, shops, attention, attentionCount: approvals + assignedTasks, milestone: milestoneRecord(workspaceId, !owner && selected && (isOwnerOnlyTaskKind(selected.task.kind) || selected.task.kind === SOCIAL_COMMENT_TASK_KIND && !socialTaskIds.includes(selected.taskId) || selected.task.kind === PAID_CAMPAIGN_TASK_KIND && !paidTaskIds.includes(selected.taskId) || selected.task.kind === EBAY_PILOT_TASK_KIND && !ebayTaskIds.includes(selected.taskId) || selected.task.approvalRequest && (PRIVATE_APPROVAL_SUBJECTS as readonly string[]).includes(selected.task.approvalRequest.subjectKind)) ? null : selected),
         };
       });
     },

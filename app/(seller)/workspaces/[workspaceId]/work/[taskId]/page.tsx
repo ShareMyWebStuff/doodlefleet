@@ -59,6 +59,7 @@ async function WorkTask({ params, searchParams }: Props) {
       <div className="flex flex-wrap gap-5">
         {options.access.role === "cover" ? <Link href={`/workspaces/${workspaceId}/service-cover`} prefetch={false} className="inline-flex min-h-11 items-center text-primary underline underline-offset-4">Cover handover and procedures</Link> : <Link href={workspaceHomeHref(workspaceId, options.access.ownerId, user.id)} prefetch={false} className="inline-flex min-h-11 items-center text-primary underline underline-offset-4">Return to Home</Link>}
         <Link href={`/workspaces/${workspaceId}/work${suffix}`} prefetch={false} className="inline-flex min-h-11 items-center text-primary underline underline-offset-4">Back to My work</Link>
+        {task.ebayPilot && <Link href={task.ebayPilot.href} prefetch={false} className="inline-flex min-h-11 items-center text-primary underline underline-offset-4">Open the shop&apos;s eBay pilot and reconciliation action</Link>}
         {task.briefIssue && <Link href={`/workspaces/${workspaceId}/brand-range/${task.briefIssue.briefId}`} prefetch={false} className="inline-flex min-h-11 items-center text-primary underline underline-offset-4">Return to brief: {task.briefIssue.brief.title}</Link>}
       </div>
       <p className="mt-4 text-sm font-medium text-primary">{approvalTask ? "Approval work item" : task.kind === "social_comment" ? "Social response task" : `${task.checklistSourceId} · ${source?.title ?? "Checklist task"}`}</p>
@@ -88,8 +89,9 @@ async function WorkTask({ params, searchParams }: Props) {
           <h2 id="evidence-heading" className="text-xl font-semibold">Expected evidence</h2>
           <p className="mt-3 whitespace-pre-wrap [overflow-wrap:anywhere]">{task.expectedEvidence}</p>
           <p className="mt-3 text-sm text-muted-foreground">{approvalTask ? "The decision and its evidence are recorded through the linked approval request." : task.evidenceRequired ? "Evidence is required before this task can be completed." : "Evidence is optional for this task."}</p>
+          {task.ebayPilot && <p className="mt-3 text-sm">Reconcile the underlying evidence in the linked pilot and recheck it there. Task completion cannot confirm a financial charge, clear a source hold or authorise eBay rollout.</p>}
           {task.kind === "paid_review" && <p className="mt-3 text-sm">The campaign workflow closes this review when the underlying condition is resolved. Assignment and progress can be recorded here; task completion cannot clear a financial breach or pause an advert.</p>}
-          {!approvalTask && task.kind !== "paid_review" && task.status !== "completed" && <CompleteTaskForm workspaceName={options.access.name} key={`${task.id}:${task.version}`} workspaceId={workspaceId} task={task} />}
+          {!approvalTask && task.kind !== "paid_review" && task.kind !== "ebay_pilot" && task.status !== "completed" && <CompleteTaskForm workspaceName={options.access.name} key={`${task.id}:${task.version}`} workspaceId={workspaceId} task={task} />}
           {task.completions.length > 0 && <div className="mt-6 border-t pt-5"><h3 className="font-semibold">Completion evidence history</h3><ul className="mt-4 space-y-5">{task.completions.map((completion) => <li key={completion.id} className="rounded-lg bg-muted p-4">
             <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">{completion.evidence || "Completed without evidence (optional task)."}</p>
             <p className="mt-3 text-sm text-muted-foreground">Recorded by {completion.actorName} · <time dateTime={completion.createdAt.toISOString()}>{completion.createdAt.toISOString().replace("T", " ").slice(0, 19)} UTC</time></p>

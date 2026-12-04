@@ -1,0 +1,160 @@
+{
+  "checks": [
+    {
+      "name": "Fixture completion is visibly separate from live sign-off, with exact missing Type and shop context"
+    },
+    {
+      "name": "Order finance labels the eBay source and keyboard navigation returns to the exact pilot order"
+    },
+    {
+      "name": "Keyboard evidence entry, save announcement and persisted refresh at 360px; native date input uses value/input automation"
+    },
+    {
+      "name": "Named Operator opens only the approved shop and private images; ordinary membership cannot configure it"
+    },
+    {
+      "name": "Revocation denies the saved page and actual copied image URL; another shop remains disabled"
+    }
+  ],
+  "focus": [
+    {
+      "label": "Keyboard selection of the exact approved SKU",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Keyboard navigation to listing previews",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Open preview section",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Trace the financial order to its exact eBay pilot source",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Open requirement evidence using the keyboard",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Record a safe requirement reference",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Record the next safe action",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": false
+    },
+    {
+      "label": "Save evidence on the normal selected-shop API",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    }
+  ],
+  "accessibility": [
+    {
+      "name": "eBay seller account identifier",
+      "role": "textbox",
+      "required": false
+    },
+    {
+      "name": "Responsible operator",
+      "role": "combobox",
+      "required": false
+    },
+    {
+      "name": "Evidence reference",
+      "role": "textbox",
+      "required": true
+    }
+  ],
+  "viewports": [
+    {
+      "stage": "1280px owner pilot and launch evidence",
+      "width": 1280,
+      "document": 1265,
+      "body": 1265
+    },
+    {
+      "stage": "360px owner pilot",
+      "width": 360,
+      "document": 345,
+      "body": 345
+    },
+    {
+      "stage": "360px saved evidence",
+      "width": 360,
+      "document": 345,
+      "body": 345
+    },
+    {
+      "stage": "360px assigned Operator checklist",
+      "width": 360,
+      "document": 345,
+      "body": 345
+    },
+    {
+      "stage": "1280px shop-scoped pilot index",
+      "width": 1280,
+      "document": 1265,
+      "body": 1265
+    }
+  ],
+  "screenshots": [
+    "docs/verification/pp058-owner-360.png"
+  ],
+  "announcements": [
+    {
+      "stage": "360px saved requirement evidence",
+      "saving": true,
+      "status": true,
+      "alert": false
+    }
+  ],
+  "requests": [
+    {
+      "method": "POST",
+      "path": "/api/workspaces/bbd1496d-50b7-4623-9f5c-4240c33ad4a1/shops/41f4ae65-f81b-473c-896c-a2da269fef56/ebay-pilot/checks"
+    }
+  ],
+  "browserErrors": [],
+  "blockedExternalRequests": 0,
+  "manualChecks": [
+    "NVDA/JAWS or VoiceOver spoken output and reading order",
+    "High-contrast/forced-colours, zoom and magnification",
+    "Touch interaction"
+  ],
+  "currentRoute": "/workspaces/:id/ebay-pilots",
+  "result": "passed",
+  "scope": "Production Next seller routes with isolated PostgreSQL and private fixture storage, owner and assigned Operator profiles at360px/1280px. Seeding runs the actual fixture HTTP/worker journey. Production eBay registry stays empty: browser checks preparation, evidence, persisted progress and live gate; fixture HTTP tests cover execution. No live eBay or PrintShrimp call.",
+  "summary": {
+    "journeyChecks": 5,
+    "visibleKeyboardFocusChecks": 8,
+    "viewportChecks": 5,
+    "browserErrors": 0,
+    "externalRequests": 0
+  }
+}

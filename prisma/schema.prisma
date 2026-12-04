@@ -119,6 +119,8 @@ model AdminRoleAudit {
 // The unique owner key preserves PP-002 personal workspace provisioning.
 // Delegated grants belong to a workspace, never to the platform role.
 model Workspace {
+  ebayPilots EbayPilot[]
+
   workloadEffort ServiceEffort[]
   workloadRates ServiceInternalRate[]
   workloadProcedures ServiceProcedure[]
@@ -527,6 +529,8 @@ model ApprovalNotification {
 }
 
 model Shop {
+  ebayPilot EbayPilot?
+
   paidCampaigns PaidCampaign[]
   productFeedConfigurations ProductFeedConfiguration[]
   marketingEntryRevisions MarketingEntryRevision[]
@@ -578,6 +582,8 @@ model Shop {
 }
 
 model Order {
+  ebayPilotOrder EbayPilotOrder?
+
   digitalFileBindings DigitalOrderFileBinding[]
   pilotObservations PilotScenarioObservation[]
   boundFinancialEntries TransactionEntry[] @relation("TransactionBoundOrder")
@@ -2249,6 +2255,8 @@ model Product {
 }
 
 model ProductVariant {
+  ebayPilotLines EbayPilotLine[]
+
   productFeedBindings ProductFeedItemBinding[]
   id String @id @default(uuid()) @db.Uuid
   productId String @map("product_id") @db.Uuid
@@ -2278,6 +2286,7 @@ model ProductVariant {
   receiptTransactions EtsyOrderTransaction[]
 
   @@unique([id, productId, workspaceId], map: "product_variants_scope_key")
+  @@unique([id, workspaceId], map: "product_variants_workspace_scope_key")
   @@unique([workspaceId, sku], map: "product_variants_sku_key")
   @@unique([productId, combinationKey], map: "product_variants_combination_key")
   @@unique([workspaceId, requestKey], map: "product_variants_request_key")
@@ -4664,6 +4673,8 @@ model TransactionFinanceGrant {
  @@map("transaction_finance_grants")
 }
 model TransactionEntry {
+  ebayPilotFinancialLink EbayPilotFinancialLink?
+
  id String @id @default(uuid()) @db.Uuid
  workspaceId String @map("workspace_id")
  shopId String @map("shop_id")
@@ -7097,4 +7108,341 @@ model WorkspaceCoverEvent {
   engagement ServiceEngagement @relation(fields:[engagementId],references:[id],onDelete:NoAction,onUpdate:NoAction)
   @@unique([workspaceId,requestKey],map:"workspace_cover_events_request_key")
   @@map("workspace_cover_events")
+}
+
+
+// PP058: shop-scoped eBay rehearsal/live evidence never masquerades as Etsy.
+model EbayPilot {
+ id String @id @default(uuid()) @db.Uuid
+ workspaceId String @map("workspace_id")
+ shopId String @unique @map("shop_id")
+ currentRevision Int @default(1) @map("current_revision")
+ creatorId String @map("creator_id")
+ creatorName String @map("creator_name")
+ createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+ updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+ workspace Workspace @relation(fields:[workspaceId],references:[id],onDelete:NoAction,onUpdate:NoAction)
+ shop Shop @relation(fields:[shopId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+ configurations EbayPilotConfigRevision[]
+ checks EbayPilotCheck[]
+ previews EbayPilotListingPreview[]
+ authorisations EbayPilotAuthorisation[]
+ attempts EbayPilotAttempt[]
+ orders EbayPilotOrder[]
+ financialLinks EbayPilotFinancialLink[]
+ scenarios EbayPilotScenario[]
+ signoffs EbayPilotRolloutSignoff[]
+ events EbayPilotEvent[]
+ discrepancies EbayPilotDiscrepancy[]
+ remoteObservations EbayPilotRemoteObservation[]
+ @@unique([id,workspaceId],map:"ebay_pilots_scope_key")
+ @@unique([shopId,workspaceId],map:"ebay_pilots_shop_scope_key")
+ @@map("ebay_pilots")
+}
+model EbayPilotConfigRevision {
+ id String @id @default(uuid()) @db.Uuid
+ workspaceId String @map("workspace_id")
+ pilotId String @map("pilot_id") @db.Uuid
+ number Int
+ content Json @db.JsonB
+ fingerprint String @db.VarChar(64)
+ actorId String @map("actor_id")
+ actorName String @map("actor_name")
+ createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+ pilot EbayPilot @relation(fields:[pilotId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+ checks EbayPilotCheck[]
+ previews EbayPilotListingPreview[]
+ authorisations EbayPilotAuthorisation[]
+ @@unique([pilotId,number],map:"ebay_pilot_config_revisions_number_key")
+ @@unique([id,workspaceId],map:"ebay_pilot_config_revisions_scope_key")
+ @@map("ebay_pilot_config_revisions")
+}
+model EbayPilotCheck {
+ id String @id @default(uuid()) @db.Uuid
+ sequence Int @default(autoincrement())
+ workspaceId String @map("workspace_id")
+ pilotId String @map("pilot_id") @db.Uuid
+ configRevisionId String @map("config_revision_id") @db.Uuid
+ kind String @db.VarChar(24)
+ status String @db.VarChar(16)
+ reference String @db.VarChar(500)
+ notes String @db.VarChar(4000)
+ checkedAt DateTime @map("checked_at") @db.Timestamptz(6)
+ actorId String @map("actor_id")
+ actorName String @map("actor_name")
+ createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+ pilot EbayPilot @relation(fields:[pilotId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+ configuration EbayPilotConfigRevision @relation(fields:[configRevisionId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+ @@index([pilotId,kind,createdAt],map:"ebay_pilot_checks_latest_idx")
+ @@map("ebay_pilot_checks")
+}
+model EbayPilotListingPreview {
+ id String @id @default(uuid()) @db.Uuid
+ workspaceId String @map("workspace_id")
+ pilotId String @map("pilot_id") @db.Uuid
+ configRevisionId String @map("config_revision_id") @db.Uuid
+ listingId String @map("listing_id")
+ sourceSignoffId String @map("source_signoff_id") @db.Uuid
+ sourceFingerprint String @map("source_fingerprint") @db.VarChar(64)
+ sourceSnapshot Json @map("source_snapshot") @db.JsonB
+ proposal Json @db.JsonB
+ validation Json @db.JsonB
+ fingerprint String @db.VarChar(64)
+ actorId String @map("actor_id")
+ actorName String @map("actor_name")
+ createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+ pilot EbayPilot @relation(fields:[pilotId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+ configuration EbayPilotConfigRevision @relation(fields:[configRevisionId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+ authorisations EbayPilotAuthorisation[]
+ attempts EbayPilotAttempt[]
+ orders EbayPilotOrder[]
+ remoteObservations EbayPilotRemoteObservation[]
+ @@unique([id,workspaceId],map:"ebay_pilot_listing_previews_scope_key")
+ @@index([pilotId,listingId,createdAt],map:"ebay_pilot_listing_previews_source_idx")
+ @@map("ebay_pilot_listing_previews")
+}
+model EbayPilotAuthorisation {
+ id String @id @default(uuid()) @db.Uuid
+ workspaceId String @map("workspace_id")
+ pilotId String @map("pilot_id") @db.Uuid
+ configRevisionId String @map("config_revision_id") @db.Uuid
+ previewId String @map("preview_id") @db.Uuid
+ action String @db.VarChar(16)
+ scope Json @db.JsonB
+ spendLimitMinor Int @map("spend_limit_minor")
+ currency String @db.VarChar(3)
+ snapshot Json @db.JsonB
+ fingerprint String @db.VarChar(64)
+ evidence String @db.VarChar(4000)
+ actorId String @map("actor_id")
+ actorName String @map("actor_name")
+ expiresAt DateTime @map("expires_at") @db.Timestamptz(6)
+ createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+ pilot EbayPilot @relation(fields:[pilotId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+ configuration EbayPilotConfigRevision @relation(fields:[configRevisionId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+ preview EbayPilotListingPreview @relation(fields:[previewId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+ attempts EbayPilotAttempt[]
+ @@unique([id,workspaceId],map:"ebay_pilot_authorisations_scope_key")
+ @@map("ebay_pilot_authorisations")
+}
+model EbayPilotAttempt {
+ id String @id @default(uuid()) @db.Uuid
+ workspaceId String @map("workspace_id")
+ pilotId String @map("pilot_id") @db.Uuid
+ previewId String @map("preview_id") @db.Uuid
+ authorisationId String @map("authorisation_id") @db.Uuid
+ kind String @db.VarChar(16)
+ origin String @db.VarChar(16)
+ providerKey String @map("provider_key") @db.VarChar(80)
+ providerAccountId String? @map("provider_account_id") @db.VarChar(200)
+ sourceKey String @map("source_key") @db.VarChar(200)
+ identityHash String @map("identity_hash") @db.VarChar(64)
+ status String @default("queued") @db.VarChar(24)
+ reference String @unique @db.VarChar(200)
+ snapshot Json @db.JsonB
+ snapshotHash String @map("snapshot_hash") @db.VarChar(64)
+ requestPayload Json? @map("request_payload") @db.JsonB
+ payloadHash String? @map("payload_hash") @db.VarChar(64)
+ initiatorId String @map("initiator_id")
+ initiatorName String @map("initiator_name")
+ attempts Int @default(0)
+ generation Int @default(0)
+ leaseToken String? @map("lease_token") @db.Uuid
+ leaseExpiresAt DateTime? @map("lease_expires_at") @db.Timestamptz(6)
+ nextAttemptAt DateTime? @map("next_attempt_at") @db.Timestamptz(6)
+ outboundStartedAt DateTime? @map("outbound_started_at") @db.Timestamptz(6)
+ attemptedAt DateTime? @map("attempted_at") @db.Timestamptz(6)
+ confirmedAt DateTime? @map("confirmed_at") @db.Timestamptz(6)
+ result Json? @db.JsonB
+ externalReference String? @map("external_reference") @db.VarChar(300)
+ failureCode String? @map("failure_code") @db.VarChar(80)
+ nextAction String? @map("next_action") @db.VarChar(2000)
+ createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+ updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+ pilot EbayPilot @relation(fields:[pilotId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+ preview EbayPilotListingPreview @relation(fields:[previewId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+ authorisation EbayPilotAuthorisation @relation(fields:[authorisationId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+ shipments EbayPilotShipment[]
+ financialLinks EbayPilotFinancialLink[]
+ @@unique([pilotId,kind,identityHash],map:"ebay_pilot_attempts_identity_key")
+ @@index([status,nextAttemptAt],map:"ebay_pilot_attempts_claim_idx")
+ @@unique([id,workspaceId],map:"ebay_pilot_attempts_scope_key")
+ @@map("ebay_pilot_attempts")
+}
+model EbayPilotOrder {
+ id String @id @default(uuid()) @db.Uuid
+ workspaceId String @map("workspace_id")
+ pilotId String @map("pilot_id") @db.Uuid
+ shopId String @map("shop_id")
+ previewId String @map("preview_id") @db.Uuid
+ orderId String @unique @map("order_id")
+ origin String @db.VarChar(16)
+ providerKey String @map("provider_key") @db.VarChar(80)
+ sellerAccountId String @map("seller_account_id") @db.VarChar(200)
+ externalOrderId String @map("external_order_id") @db.VarChar(200)
+ purchaseAt DateTime @map("purchase_at") @db.Timestamptz(6)
+ sourceUpdatedAt DateTime @map("source_updated_at") @db.Timestamptz(6)
+ paymentStatus String @map("payment_status") @db.VarChar(16)
+ cancellationStatus String @map("cancellation_status") @db.VarChar(16)
+ cancelledAt DateTime? @map("cancelled_at") @db.Timestamptz(6)
+ currency String @db.VarChar(3)
+ originalSnapshot Json @map("original_snapshot") @db.JsonB
+ currentSnapshot Json @map("current_snapshot") @db.JsonB
+ createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+ updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+ pilot EbayPilot @relation(fields:[pilotId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+ preview EbayPilotListingPreview @relation(fields:[previewId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+ order Order @relation(fields:[orderId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+ lines EbayPilotLine[]
+ shipments EbayPilotShipment[]
+ financialLinks EbayPilotFinancialLink[]
+ scenarios EbayPilotScenario[]
+ @@unique([pilotId,externalOrderId],map:"ebay_pilot_orders_external_key")
+ @@unique([orderId,workspaceId],map:"ebay_pilot_orders_order_scope_key")
+ @@unique([id,workspaceId],map:"ebay_pilot_orders_scope_key")
+ @@map("ebay_pilot_orders")
+}
+model EbayPilotLine {
+ id String @id @default(uuid()) @db.Uuid
+ workspaceId String @map("workspace_id")
+ pilotOrderId String @map("pilot_order_id") @db.Uuid
+ externalLineId String @map("external_line_id") @db.VarChar(200)
+ externalListingId String @map("external_listing_id") @db.VarChar(200)
+ variantId String @map("variant_id") @db.Uuid
+ sku String @db.VarChar(80)
+ quantity Int
+ unitPriceMinor Int @map("unit_price_minor")
+ currency String @db.VarChar(3)
+ snapshot Json @db.JsonB
+ createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+ pilotOrder EbayPilotOrder @relation(fields:[pilotOrderId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+ variant ProductVariant @relation(fields:[variantId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+ @@unique([pilotOrderId,externalLineId],map:"ebay_pilot_lines_external_key")
+ @@unique([id,workspaceId],map:"ebay_pilot_lines_scope_key")
+ @@map("ebay_pilot_lines")
+}
+model EbayPilotShipment {
+ id String @id @default(uuid()) @db.Uuid
+ workspaceId String @map("workspace_id")
+ pilotOrderId String @map("pilot_order_id") @db.Uuid
+ attemptId String @map("attempt_id") @db.Uuid
+ origin String @db.VarChar(16)
+ externalShipmentId String @map("external_shipment_id") @db.VarChar(200)
+ carrier String @db.VarChar(100)
+ trackingNumber String @map("tracking_number") @db.VarChar(200)
+ dispatchedAt DateTime @map("dispatched_at") @db.Timestamptz(6)
+ channelConfirmedAt DateTime @map("channel_confirmed_at") @db.Timestamptz(6)
+ lines Json @db.JsonB
+ source Json @db.JsonB
+ createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+ pilotOrder EbayPilotOrder @relation(fields:[pilotOrderId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+ attempt EbayPilotAttempt @relation(fields:[attemptId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+ @@unique([pilotOrderId,externalShipmentId],map:"ebay_pilot_shipments_external_key")
+ @@map("ebay_pilot_shipments")
+}
+model EbayPilotFinancialLink {
+ id String @id @default(uuid()) @db.Uuid
+ workspaceId String @map("workspace_id")
+ pilotId String @map("pilot_id") @db.Uuid
+ pilotOrderId String? @map("pilot_order_id") @db.Uuid
+ attemptId String @map("attempt_id") @db.Uuid
+ transactionEntryId String @unique @map("transaction_entry_id") @db.Uuid
+ source String @db.VarChar(80)
+ reference String @db.VarChar(300)
+ externalLineId String? @map("external_line_id") @db.VarChar(200)
+ origin String @db.VarChar(16)
+ createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+ pilot EbayPilot @relation(fields:[pilotId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+ pilotOrder EbayPilotOrder? @relation(fields:[pilotOrderId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+ attempt EbayPilotAttempt @relation(fields:[attemptId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+ transactionEntry TransactionEntry @relation(fields:[transactionEntryId],references:[id],onDelete:NoAction,onUpdate:NoAction)
+ @@unique([pilotId,source,reference],map:"ebay_pilot_financial_links_reference_key")
+ @@map("ebay_pilot_financial_links")
+}
+model EbayPilotScenario {
+ id String @id @default(uuid()) @db.Uuid
+ workspaceId String @map("workspace_id")
+ pilotId String @map("pilot_id") @db.Uuid
+ scenario String @db.VarChar(16)
+ number Int
+ pilotOrderId String @map("pilot_order_id") @db.Uuid
+ actorId String @map("actor_id")
+ actorName String @map("actor_name")
+ createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+ pilot EbayPilot @relation(fields:[pilotId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+ pilotOrder EbayPilotOrder @relation(fields:[pilotOrderId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+ @@unique([pilotId,scenario,number],map:"ebay_pilot_scenarios_version_key")
+ @@map("ebay_pilot_scenarios")
+}
+model EbayPilotRolloutSignoff {
+ id String @id @default(uuid()) @db.Uuid
+ workspaceId String @map("workspace_id")
+ pilotId String @map("pilot_id") @db.Uuid
+ fingerprint String @db.VarChar(64)
+ snapshot Json @db.JsonB
+ evidence String @db.VarChar(4000)
+ actorId String @map("actor_id")
+ actorName String @map("actor_name")
+ createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+ pilot EbayPilot @relation(fields:[pilotId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+ @@unique([pilotId,fingerprint],map:"ebay_pilot_rollout_signoffs_fingerprint_key")
+ @@map("ebay_pilot_rollout_signoffs")
+}
+model EbayPilotEvent {
+ id String @id @default(uuid()) @db.Uuid
+ workspaceId String @map("workspace_id")
+ pilotId String @map("pilot_id") @db.Uuid
+ action String @db.VarChar(48)
+ requestKey String? @map("request_key") @db.Uuid
+ fingerprint String @db.VarChar(64)
+ actorId String @map("actor_id")
+ actorName String @map("actor_name")
+ subjectId String @map("subject_id") @db.VarChar(200)
+ outcome String @db.VarChar(16)
+ details Json @db.JsonB
+ createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+ pilot EbayPilot @relation(fields:[pilotId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+ @@unique([workspaceId,requestKey],map:"ebay_pilot_events_request_key")
+ @@map("ebay_pilot_events")
+}
+
+model EbayPilotDiscrepancy {
+ id String @id @default(uuid()) @db.Uuid
+ workspaceId String @map("workspace_id")
+ pilotId String @map("pilot_id") @db.Uuid
+ key String @db.VarChar(160)
+ status String @db.VarChar(16)
+ reason String @db.VarChar(4000)
+ nextAction String @map("next_action") @db.VarChar(2000)
+ assigneeId String @map("assignee_id")
+ taskId String @unique @map("task_id")
+ openedAt DateTime @map("opened_at") @db.Timestamptz(6)
+ lastObservedAt DateTime @map("last_observed_at") @db.Timestamptz(6)
+ resolvedAt DateTime? @map("resolved_at") @db.Timestamptz(6)
+ pilot EbayPilot @relation(fields:[pilotId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+ @@unique([pilotId,key],map:"ebay_pilot_discrepancies_key")
+ @@map("ebay_pilot_discrepancies")
+}
+
+model EbayPilotRemoteObservation {
+ id String @id @default(uuid()) @db.Uuid
+ sequence Int @default(autoincrement())
+ workspaceId String @map("workspace_id")
+ pilotId String @map("pilot_id") @db.Uuid
+ previewId String @map("preview_id") @db.Uuid
+ configRevisionId String @map("config_revision_id") @db.Uuid
+ providerKey String @map("provider_key") @db.VarChar(80)
+ origin String @db.VarChar(16)
+ accountId String @map("account_id") @db.VarChar(200)
+ status String @db.VarChar(16)
+ details Json @db.JsonB
+ fingerprint String @db.VarChar(64)
+ checkedAt DateTime @map("checked_at") @db.Timestamptz(6)
+ actorId String @map("actor_id")
+ actorName String @map("actor_name")
+ createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+ pilot EbayPilot @relation(fields:[pilotId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+ preview EbayPilotListingPreview @relation(fields:[previewId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+ @@index([previewId,sequence],map:"ebay_pilot_remote_observations_latest_idx")
+ @@map("ebay_pilot_remote_observations")
 }

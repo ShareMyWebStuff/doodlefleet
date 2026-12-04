@@ -1,0 +1,21 @@
+import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import { EbayPilotProviderError, type EbayPilotOperationKind, type EbayPilotProvider, type EbayPilotProviderInput, type EbayPilotReceipt } from "../../lib/ebay-pilot/provider";
+export function ebayPilotProviderFixture(configuration: { now: () => Date; receipt: (input: EbayPilotProviderInput) => EbayPilotReceipt | Promise<EbayPilotReceipt> }) {
+  const receipts = new Map<string, EbayPilotReceipt>(), calls: { operation: "authorize" | "execute" | "lookup" | "inspect"; kind?: EbayPilotOperationKind; reference?: string; workspaceId?: string; shopId?: string; accountId: string }[] = [];
+  let inspectionStatus: "absent" | "existing" | "unknown" = "absent";
+  let existingListing: { externalListingId: string; title: string; description: string; variants: { sku: string; priceMinor: number; currency: string; quantity: number }[] } | undefined;
+  let permissions: EbayPilotOperationKind[] = ["listing", "paid_order", "dispatch", "cancellation"], revoked = false, lookupUnknown = false;
+  let failure: { kind: EbayPilotOperationKind; error: "known_not_sent" | "rejected" | "unknown" | "temporary"; afterAccepted: boolean } | null = null;
+  const provider: EbayPilotProvider = { key: "pp058-local-fixture", origin: "fixture",
+    async inspectListing(input) { calls.push({ operation: "inspect", accountId: input.accountId }); const status = inspectionStatus, listing = status === "existing" ? existingListing : undefined; return { checkedAt: configuration.now().toISOString(), status, ...(listing ? { listing: structuredClone(listing) } : {}), fingerprint: createHash("sha256").update(JSON.stringify({ accountId: input.accountId, marketplaceId: input.marketplaceId, skus: [...input.skus].sort(), status, listing })).digest("hex") }; },
+    async authorize(input) { calls.push({ operation: "authorize", workspaceId: input.workspaceId, shopId: input.shopId, accountId: input.accountId }); if (revoked) throw new EbayPilotProviderError("known_not_sent", "fixture_access_revoked"); return { accountId: input.accountId, permissions: [...permissions] }; },
+    async execute(input) { calls.push({ operation: "execute", kind: input.kind, reference: input.reference, workspaceId: input.workspaceId, shopId: input.shopId, accountId: input.accountId }); const next = failure?.kind === input.kind ? failure : null; if (next) failure = null; if (next && !next.afterAccepted) throw new EbayPilotProviderError(next.error, "fixture_provider_" + next.error);
+      let receipt = receipts.get(input.reference); if (!receipt) { receipt = await configuration.receipt(input); assert.equal(receipt.kind, input.kind); assert.equal(receipt.reference, input.reference); assert.equal(receipt.accountId, input.accountId); receipts.set(input.reference, structuredClone(receipt)); }
+      if (receipt.listing) { inspectionStatus = "existing"; existingListing = { externalListingId: receipt.listing.externalListingId, title: "Kingfisher botanical art print", description: "Previously published exact fixture listing.", variants: [] }; }
+      if (next) throw new EbayPilotProviderError(next.error, "fixture_provider_" + next.error); return structuredClone(receipt);
+    },
+    async lookup(input) { calls.push({ operation: "lookup", kind: input.kind, reference: input.reference, workspaceId: input.workspaceId, shopId: input.shopId, accountId: input.accountId }); if (lookupUnknown) return { status: "unknown" }; const receipt = receipts.get(input.reference); return receipt ? { status: "found", receipt: structuredClone(receipt) } : { status: "not_found", definitive: true }; },
+  };
+  return { provider, receipts, calls, setInspection(status: "absent" | "existing" | "unknown", listing?: typeof existingListing) { inspectionStatus = status; existingListing = listing; }, setRevoked(value: boolean) { revoked = value; }, setLookupUnknown(value: boolean) { lookupUnknown = value; }, setPermissions(value: EbayPilotOperationKind[]) { permissions = [...value]; }, failNext(kind: EbayPilotOperationKind, error: "known_not_sent" | "rejected" | "unknown" | "temporary", afterAccepted = false) { failure = { kind, error, afterAccepted }; }, executeCount(kind?: EbayPilotOperationKind) { return calls.filter(call => call.operation === "execute" && (!kind || call.kind === kind)).length; } };
+}
