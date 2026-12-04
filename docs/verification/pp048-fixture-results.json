@@ -1,0 +1,16 @@
+{
+  "command": "npm run demo:scheduled-listings",
+  "provider": "fixture",
+  "clock": "controlled",
+  "scheduledAt": "2026-12-04T09:00:00.000Z",
+  "zone": "Europe/London",
+  "actualAttemptAt": "2026-12-04T09:07:00.000Z",
+  "confirmedOutcomeAt": "2026-12-04T09:07:00.000Z",
+  "earlyWrites": 0,
+  "confirmedWrites": 1,
+  "repeatedWorkerWrites": 0,
+  "rescheduledOldTimeWrites": 0,
+  "cancelledRestartWrites": 0,
+  "liveNetworkRequests": 0,
+  "disposableDatabaseRemoved": true
+}

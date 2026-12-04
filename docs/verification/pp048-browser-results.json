@@ -1,0 +1,153 @@
+{
+  "command": "npm run verify:scheduled-listings",
+  "result": "passed",
+  "build": "Next.js 16.4.6 production",
+  "checks": [
+    {
+      "name": "Keyboard approved-listing entry, persisted reschedule, refresh and cancellation at 360px and desktop"
+    },
+    {
+      "name": "Unauthorised direct reads denied; zero Etsy writes and zero live provider requests"
+    }
+  ],
+  "focusChecks": [
+    {
+      "label": "Open Schedule update from the approved listing",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Choose the approved title",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Reach the schedule date",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Reach the named time zone",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Open the persisted pending schedule",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Reschedule the named time zone",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Save a new due instant with the same local time",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Explicitly confirm cancellation for this shop",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Cancel before outbound processing",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Return to the publishing queue",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    }
+  ],
+  "accessibleControls": [
+    {
+      "name": "Date",
+      "role": "Date",
+      "required": false
+    },
+    {
+      "name": "Local time",
+      "role": "InputTime",
+      "required": false
+    },
+    {
+      "name": "Named time zone",
+      "role": "combobox",
+      "required": true
+    }
+  ],
+  "viewports": [
+    {
+      "stage": "schedule-form-360",
+      "width": 360,
+      "document": 345,
+      "body": 345
+    },
+    {
+      "stage": "schedule-form-1280",
+      "width": 1280,
+      "document": 1265,
+      "body": 1265
+    },
+    {
+      "stage": "scheduled-detail-360",
+      "width": 360,
+      "document": 345,
+      "body": 345
+    },
+    {
+      "stage": "scheduled-detail-1280",
+      "width": 1280,
+      "document": 1265,
+      "body": 1265
+    },
+    {
+      "stage": "publishing-queue-360",
+      "width": 360,
+      "document": 345,
+      "body": 345
+    },
+    {
+      "stage": "publishing-queue-1280",
+      "width": 1280,
+      "document": 1265,
+      "body": 1265
+    }
+  ],
+  "browserErrors": 0,
+  "etsyWrites": 0,
+  "liveProviderRequests": 0,
+  "mutationRoutes": [
+    "reschedule",
+    "cancel"
+  ],
+  "scope": "Production browser entry, editing timing, cancellation and persisted queue; controlled-clock provider execution is covered by the separate fixture demo/tests.",
+  "manualChecks": [
+    "NVDA/JAWS or VoiceOver spoken output and reading order",
+    "High-contrast/forced-colours, zoom and magnification",
+    "Touch interaction"
+  ]
+}

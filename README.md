@@ -2971,3 +2971,9 @@ Run `npm run demo:bulk-listings -- --smoke` for the isolated local/partial-failu
 Open **SEO review** from a listing editor to record keyword intent and sources, request proposed title/description/tags, compare and edit each field, then save only explicitly accepted local overrides. Catalogue facts and accepted brand-brief context ground the proposal; research cannot establish product claims. Channel blockers, known unsupported claims and advisory SEO feedback are separated. Provider failure, retry, discard and stale comparisons preserve saved draft copy.
 
 Generation requires server-side `OPENAI_API_KEY` and an explicitly selected `SEO_AI_MODEL`. The isolated fixture uses no live provider credentials: run `npm run demo:seo-review -- --smoke`, or build then `npm run verify:seo-review -- --smoke`. See [the PP-047 guide](docs/verification/pp047.md) for provider configuration, migration, checks and the shortest walkthrough. No SEO action updates Etsy.
+
+## PP-048 - Schedule approved listing updates
+
+Open **Schedule update** from the sign-off screen for an approved, linked Etsy listing. Review its exact changes and named local time zone, then confirm. Publishing queue retains the schedule, original approval, actual attempt and confirmed outcome. Pending updates can be rescheduled or cancelled; worker checks and an atomic outbound fence protect against stale claims and access loss.
+
+Run `npm run demo:scheduled-listings` for the disposable controlled-clock fixture, or build then run `npm run verify:scheduled-listings` for the production browser reschedule/cancel journey. See [the PP-048 guide](docs/verification/pp048.md) for migration, DST handling, recovery and local commands. Execution uses the existing `npm run render:worker` and Etsy read-back recovery.

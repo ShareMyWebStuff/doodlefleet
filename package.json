@@ -56,7 +56,9 @@
     "demo:activity-retention": "node --conditions=react-server --import tsx scripts/demo-activity-retention.mjs",
     "restore:workspace": "node --conditions=react-server --import tsx scripts/restore-workspace.mjs",
     "demo:restore": "node --conditions=react-server --import tsx scripts/demo-restore.mjs",
-    "demo:handover": "node --conditions=react-server --import tsx scripts/demo-handover.mjs"
+    "demo:handover": "node --conditions=react-server --import tsx scripts/demo-handover.mjs",
+    "demo:scheduled-listings": "node --conditions=react-server --import tsx scripts/demo-scheduled-listings.mjs",
+    "verify:scheduled-listings": "node --conditions=react-server --import tsx scripts/verify-scheduled-listings.mjs"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "3.1183.0",

@@ -38,7 +38,7 @@ export async function main() {
       const publication = await publishing.runOnce();
       if (publication.claimed) console.log("Etsy publishing cycle processed persisted work. Open the private publishing queue for its saved outcome.");
       const sync = await syncing.runOnce();
-      if (sync.claimed) console.log("Etsy sync cycle processed reviewed fields. Open Sync conflicts for the saved decisions and outcomes.");
+      if (sync.claimed) console.log("Etsy sync cycle processed reviewed fields and due scheduled updates. Open the publishing queue or Sync conflicts for the saved outcomes.");
       const receipt = await receipts.runOnce();
       if (receipt.claimed) console.log("Etsy receipt reconciliation processed persisted work. Open All orders for the saved outcome.");
       const reminder = await proofs.processReminders();

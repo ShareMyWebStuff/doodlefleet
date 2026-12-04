@@ -119,6 +119,7 @@ model AdminRoleAudit {
 // The unique owner key preserves PP-002 personal workspace provisioning.
 // Delegated grants belong to a workspace, never to the platform role.
 model Workspace {
+  scheduledListingUpdates ScheduledListingUpdate[]
   seoResearch SeoResearch[]
   seoSuggestions SeoSuggestion[]
 
@@ -332,6 +333,7 @@ model WorkspaceTaskEvent {
 }
 
 model Listing {
+  scheduledListingUpdates ScheduledListingUpdate[]
   seoResearch SeoResearch[]
   seoSuggestions SeoSuggestion[]
 
@@ -3168,6 +3170,7 @@ model EtsySyncReview {
 }
 
 model EtsySyncJob {
+  scheduledListingUpdates ScheduledListingUpdate[]
   bulkListingItems BulkListingItem[]
   id String @id @default(uuid()) @db.Uuid
   workspaceId String @map("workspace_id")
@@ -5272,6 +5275,74 @@ model BulkListingEvent {
 }
 
 // PP-047 separates research and proposed wording from saved draft overrides.
+// PP-048 pins an approved revision and an explicit civil-time execution choice.
+model ScheduledListingUpdate {
+ id String @id @default(uuid()) @db.Uuid
+ workspaceId String @map("workspace_id")
+ listingId String @map("listing_id")
+ shopId String @map("shop_id")
+ listingTitle String @map("listing_title") @db.VarChar(200)
+ shopName String @map("shop_name") @db.VarChar(200)
+ requesterId String @map("requester_id")
+ requesterName String @map("requester_name")
+ status String @default("preview") @db.VarChar(24)
+ version Int @default(1)
+ scheduledAt DateTime @map("scheduled_at") @db.Timestamptz(6)
+ localDate String @map("local_date") @db.VarChar(10)
+ localTime String @map("local_time") @db.VarChar(5)
+ timeZone String @map("time_zone") @db.VarChar(80)
+ disambiguation String? @db.VarChar(10)
+ approvalId String @map("approval_id") @db.Uuid
+ approvalRevision Int @map("approval_revision")
+ approvalFingerprint String @map("approval_fingerprint") @db.VarChar(64)
+ titleVersion Int @map("title_version")
+ editorVersion Int @map("editor_version")
+ listingUpdatedAt DateTime @map("listing_updated_at") @db.Timestamptz(6)
+ reviewId String @map("review_id") @db.Uuid
+ reviewFingerprint String @map("review_fingerprint") @db.VarChar(64)
+ decisions Json @db.JsonB
+ changes Json @db.JsonB
+ fingerprint String @db.VarChar(64)
+ requestKey String @map("request_key") @db.Uuid
+ requestFingerprint String @map("request_fingerprint") @db.VarChar(64)
+ confirmationKey String? @map("confirmation_key") @db.Uuid
+ syncJobId String? @map("sync_job_id") @db.Uuid
+ confirmedAt DateTime? @map("confirmed_at") @db.Timestamptz(6)
+ outboundStartedAt DateTime? @map("outbound_started_at") @db.Timestamptz(6)
+ actualAttemptAt DateTime? @map("actual_attempt_at") @db.Timestamptz(6)
+ confirmedOutcomeAt DateTime? @map("confirmed_outcome_at") @db.Timestamptz(6)
+ cancelledAt DateTime? @map("cancelled_at") @db.Timestamptz(6)
+ lastError String? @map("last_error") @db.VarChar(2000)
+ errorKind String? @map("error_kind") @db.VarChar(80)
+ createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+ updatedAt DateTime @default(now()) @map("updated_at") @db.Timestamptz(6)
+ workspace Workspace @relation(fields:[workspaceId],references:[id],onDelete:NoAction,onUpdate:NoAction,map:"scheduled_listing_updates_workspace_fkey")
+ listing Listing @relation(fields:[listingId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction,map:"scheduled_listing_updates_listing_fkey")
+ syncJob EtsySyncJob? @relation(fields:[syncJobId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction,map:"scheduled_listing_updates_job_fkey")
+ events ScheduledListingEvent[]
+ @@unique([id,workspaceId],map:"scheduled_listing_updates_scope_key")
+ @@unique([workspaceId,requestKey],map:"scheduled_listing_updates_request_key")
+ @@unique([syncJobId],map:"scheduled_listing_updates_sync_job_key")
+ @@index([workspaceId,status,scheduledAt],map:"scheduled_listing_updates_queue_idx")
+ @@map("scheduled_listing_updates")
+}
+model ScheduledListingEvent {
+ id String @id @default(uuid()) @db.Uuid
+ workspaceId String @map("workspace_id")
+ scheduleId String @map("schedule_id") @db.Uuid
+ actorId String @map("actor_id")
+ actorName String @map("actor_name")
+ action String @db.VarChar(48)
+ outcome String @db.VarChar(24)
+ requestKey String? @map("request_key") @db.Uuid
+ details Json @default("{}") @db.JsonB
+ createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+ schedule ScheduledListingUpdate @relation(fields:[scheduleId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction,map:"scheduled_listing_events_schedule_fkey")
+ @@unique([workspaceId,requestKey],map:"scheduled_listing_events_request_key")
+ @@index([workspaceId,scheduleId,createdAt],map:"scheduled_listing_events_history_idx")
+ @@map("scheduled_listing_events")
+}
+
 model SeoResearch {
  id String @id @default(uuid()) @db.Uuid
  workspaceId String @map("workspace_id")
