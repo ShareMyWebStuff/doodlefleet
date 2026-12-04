@@ -31,8 +31,8 @@ export function RequestApprovalForm({ workspaceId, listingId, titleVersion, appr
   </form>;
 }
 
-export function ApprovalDecisionForm({ workspaceId, workspaceName, requestId, titleVersion, proposedTitle, personalisationRevision, supplierRevision, supplierLabel, pricingRevision, requireApprovalReason = false, approvalLabel = "Approve this version", allowApproval = true }: {
-  workspaceId: string; workspaceName?: string; requestId: string; titleVersion: number; proposedTitle: string; personalisationRevision?: number; supplierRevision?: number; supplierLabel?: string; pricingRevision?: number; requireApprovalReason?: boolean; approvalLabel?: string; allowApproval?: boolean;
+export function ApprovalDecisionForm({ workspaceId, workspaceName, requestId, titleVersion, proposedTitle, personalisationRevision, supplierRevision, supplierLabel, pricingRevision, requireApprovalReason = false, approvalReasonLabel, approvalLabel = "Approve this version", allowApproval = true }: {
+  workspaceId: string; workspaceName?: string; requestId: string; titleVersion: number; proposedTitle: string; personalisationRevision?: number; supplierRevision?: number; supplierLabel?: string; pricingRevision?: number; requireApprovalReason?: boolean; approvalReasonLabel?: string; approvalLabel?: string; allowApproval?: boolean;
 }) {
   const [state, action, pending] = useActionState(decideListingApproval, {});
   const [decision, setDecision] = useState(allowApproval ? "approved" : "changes_requested");
@@ -46,7 +46,7 @@ export function ApprovalDecisionForm({ workspaceId, workspaceName, requestId, ti
     <p className="text-sm [overflow-wrap:anywhere]">Your decision applies to {pricingRevision !== undefined ? `pricing revision ${pricingRevision}` : supplierRevision !== undefined ? `${supplierLabel ?? "supplier review"} revision ${supplierRevision}` : personalisationRevision !== undefined ? `design and policy revision ${personalisationRevision}` : `version ${titleVersion}`}: <strong>{proposedTitle}</strong>.</p>
     <fieldset disabled={pending} className="space-y-4">
       <label className="block text-sm font-medium">Decision<select name="decision" value={decision} onChange={(event) => setDecision(event.target.value)} className={inputClass}><option value="approved" disabled={!allowApproval}>{approvalLabel}</option><option value="changes_requested">Request changes</option></select></label>
-      <label className="block text-sm font-medium">{decision === "changes_requested" ? "Reason for requested changes (required)" : requireApprovalReason ? "Reason for authorising this exact pricing exception (required)" : "Approval note (optional)"}<textarea name="reason" required={decision === "changes_requested" || requireApprovalReason} maxLength={4000} value={reason} onChange={(event) => setReason(event.target.value)} rows={4} className={inputClass} /></label>
+      <label className="block text-sm font-medium">{decision === "changes_requested" ? "Reason for requested changes (required)" : requireApprovalReason ? approvalReasonLabel ?? "Reason for authorising this exact pricing exception (required)" : "Approval note (optional)"}<textarea name="reason" required={decision === "changes_requested" || requireApprovalReason} maxLength={4000} value={reason} onChange={(event) => setReason(event.target.value)} rows={4} className={inputClass} /></label>
       <Button type="submit" disabled={pending} aria-busy={pending} className="min-h-11">{pending ? "Recording…" : decision === "changes_requested" ? "Request changes" : approvalLabel}</Button>
     </fieldset>
     <Feedback state={state} />

@@ -42,7 +42,16 @@ export function transactionEntryRecord(row: TransactionEntryRow): TransactionEnt
   const current = row.allocations.find((allocation) => allocation.number === row.currentAllocation);
   return { id: row.id, shopId: row.shopId, shopName: row.shop.name, source: row.source, reference: row.reference, category: row.category, status: row.status, amountMinor: row.amountMinor, currency: row.currency, divisor: row.divisor, occurredAt: row.occurredAt, createdAt: row.createdAt, description: row.description, evidence: row.evidence, componentKey: row.componentKey, sourceBound: row.sourceBound, boundOrderId: row.boundOrderId, boundLineId: row.boundLineId, replacementRevisionId: row.replacementRevisionId, currentAllocation: row.currentAllocation, unallocated: !isLedgerOnlyTransactionCategory(row.category) && row.currentAllocation === 0 && (!row.boundOrderId || row.category === "supplier_charge"), matchingIssue: typeof (row.sourceSnapshot as Record<string, unknown>).matchingIssue === "string" ? String((row.sourceSnapshot as Record<string, unknown>).matchingIssue) : null, sourceIdentifiers: ((row.sourceSnapshot as Record<string, unknown>).identifiers ?? {}) as Record<string, string>, parts: current?.parts.map(transactionPartRecord) ?? [], recordedByName: row.recordedByName, href: `/workspaces/${row.workspaceId}/transactions/${row.id}` };
 }
-export function transactionContributionParts(rows: TransactionEntryRow[], orderId: string): FinancialContributionPart[] {
+/** Financial projection sufficient for contribution. Callers with a narrower
+ * grant can omit private source payloads and approval snapshots entirely. */
+export type TransactionContributionRow = {
+  id: string; category: string; status: string; amountMinor: number | null; currency: string; divisor: number; occurredAt: Date;
+  boundOrderId: string | null; boundLineId: string | null; componentKey: string; source: string; reference: string; description: string;
+  sourceSnapshot: Prisma.JsonValue; replacementRevisionId: string | null; currentAllocation: number;
+  allocations: { number: number; parts: { category: string; amountMinor: number; lineId: string | null; componentKey: string; orderId: string }[] }[];
+  replacementRevision: { number: number; approval: { status: string } | null; replacement: { currentRevision: number } } | null;
+};
+export function transactionContributionParts(rows: TransactionContributionRow[], orderId: string): FinancialContributionPart[] {
   const parts: FinancialContributionPart[] = [];
   for (const row of rows) {
     if (isLedgerOnlyTransactionCategory(row.category)) continue;

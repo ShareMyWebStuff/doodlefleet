@@ -1,0 +1,17 @@
+{
+  "provider": "fixture",
+  "initialApprovedCapMinor": 5000,
+  "currency": "GBP",
+  "initialSpendMinor": 3000,
+  "actualAttributedContributionMinor": 4400,
+  "contributionAfterAdvertisingMinor": 1400,
+  "outsideWindowOrderExcluded": true,
+  "updatedCumulativeSpendMinor": 5200,
+  "overspendMinor": 200,
+  "oneAssignedReviewTask": true,
+  "proposedIncreaseNeedsExactApproval": true,
+  "finalApprovedCapMinor": 7500,
+  "standingAgreementLimitUnchanged": true,
+  "liveAdvertPurchases": 0,
+  "marketplaceWritesAfterFixtureSetup": 0
+}

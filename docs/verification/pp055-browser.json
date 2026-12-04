@@ -1,0 +1,102 @@
+{
+  "result": "passed",
+  "scope": "Production Next.js pages/API; separate verified owner and Operator browser profiles; isolated PostgreSQL and private fixture storage. Keyboard navigation, amounts, saves, fresh cap review and refresh at 360px/1280px. Native date fields use value/input automation. No live advertising provider or Etsy write.",
+  "checks": [
+    {
+      "name": "GBP50 authorised test: GBP30 cumulative spend and GBP44 actual in-window contribution give GBP14 after advertising; out-of-window evidence stays excluded after refresh"
+    },
+    {
+      "name": "Cumulative GBP30 to GBP52 records GBP52, GBP2 above cap and one assigned cap-review task after replay; the platform is not described as paused"
+    },
+    {
+      "name": "Drafting and requesting GBP75 preserves the effective GBP50 cap and original breach"
+    },
+    {
+      "name": "Owner approval makes GBP75 effective while retaining GBP50 history, the resolved breach and unchanged GBP0 standing agreement"
+    },
+    {
+      "name": "Cross-workspace direct report/read/write requests are denied; all external transport is fixture-only and no adverts are purchased"
+    }
+  ],
+  "viewports": [
+    {
+      "stage": "360px paid campaign library",
+      "width": 360,
+      "document": 345,
+      "body": 345
+    },
+    {
+      "stage": "360px exact paid plan",
+      "width": 360,
+      "document": 345,
+      "body": 345
+    },
+    {
+      "stage": "360px actual contribution and attribution exceptions",
+      "width": 360,
+      "document": 345,
+      "body": 345
+    },
+    {
+      "stage": "Desktop overspend review and one assigned task",
+      "width": 1280,
+      "document": 1265,
+      "body": 1265
+    },
+    {
+      "stage": "Desktop merchant authorisation history",
+      "width": 1280,
+      "document": 1265,
+      "body": 1265
+    }
+  ],
+  "announcements": [
+    {
+      "stage": "Recorded actual cumulative spend",
+      "saving": true,
+      "status": true,
+      "alert": false
+    },
+    {
+      "stage": "Recorded actual cumulative spend",
+      "saving": true,
+      "status": true,
+      "alert": false
+    }
+  ],
+  "accessibility": [
+    {
+      "name": "Native UTC date/time fields use value/input automation; other controls use keyboard",
+      "role": "datetime-local"
+    },
+    {
+      "name": "Actual spend",
+      "role": "textbox",
+      "required": false
+    },
+    {
+      "name": "Native UTC date/time fields use value/input automation; other controls use keyboard",
+      "role": "datetime-local"
+    },
+    {
+      "name": "Actual spend",
+      "role": "textbox",
+      "required": false
+    }
+  ],
+  "manualChecks": [
+    "NVDA/JAWS or VoiceOver spoken output and reading order",
+    "High-contrast/forced-colours, zoom and magnification",
+    "Touch interaction"
+  ],
+  "browserErrors": [],
+  "blockedExternalRequests": 0,
+  "focusChecks": 22,
+  "focusVisibleChecksPassed": true,
+  "liveAdPurchases": 0,
+  "profiles": [
+    "owner",
+    "operator"
+  ],
+  "nativeDateInputException": "Native UTC date/time controls used value/input automation; normal navigation, amounts, save, request and decision controls used keyboard events."
+}

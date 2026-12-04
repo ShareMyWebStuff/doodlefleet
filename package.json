@@ -76,7 +76,9 @@
     "demo:product-feeds": "node --conditions=react-server --import tsx scripts/demo-product-feeds.mjs",
     "verify:product-feeds": "node --conditions=react-server --import tsx scripts/verify-product-feeds.mjs",
     "demo:marketing-email": "node --conditions=react-server --import tsx scripts/demo-marketing-email.mjs",
-    "verify:marketing-email": "node --conditions=react-server --import tsx scripts/verify-marketing-email.mjs"
+    "verify:marketing-email": "node --conditions=react-server --import tsx scripts/verify-marketing-email.mjs",
+    "demo:paid-campaigns": "node --conditions=react-server --import tsx scripts/demo-paid-campaigns.mjs",
+    "verify:paid-campaigns": "node --conditions=react-server --import tsx scripts/verify-paid-campaigns.mjs"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "3.1183.0",

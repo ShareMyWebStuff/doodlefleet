@@ -32,7 +32,7 @@ async function Review({ params, searchParams }: Props) {
       const view = query.view ?? (access.role === "operator" ? "all" : "mine");
       if (typeof view !== "string" || !["all", "mine", "history"].includes(view)) throw new WorkspaceAccessError(400, "Choose a valid approval view.");
       const request = await repository.get(user, workspaceId, requestId);
-      const options = request.marketingEmail || request.campaignEntry || request.customerReplacement || request.orderRefund ? null : request.canAuthorize ? request.pricing ? await getPricingService().options(user, workspaceId) : request.supplier ? await getSupplierService().options(user, workspaceId) : request.subjectKind === "personalisation" ? await getPersonalisationService().options(user, workspaceId, { listingId: request.listingId ?? undefined }) : await repository.options(user, workspaceId, request.listingId ?? "") : null;
+      const options = request.paidCampaign || request.marketingEmail || request.campaignEntry || request.customerReplacement || request.orderRefund ? null : request.canAuthorize ? request.pricing ? await getPricingService().options(user, workspaceId) : request.supplier ? await getSupplierService().options(user, workspaceId) : request.subjectKind === "personalisation" ? await getPersonalisationService().options(user, workspaceId, { listingId: request.listingId ?? undefined }) : await repository.options(user, workspaceId, request.listingId ?? "") : null;
       return { access, request, options, view };
     } catch (error) {
       if (error instanceof WorkspaceAccessError) notFound();
@@ -40,6 +40,7 @@ async function Review({ params, searchParams }: Props) {
     }
   })();
   const { access, request, options, view } = data;
+  if (request.paidCampaign) redirect(withDeskReturnTo(request.paidCampaign.href, query.deskReturnTo));
   if (request.marketingEmail) redirect(withDeskReturnTo(request.marketingEmail.href, query.deskReturnTo));
   if (request.campaignEntry) redirect(withDeskReturnTo(request.campaignEntry.href, query.deskReturnTo));
   if (request.customerReplacement) redirect(withDeskReturnTo(request.customerReplacement.href, query.deskReturnTo));

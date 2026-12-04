@@ -3036,3 +3036,14 @@ Apply `20261205000000_product_feeds` with `npm run db:migrate:deploy`, then run 
 Open **Email audience** to create a merchant opt-in page, inspect purpose-specific consent and draft a collection announcement or feedback request. Email ownership is confirmed before enrolment. PP-005 approves the exact saved message, sender and audience permission; the worker rechecks current consent, suppression and sending authority before each provider handoff. Unsubscribe needs no account and leaves transactional proof messages unchanged. Orders never enrol a buyer.
 
 Apply `20261205010000_marketing_email` with `npm run db:migrate:deploy`, then run `npm run db:generate`. Configure separate stable `MARKETING_EMAIL_ENCRYPTION_KEY` and `MARKETING_EMAIL_SUPPRESSION_KEY` values alongside the existing Resend sender/key and auth origin. Start the app with `npm run dev` and the separate worker with `npm run render:worker`. Run `npm run demo:marketing-email` for the isolated opt-in, withdrawal-before-send, deduplicated delivery and retention fixture, or build then run `npm run verify:marketing-email` for the production browser journey with local email capture. See [the PP-054 guide](docs/verification/pp054.md) for keys, sending grants, retention controls, migration, changed files and verification limits.
+
+
+### PP-055 paid campaigns
+
+Open **Paid campaigns** in the seller menu or follow the link from Content calendar. Prepare approved paid-advert creative first, then draft the exact test, attribution window, measurable criteria and spend cap. Merchant approval uses PP-005. A proposed cap increase leaves the existing approved cap effective until the new revision is authorised. The PP-008 standing advertising limit stays separate; an owner must explain an exact campaign exception.
+
+External launch, cumulative spend, attribution and pause records are manual evidence. These controls do not buy advertising or change an external campaign. Owner-issued campaign grants allow named active Operators to record evidence and see that campaign's financial report without granting general buyer/order access. Reports reuse actual PP-038 contributions; missing costs remain incomplete. Overspend and performance thresholds create assigned My work tasks. Use **Recheck thresholds and assigned work** for elapsed-time reviews.
+
+Migration: `20261205020000_paid_campaigns`. Apply with `npm run db:migrate:deploy`, then `npm run db:generate`. No new provider credentials or worker command are required.
+
+Fixture verification: `npm run demo:paid-campaigns`; production browser verification after a build: `npm run verify:paid-campaigns`. Both create and remove isolated local data and use fixture providers. See [the PP-055 report](docs/verification/pp055.md) for check results and the budget-to-overspend walkthrough.

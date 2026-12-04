@@ -6,8 +6,9 @@ import {
   type WorkspaceAccess, type WorkspaceActor,
 } from "@/lib/workspaces/access";
 import { visibleSocialTaskIds } from "@/lib/social-posts/access";
+import { visiblePaidCampaignTaskIds } from "@/lib/paid-campaigns/access";
 import { visibleCustomerCaseTaskIds } from "@/lib/customer-cases/tasks";
-import { SOCIAL_COMMENT_TASK_KIND, CUSTOMER_CASE_TASK_KIND, OWNER_ONLY_TASK_KINDS, isOwnerOnlyTaskKind, taskToday } from "@/lib/workspaces/task-policy";
+import { PAID_CAMPAIGN_TASK_KIND, SOCIAL_COMMENT_TASK_KIND, CUSTOMER_CASE_TASK_KIND, OWNER_ONLY_TASK_KINDS, isOwnerOnlyTaskKind, taskToday } from "@/lib/workspaces/task-policy";
 import { LAUNCH_APPROVAL_SUBJECTS, PRIVATE_APPROVAL_SUBJECTS } from "@/lib/workspaces/approval-policy";
 
 export type HomeAttention = {
@@ -42,7 +43,7 @@ function milestoneRecord(workspaceId: string, selected: StoredMilestone | null):
 
 // This is the exact PP-005 decision boundary, expressed once for both COUNT
 // and the bounded preview. Cross-row version/title comparisons stay in SQL.
-function approvalPredicate(access: WorkspaceAccess, actor: WorkspaceActor, refundsAvailable = false, calendarAvailable = false, emailAvailable = false): Prisma.Sql {
+function approvalPredicate(access: WorkspaceAccess, actor: WorkspaceActor, refundsAvailable = false, calendarAvailable = false, emailAvailable = false, paidAvailable = false): Prisma.Sql {
   return Prisma.sql`
     request.workspace_id = ${access.id}
     AND request.status = 'pending' AND request.approver_id = ${actor.id}
@@ -77,6 +78,10 @@ function approvalPredicate(access: WorkspaceAccess, actor: WorkspaceActor, refun
         WHERE creative.approval_request_id=request.id AND creative.workspace_id=request.workspace_id
           AND creative.number=entry.current_revision
       ))` : Prisma.empty}
+      ${paidAvailable ? Prisma.sql`OR (request.subject_kind = 'paid_campaign' AND EXISTS (
+        SELECT 1 FROM paid_campaign_revisions paid_revision JOIN paid_campaigns paid_campaign ON paid_campaign.id=paid_revision.campaign_id AND paid_campaign.workspace_id=paid_revision.workspace_id
+        WHERE paid_revision.approval_request_id=request.id AND paid_revision.workspace_id=request.workspace_id AND paid_revision.number=paid_campaign.current_revision
+      ))` : Prisma.empty}
       ${emailAvailable ? Prisma.sql`OR (request.subject_kind = 'marketing_email' AND EXISTS (
         SELECT 1 FROM marketing_email_revisions email_revision
         JOIN marketing_email_campaigns email_campaign ON email_campaign.id=email_revision.campaign_id AND email_campaign.workspace_id=email_revision.workspace_id
@@ -97,14 +102,15 @@ function approvalPredicate(access: WorkspaceAccess, actor: WorkspaceActor, refun
   `;
 }
 
-function assignedTaskWhere(workspaceId: string, actor: WorkspaceActor, owner: boolean,caseTaskIds:string[]=[],socialTaskIds:string[]=[]): Prisma.WorkspaceTaskWhereInput {
+function assignedTaskWhere(workspaceId: string, actor: WorkspaceActor, owner: boolean,caseTaskIds:string[]=[],socialTaskIds:string[]=[],paidTaskIds:string[]=[]): Prisma.WorkspaceTaskWhereInput {
   return {
     workspaceId, assigneeId: actor.id, status: { not: "completed" },
-    ...(!owner ? {AND:[{OR:[{kind:{notIn:[...OWNER_ONLY_TASK_KINDS,SOCIAL_COMMENT_TASK_KIND]},OR:[{approvalRequest:null},{approvalRequest:{subjectKind:{notIn:[...PRIVATE_APPROVAL_SUBJECTS]}}}]},{kind:CUSTOMER_CASE_TASK_KIND,id:{in:caseTaskIds}},{kind:SOCIAL_COMMENT_TASK_KIND,id:{in:socialTaskIds}}]}]} : {}),
+    ...(!owner ? {AND:[{OR:[{kind:{notIn:[...OWNER_ONLY_TASK_KINDS,SOCIAL_COMMENT_TASK_KIND,PAID_CAMPAIGN_TASK_KIND]},OR:[{approvalRequest:null},{approvalRequest:{subjectKind:{notIn:[...PRIVATE_APPROVAL_SUBJECTS]}}}]},{kind:CUSTOMER_CASE_TASK_KIND,id:{in:caseTaskIds}},{kind:SOCIAL_COMMENT_TASK_KIND,id:{in:socialTaskIds}},{kind:PAID_CAMPAIGN_TASK_KIND,id:{in:paidTaskIds}}]}]} : {}),
     OR: [
       { kind: "checklist" },
       {kind:CUSTOMER_CASE_TASK_KIND,id:{in:caseTaskIds}},
       {kind:SOCIAL_COMMENT_TASK_KIND,...(!owner?{id:{in:socialTaskIds}}:{})},
+      {kind:PAID_CAMPAIGN_TASK_KIND,...(!owner?{id:{in:paidTaskIds}}:{})},
       ...(owner ? [{ kind: { in: [...OWNER_ONLY_TASK_KINDS] } }] : []),
       // A pending review assigned to someone else still leaves the assignee a
       // custodial action: inspect the request or manage its named approver.
@@ -133,11 +139,12 @@ export function createHomeRepository(database: PrismaClient, config: { now?: () 
       return withWorkspaceAccess(database, actor, workspaceId, "read", async (transaction, access) => {
         const owner = access.role === "owner";
         const work = owner || access.role === "operator";
-        const refundTables = await transaction.$queryRaw<{available:boolean;calendar_available:boolean;email_available:boolean}[]>`SELECT to_regclass('public.order_refund_revisions') IS NOT NULL AS available, to_regclass('public.marketing_entry_revisions') IS NOT NULL AS calendar_available, to_regclass('public.marketing_email_revisions') IS NOT NULL AS email_available`;
-        const predicate = approvalPredicate(access, actor, refundTables[0]?.available === true, refundTables[0]?.calendar_available === true, refundTables[0]?.email_available === true);
+        const refundTables = await transaction.$queryRaw<{available:boolean;calendar_available:boolean;email_available:boolean;paid_available:boolean}[]>`SELECT to_regclass('public.order_refund_revisions') IS NOT NULL AS available, to_regclass('public.marketing_entry_revisions') IS NOT NULL AS calendar_available, to_regclass('public.marketing_email_revisions') IS NOT NULL AS email_available, to_regclass('public.paid_campaign_revisions') IS NOT NULL AS paid_available`;
+        const predicate = approvalPredicate(access, actor, refundTables[0]?.available === true, refundTables[0]?.calendar_available === true, refundTables[0]?.email_available === true, refundTables[0]?.paid_available === true);
         const caseTaskIds=access.role==="operator"?await visibleCustomerCaseTaskIds(transaction,workspaceId,actor,now()):[];
         const socialTaskIds=access.role==="operator"?await visibleSocialTaskIds(transaction,workspaceId,actor,now()):[];
-        const taskWhere = assignedTaskWhere(workspaceId, actor, owner,caseTaskIds,socialTaskIds);
+        const paidTaskIds=access.role==="operator"?await visiblePaidCampaignTaskIds(transaction,workspaceId,actor,now()):[];
+        const taskWhere = assignedTaskWhere(workspaceId, actor, owner,caseTaskIds,socialTaskIds,paidTaskIds);
         // An interactive transaction owns one pg client; issue its queries in
         // sequence rather than queueing parallel work on that same connection.
         const listings = await transaction.listing.count({ where: { workspaceId, ...(owner ? {} : { status: "draft" }) } });
@@ -154,7 +161,7 @@ export function createHomeRepository(database: PrismaClient, config: { now?: () 
           WHERE ${predicate} ORDER BY request.due_date ASC, request.id ASC LIMIT ${previewLimit.attention}
         `);
         const approvalHistory = await transaction.approvalRequest.count({ where: { workspaceId, ...(!owner ? { subjectKind: { notIn: access.role === "reviewer" ? [...LAUNCH_APPROVAL_SUBJECTS] : [...PRIVATE_APPROVAL_SUBJECTS] } } : {}), ...(access.role === "reviewer" ? { approverId: actor.id, OR:[{subjectKind:{not:"order_refund"}},{authorizedById:access.ownerId,authorizedAt:{not:null}}] } : {}) } });
-        const taskCount = work ? await transaction.workspaceTask.count({ where: { workspaceId, ...(!owner?{OR:[{kind:{notIn:[...OWNER_ONLY_TASK_KINDS,SOCIAL_COMMENT_TASK_KIND]},OR:[{approvalRequest:null},{approvalRequest:{subjectKind:{notIn:[...PRIVATE_APPROVAL_SUBJECTS]}}}]},{kind:CUSTOMER_CASE_TASK_KIND,id:{in:caseTaskIds}},{kind:SOCIAL_COMMENT_TASK_KIND,id:{in:socialTaskIds}}]}:{}) } }) : undefined;
+        const taskCount = work ? await transaction.workspaceTask.count({ where: { workspaceId, ...(!owner?{OR:[{kind:{notIn:[...OWNER_ONLY_TASK_KINDS,SOCIAL_COMMENT_TASK_KIND,PAID_CAMPAIGN_TASK_KIND]},OR:[{approvalRequest:null},{approvalRequest:{subjectKind:{notIn:[...PRIVATE_APPROVAL_SUBJECTS]}}}]},{kind:CUSTOMER_CASE_TASK_KIND,id:{in:caseTaskIds}},{kind:SOCIAL_COMMENT_TASK_KIND,id:{in:socialTaskIds}},{kind:PAID_CAMPAIGN_TASK_KIND,id:{in:paidTaskIds}}]}:{}) } }) : undefined;
         const assignedTasks = work ? await transaction.workspaceTask.count({ where: taskWhere }) : 0;
         const taskRows = work ? await transaction.workspaceTask.findMany({ where: taskWhere, select: { id: true, title: true, status: true, dueDate: true, kind: true, approvalRequest: { select: { id: true, status: true } } }, orderBy: [{ dueDate: { sort: "asc", nulls: "last" } }, { id: "asc" }], take: previewLimit.attention }) : [];
         const shopCount = owner ? await transaction.shop.count({ where: { workspaceId } }) : undefined;
@@ -183,7 +190,7 @@ export function createHomeRepository(database: PrismaClient, config: { now?: () 
             listings, drafts, approvals, ...(work ? { tasks: taskCount! } : {}),
             ...(owner ? { shops: shopCount!, orders: orderCount!, connections: connectionCount! } : {}),
           },
-          recentDrafts, shops, attention, attentionCount: approvals + assignedTasks, milestone: milestoneRecord(workspaceId, !owner && selected && (isOwnerOnlyTaskKind(selected.task.kind) || selected.task.kind === SOCIAL_COMMENT_TASK_KIND && !socialTaskIds.includes(selected.taskId) || selected.task.approvalRequest && (PRIVATE_APPROVAL_SUBJECTS as readonly string[]).includes(selected.task.approvalRequest.subjectKind)) ? null : selected),
+          recentDrafts, shops, attention, attentionCount: approvals + assignedTasks, milestone: milestoneRecord(workspaceId, !owner && selected && (isOwnerOnlyTaskKind(selected.task.kind) || selected.task.kind === SOCIAL_COMMENT_TASK_KIND && !socialTaskIds.includes(selected.taskId) || selected.task.kind === PAID_CAMPAIGN_TASK_KIND && !paidTaskIds.includes(selected.taskId) || selected.task.approvalRequest && (PRIVATE_APPROVAL_SUBJECTS as readonly string[]).includes(selected.task.approvalRequest.subjectKind)) ? null : selected),
         };
       });
     },

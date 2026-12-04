@@ -2,17 +2,17 @@ import "server-only";
 import type { Prisma } from "@/generated/prisma/client";
 import { WorkspaceAccessError, type WorkspaceActor } from "@/lib/workspaces/access";
 import { accessibleTransactionShops } from "./access";
-import { transactionEntryInclude, transactionEntryRecord, type TransactionEntryRow } from "./data";
+import { transactionEntryInclude, transactionEntryRecord } from "./data";
 import type { TransactionSourceIssue } from "./source-policy";
 import { buildTransactionReportRows, calculateTransactionReportTotals, transactionReportRange, type TransactionReport, type TransactionReportFilters } from "./report-policy";
 import { serviceInvoiceReportRows } from "@/lib/service-invoices/ledger";
 
 /** Resolve allocation knowledge as it stood at the selected source cut-off.
  * An allocation recorded later cannot rewrite an earlier report or export. */
-export function transactionEntryAsOf(row: TransactionEntryRow, cutoff?: string): TransactionEntryRow {
+export function transactionEntryAsOf<T extends { currentAllocation: number; allocations: { number: number; createdAt: Date }[] }>(row: T, cutoff?: string): T {
   if (!cutoff) return row;
   const allocations = row.allocations.filter((allocation) => allocation.createdAt.toISOString() <= cutoff).sort((left, right) => right.number - left.number);
-  return { ...row, allocations, currentAllocation: allocations[0]?.number ?? 0 };
+  return { ...row, allocations, currentAllocation: allocations[0]?.number ?? 0 } as T;
 }
 type Synchronize = (tx: Prisma.TransactionClient, actor: WorkspaceActor, workspaceId: string, shopIds: string[], at: Date, orderId?: string) => Promise<TransactionSourceIssue[]>;
 /** The page and CSV use this exact projection. Pagination applies only after

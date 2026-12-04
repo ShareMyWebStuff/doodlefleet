@@ -119,6 +119,7 @@ model AdminRoleAudit {
 // The unique owner key preserves PP-002 personal workspace provisioning.
 // Delegated grants belong to a workspace, never to the platform role.
 model Workspace {
+  paidCampaigns PaidCampaign[]
   emailAudiences MarketingEmailAudience[]
   emailSendGrants MarketingEmailSendGrant[]
   emailSuppressions MarketingEmailSuppression[]
@@ -422,6 +423,7 @@ model ListingTitleVersion {
 }
 
 model ApprovalRequest {
+  paidCampaignRevision PaidCampaignRevision?
   marketingEmailRevision MarketingEmailRevision?
  socialPublications SocialPublicationAttempt[]
   marketingEntryRevision MarketingEntryRevision?
@@ -513,6 +515,7 @@ model ApprovalNotification {
 }
 
 model Shop {
+  paidCampaigns PaidCampaign[]
   productFeedConfigurations ProductFeedConfiguration[]
   marketingEntryRevisions MarketingEntryRevision[]
   performanceReviews PerformanceReview[]
@@ -6672,4 +6675,180 @@ model MarketingEmailEvent {
  @@unique([workspaceId,requestKey],map:"marketing_email_events_request_key")
  @@index([workspaceId,createdAt],map:"marketing_email_events_activity_idx")
  @@map("marketing_email_events")
+}
+
+
+// PP-055 records exact paid tests and externally reported facts; never ad purchases.
+model PaidCampaign {
+ id String @id @default(uuid()) @db.Uuid
+ workspaceId String @map("workspace_id")
+ shopId String @map("shop_id")
+ title String @db.VarChar(200)
+ currentRevision Int @default(1) @map("current_revision")
+ activeRevisionId String? @map("active_revision_id") @db.Uuid
+ creatorId String @map("creator_id")
+ creatorName String @map("creator_name")
+ createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+ updatedAt DateTime @default(now()) @map("updated_at") @db.Timestamptz(6)
+ workspace Workspace @relation(fields:[workspaceId],references:[id],onDelete:NoAction,onUpdate:NoAction)
+ shop Shop @relation(fields:[shopId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+ revisions PaidCampaignRevision[] @relation("PaidCampaignRevisions")
+ activeRevision PaidCampaignRevision? @relation("PaidCampaignActiveRevision",fields:[activeRevisionId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+ launches PaidCampaignLaunch[]
+ spends PaidCampaignSpend[]
+ attributions PaidCampaignAttribution[]
+ pauses PaidCampaignPause[]
+ grants PaidCampaignGrant[]
+ breaches PaidCampaignBreach[]
+ events PaidCampaignEvent[]
+ @@unique([activeRevisionId,workspaceId],map:"paid_campaigns_active_revision_scope_key")
+ @@unique([id,workspaceId],map:"paid_campaigns_scope_key")
+ @@index([workspaceId,shopId,updatedAt],map:"paid_campaigns_workspace_idx")
+ @@map("paid_campaigns")
+}
+model PaidCampaignRevision {
+ id String @id @default(uuid()) @db.Uuid
+ workspaceId String @map("workspace_id")
+ campaignId String @map("campaign_id") @db.Uuid
+ number Int
+ content Json @db.JsonB
+ source Json? @db.JsonB
+ agreement Json? @db.JsonB
+ fingerprint String @db.VarChar(64)
+ approvalRequestId String? @unique @map("approval_request_id")
+ actorId String @map("actor_id")
+ actorName String @map("actor_name")
+ createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+ campaign PaidCampaign @relation("PaidCampaignRevisions",fields:[campaignId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+ activeFor PaidCampaign? @relation("PaidCampaignActiveRevision")
+ approvalRequest ApprovalRequest? @relation(fields:[approvalRequestId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+ launches PaidCampaignLaunch[]
+ @@unique([approvalRequestId,workspaceId],map:"paid_campaign_revisions_approval_scope_key")
+ @@unique([id,workspaceId],map:"paid_campaign_revisions_scope_key")
+ @@unique([campaignId,number],map:"paid_campaign_revisions_number_key")
+ @@map("paid_campaign_revisions")
+}
+model PaidCampaignLaunch {
+ id String @id @default(uuid()) @db.Uuid
+ workspaceId String @map("workspace_id")
+ campaignId String @map("campaign_id") @db.Uuid
+ revisionId String @map("revision_id") @db.Uuid
+ source String @db.VarChar(200)
+ reference String @db.VarChar(500)
+ startedAt DateTime @map("started_at") @db.Timestamptz(6)
+ evidence String @db.VarChar(4000)
+ actorId String @map("actor_id")
+ actorName String @map("actor_name")
+ createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+ campaign PaidCampaign @relation(fields:[campaignId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+ revision PaidCampaignRevision @relation(fields:[revisionId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+ @@unique([campaignId,source,reference],map:"paid_campaign_launches_reference_key")
+ @@map("paid_campaign_launches")
+}
+model PaidCampaignSpend {
+ id String @id @default(uuid()) @db.Uuid
+ workspaceId String @map("workspace_id")
+ campaignId String @map("campaign_id") @db.Uuid
+ kind String @db.VarChar(16)
+ source String @db.VarChar(200)
+ reference String @db.VarChar(500)
+ seriesReference String @map("series_reference") @db.VarChar(500)
+ amountMinor Int @map("amount_minor")
+ currency String @db.VarChar(3)
+ periodStartAt DateTime @map("period_start_at") @db.Timestamptz(6)
+ periodEndAt DateTime @map("period_end_at") @db.Timestamptz(6)
+ reportedAt DateTime @map("reported_at") @db.Timestamptz(6)
+ evidence String @db.VarChar(4000)
+ fingerprint String @db.VarChar(64)
+ actorId String @map("actor_id")
+ actorName String @map("actor_name")
+ createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+ campaign PaidCampaign @relation(fields:[campaignId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+ @@unique([campaignId,source,reference],map:"paid_campaign_spend_reference_key")
+ @@index([campaignId,reportedAt,createdAt],map:"paid_campaign_spend_reporting_idx")
+ @@map("paid_campaign_spend")
+}
+model PaidCampaignAttribution {
+ id String @id @default(uuid()) @db.Uuid
+ workspaceId String @map("workspace_id")
+ campaignId String @map("campaign_id") @db.Uuid
+ source String @db.VarChar(200)
+ reference String @db.VarChar(500)
+ orderId String? @map("order_id")
+ lineId String? @map("line_id") @db.Uuid
+ receiptReference String @map("receipt_reference") @db.VarChar(500)
+ touchAt DateTime @map("touch_at") @db.Timestamptz(6)
+ reportedAt DateTime @map("reported_at") @db.Timestamptz(6)
+ fingerprint String @db.VarChar(64)
+ actorId String @map("actor_id")
+ actorName String @map("actor_name")
+ createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+ campaign PaidCampaign @relation(fields:[campaignId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+ @@unique([campaignId,source,reference],map:"paid_campaign_attributions_reference_key")
+ @@map("paid_campaign_attributions")
+}
+model PaidCampaignPause {
+ id String @id @default(uuid()) @db.Uuid
+ workspaceId String @map("workspace_id")
+ campaignId String @map("campaign_id") @db.Uuid
+ source String @db.VarChar(200)
+ reference String @db.VarChar(500)
+ pausedAt DateTime @map("paused_at") @db.Timestamptz(6)
+ evidence String @db.VarChar(4000)
+ fingerprint String @db.VarChar(64)
+ actorId String @map("actor_id")
+ actorName String @map("actor_name")
+ createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+ campaign PaidCampaign @relation(fields:[campaignId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+ @@unique([campaignId,source,reference],map:"paid_campaign_pauses_reference_key")
+ @@map("paid_campaign_pauses")
+}
+model PaidCampaignGrant {
+ id String @id @default(uuid()) @db.Uuid
+ workspaceId String @map("workspace_id")
+ campaignId String @map("campaign_id") @db.Uuid
+ userId String @map("user_id")
+ expiresAt DateTime @map("expires_at") @db.Timestamptz(6)
+ revokedAt DateTime? @map("revoked_at") @db.Timestamptz(6)
+ grantedById String @map("granted_by_id")
+ grantedByName String @map("granted_by_name")
+ createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+ campaign PaidCampaign @relation(fields:[campaignId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+ @@unique([campaignId,userId],map:"paid_campaign_grants_user_key")
+ @@map("paid_campaign_grants")
+}
+model PaidCampaignBreach {
+ id String @id @default(uuid()) @db.Uuid
+ workspaceId String @map("workspace_id")
+ campaignId String @map("campaign_id") @db.Uuid
+ kind String @db.VarChar(24)
+ occurrence Int
+ status String @db.VarChar(16)
+ reason String @db.VarChar(2000)
+ nextAction String @map("next_action") @db.VarChar(2000)
+ taskId String @unique @map("task_id")
+ assigneeId String @map("assignee_id")
+ openedAt DateTime @map("opened_at") @db.Timestamptz(6)
+ resolvedAt DateTime? @map("resolved_at") @db.Timestamptz(6)
+ lastObservedAt DateTime @map("last_observed_at") @db.Timestamptz(6)
+ evidence Json @db.JsonB
+ campaign PaidCampaign @relation(fields:[campaignId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+ @@unique([campaignId,kind,occurrence],map:"paid_campaign_breaches_occurrence_key")
+ @@map("paid_campaign_breaches")
+}
+model PaidCampaignEvent {
+ id String @id @default(uuid()) @db.Uuid
+ workspaceId String @map("workspace_id")
+ campaignId String? @map("campaign_id") @db.Uuid
+ action String @db.VarChar(40)
+ requestKey String @map("request_key") @db.Uuid
+ fingerprint String @db.VarChar(64)
+ actorId String @map("actor_id")
+ actorName String @map("actor_name")
+ resultId String? @map("result_id")
+ details Json @db.JsonB
+ createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+ campaign PaidCampaign? @relation(fields:[campaignId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+ @@unique([workspaceId,requestKey],map:"paid_campaign_events_request_key")
+ @@map("paid_campaign_events")
 }

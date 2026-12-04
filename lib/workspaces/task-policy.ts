@@ -106,6 +106,14 @@ export const ORDER_HOLD_TASK_KIND = "order_hold";
 export const CUSTOMER_CASE_TASK_KIND = "customer_case";
 export const CATALOGUE_IMPACT_TASK_KIND = "catalogue_impact";
 export const SOCIAL_COMMENT_TASK_KIND = "social_comment";
+export const PAID_CAMPAIGN_TASK_KIND = "paid_review";
+export type PaidCampaignWorkContext = { campaignId: string; breachId: string; kind: "cap" | "performance"; href: string };
+export function readPaidCampaignWorkContext(value: unknown, workspaceId: string): PaidCampaignWorkContext | null {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const row = value as Record<string, unknown>;
+  if (![row.campaignId, row.breachId].every(id => typeof id === "string" && /^[A-Za-z0-9_-]{1,200}$/u.test(id)) || !["cap", "performance"].includes(String(row.kind))) return null;
+  return { campaignId: row.campaignId as string, breachId: row.breachId as string, kind: row.kind as "cap" | "performance", href: `/workspaces/${encodeURIComponent(workspaceId)}/paid-campaigns/${encodeURIComponent(row.campaignId as string)}` };
+}
 export type SocialPostWorkContext = { attemptId: string; commentId: string; entryId: string; href: string };
 export function readSocialPostWorkContext(value: unknown, workspaceId: string): SocialPostWorkContext | null {
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;
