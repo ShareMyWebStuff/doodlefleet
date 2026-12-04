@@ -1,0 +1,55 @@
+{
+  "command": "npm run verify:performance-review",
+  "mode": "production build with isolated fixtures",
+  "result": "passed",
+  "checks": [
+    {
+      "name": "Keyboard merchant/shop selection, GBP24 at 60% versus GBP22 at 55%, and persisted renewal action"
+    },
+    {
+      "name": "The merchant can open the exact dated shared report with the agreed commentary and action"
+    },
+    {
+      "name": "Late costs and an uncosted sale enter version two while version one remains unchanged; PP039 reconciles"
+    },
+    {
+      "name": "Cross-workspace shared-report access is denied and no live provider request occurs"
+    }
+  ],
+  "keyboardFocusChecks": 14,
+  "accessibleControlChecks": 1,
+  "viewports": [
+    {
+      "stage": "worked-comparison-360",
+      "width": 360,
+      "document": 345,
+      "body": 345
+    },
+    {
+      "stage": "worked-comparison-1280",
+      "width": 1280,
+      "document": 1265,
+      "body": 1265
+    },
+    {
+      "stage": "revised-report-360",
+      "width": 360,
+      "document": 345,
+      "body": 345
+    },
+    {
+      "stage": "revised-report-1280",
+      "width": 1280,
+      "document": 1265,
+      "body": 1265
+    }
+  ],
+  "browserErrors": 0,
+  "blockedExternalRequests": 0,
+  "liveProviderRequests": 0,
+  "manualChecks": [
+    "NVDA/JAWS or VoiceOver spoken output and reading order",
+    "High-contrast/forced-colours, zoom and magnification",
+    "Touch interaction"
+  ]
+}

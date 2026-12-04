@@ -15,8 +15,8 @@ export async function serviceInvoiceReportRows(tx: Prisma.TransactionClient, act
   try { await assertHandoverConnectionOpen(tx, workspaceId); }
   catch (error) { if (error instanceof WorkspaceAccessError) return []; throw error; }
   const invoices = await tx.serviceInvoice.findMany({
-    where: { workspaceId, merchantUserId: actor.id, status: "issued", ...(filters.currency ? { currency: filters.currency } : {}) },
-    include: { movements: { orderBy: [{ occurredDate: "desc" }, { id: "desc" }] } },
+    where: { workspaceId, merchantUserId: actor.id, status: "issued", ...(filters.cutoff ? { issuedAt: { lte: new Date(filters.cutoff) } } : {}), ...(filters.currency ? { currency: filters.currency } : {}) },
+    include: { movements: { ...(filters.cutoff ? { where: { createdAt: { lte: new Date(filters.cutoff) } } } : {}), orderBy: [{ occurredDate: "desc" }, { id: "desc" }] } },
     orderBy: [{ issueDate: "desc" }, { id: "desc" }],
   });
   const authorised = new Map<string, boolean>();
@@ -36,6 +36,7 @@ export async function serviceInvoiceReportRows(tx: Prisma.TransactionClient, act
       // Source invoices carry calendar dates, not invented provider timestamps.
       // Use reporting-zone midnight so a BST boundary cannot move the date.
       const transactionDate = transactionReportRange(date, date).startAt;
+      if (filters.cutoff && transactionDate > filters.cutoff) return;
       rows.push({ id: input.id, entryId: input.id, shopId: "", shopName: "Workspace service invoice", transactionDate, reportDate: transactionReportDate(transactionDate), group: input.category === "service_invoice_payment" ? "service_payments" : "service_charges", category: input.category, status: "confirmed", signedAmountMinor: input.amount, currency: invoice.currency, divisor: invoice.divisor, source: invoice.source === "external" ? "external_service_invoice" : "peppypress_service_invoice", reference: input.reference, orderId: null, orderReference: null, lineId: null, sku: null, exceptionReference: null, exclusionReason: null, includedInConfirmedTotal: true, entryHref: input.href, orderHref: null, description: input.description });
     }
     append({ id: `service-invoice:${invoice.id}`, category: "service_invoice_charge", at: invoice.issueDate, amount: -invoice.totalMinor, reference: invoice.reference, description: "Issued service fee; exact delivered work, rates and charge authorisations are retained on the invoice.", href: base });

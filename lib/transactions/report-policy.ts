@@ -9,7 +9,7 @@ export type TransactionReportGroup = typeof TRANSACTION_REPORT_GROUPS[number];
 export const TRANSACTION_REPORT_GROUP_LABELS: Record<TransactionReportGroup, string> = {
   merchant_trading: "Merchant trading", payout_movements: "Payout movements", service_charges: "PeppyPress service charges", service_payments: "Service invoice payments (settlement)",
 };
-export type TransactionReportFilters = TransactionFilters & { startDate: string; endDate: string; group: TransactionReportGroup | "" };
+export type TransactionReportFilters = TransactionFilters & { startDate: string; endDate: string; group: TransactionReportGroup | ""; cutoff?: string };
 export type TransactionReportRange = { startDate: string; endDate: string; timeZone: string; startAt: string; endAtExclusive: string };
 export type TransactionReportRow = {
   id: string; entryId: string; shopId: string; shopName: string; transactionDate: string; reportDate: string;
@@ -53,6 +53,14 @@ export function transactionReportRange(start: string, end: string): TransactionR
   if (startDate > endDate) throw new TransactionReportError("endDate", "The reporting end date must be on or after the start date.");
   return { startDate, endDate, timeZone: TRANSACTION_REPORT_TIME_ZONE, startAt: midnight(startDate), endAtExclusive: midnight(nextDate(endDate)) };
 }
+export function transactionReportCutoff(value: unknown, now = new Date()): string | undefined {
+  if (value === undefined || value === "") return undefined;
+  if (typeof value !== "string" || !/^[1-9][0-9]{3}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\.[0-9]{1,3})?(?:Z|[+-][0-9]{2}:[0-9]{2})$/u.test(value)) throw new TransactionReportError("cutoff", "Choose an exact source cut-off timestamp with a time zone.");
+  const at = new Date(value);
+  const day = new Date(value.slice(0, 10) + "T00:00:00.000Z");
+  if (!Number.isFinite(at.getTime()) || !Number.isFinite(day.getTime()) || day.toISOString().slice(0, 10) !== value.slice(0, 10) || at > now) throw new TransactionReportError("cutoff", "The source cut-off must be a valid instant no later than the server time.");
+  return at.toISOString();
+}
 export function parseTransactionReportDates(value: Record<string, unknown>, now = new Date()) {
   const today = transactionReportDate(now), first = `${today.slice(0, 7)}-01`, last = new Date(`${first}T00:00:00.000Z`);
   last.setUTCMonth(last.getUTCMonth() + 1); last.setUTCDate(0);
@@ -61,7 +69,8 @@ export function parseTransactionReportDates(value: Record<string, unknown>, now 
   const range = transactionReportRange(hasStart ? calendarDate(value.startDate, "startDate") : first, hasEnd ? calendarDate(value.endDate, "endDate") : last.toISOString().slice(0, 10));
   const group = value.group === undefined || value.group === "" ? "" : value.group;
   if (typeof group !== "string" || group !== "" && !(TRANSACTION_REPORT_GROUPS as readonly string[]).includes(group)) throw new TransactionReportError("group", "Choose a supported reporting category.");
-  return { startDate: range.startDate, endDate: range.endDate, group: group as TransactionReportFilters["group"] };
+  const cutoff = transactionReportCutoff(value.cutoff, now);
+  return { startDate: range.startDate, endDate: range.endDate, group: group as TransactionReportFilters["group"], ...(cutoff ? { cutoff } : {}) };
 }
 export function transactionReportGroup(category: string): TransactionReportGroup {
   return category === "payout_in" || category === "payout_out" ? "payout_movements" : category === "service_invoice_payment" ? "service_payments" : ["peppypress_service_charge", "service_invoice_charge", "service_invoice_credit"].includes(category) ? "service_charges" : "merchant_trading";
@@ -72,7 +81,7 @@ export function buildTransactionReportRows(entries: TransactionEntryRecord[], or
   const range = transactionReportRange(filters.startDate, filters.endDate);
   for (const entry of entries) {
     const date = new Date(entry.occurredAt).toISOString();
-    if (date < range.startAt || date >= range.endAtExclusive || filters.shopId && entry.shopId !== filters.shopId || filters.currency && entry.currency !== filters.currency) continue;
+    if (filters.cutoff && (new Date(entry.createdAt).toISOString() > filters.cutoff || date > filters.cutoff) || date < range.startAt || date >= range.endAtExclusive || filters.shopId && entry.shopId !== filters.shopId || filters.currency && entry.currency !== filters.currency) continue;
     const pieces = entry.parts.length ? entry.parts.map((part) => ({ id: `${entry.id}:${part.id}`, category: part.category, amountMinor: part.amountMinor, orderId: part.orderId, lineId: part.lineId, sku: part.sku, orderReference: part.receiptId })) : [{ id: entry.id, category: entry.category, amountMinor: entry.amountMinor, orderId: entry.boundOrderId, lineId: entry.boundLineId, sku: null, orderReference: null }];
     for (const piece of pieces) {
       const group = transactionReportGroup(piece.category), order = piece.orderId ? orderMap.get(piece.orderId) : undefined;

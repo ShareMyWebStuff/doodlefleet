@@ -14,13 +14,7 @@ import { isLedgerOnlyTransactionCategory, LEDGER_ONLY_TRANSACTION_CATEGORIES } f
 type Tx = Prisma.TransactionClient;
 const unallocatedWhere: Prisma.TransactionEntryWhereInput = { category: { notIn: [...LEDGER_ONLY_TRANSACTION_CATEGORIES] }, currentAllocation: 0, OR: [{ boundOrderId: null }, { category: "supplier_charge" }] };
 const exceptionWhere: Prisma.TransactionEntryWhereInput = { OR: [unallocatedWhere, { status: "estimate", amountMinor: null }, { category: "refund" }] };
-export function createTransactionService(configuration: { database: PrismaClient; now?: () => Date }) {
-  const { database } = configuration;
-  function now() { const at = new Date((configuration.now?.() ?? new Date()).getTime()); if (!Number.isFinite(at.getTime())) throw new TransactionError("time", "Use a valid financial-recording clock."); return at; }
-  async function scoped<T>(actor: WorkspaceActor, wid: string, work: (tx: Tx, at: Date) => Promise<T>) {
-    return database.$transaction(async (tx) => { await lockWorkspace(tx, wid); const person = await getVerifiedWorkspaceActor(tx, actor); await getWorkspaceAccess(tx, person, wid); const at = now(); await transactionMutationSource(tx, wid, person.id, at); return work(tx, at); }, { timeout: 30_000 });
-  }
-  async function synchronize(tx: Tx, actor: WorkspaceActor, wid: string, shopIds: string[], at: Date, orderId?: string) {
+export async function synchronizeTransactionSourcesInTransaction(tx: Tx, actor: WorkspaceActor, wid: string, shopIds: string[], at: Date, orderId?: string) {
     const issues: TransactionSourceIssue[] = [];
     for (const shopId of shopIds) {
       const scope = await getTransactionAccess(tx, actor, wid, shopId, at), collected = await collectTransactionSources(tx, wid, shopId, orderId, at);
@@ -32,6 +26,14 @@ export function createTransactionService(configuration: { database: PrismaClient
     }
     return issues;
   }
+
+export function createTransactionService(configuration: { database: PrismaClient; now?: () => Date }) {
+  const { database } = configuration;
+  function now() { const at = new Date((configuration.now?.() ?? new Date()).getTime()); if (!Number.isFinite(at.getTime())) throw new TransactionError("time", "Use a valid financial-recording clock."); return at; }
+  async function scoped<T>(actor: WorkspaceActor, wid: string, work: (tx: Tx, at: Date) => Promise<T>) {
+    return database.$transaction(async (tx) => { await lockWorkspace(tx, wid); const person = await getVerifiedWorkspaceActor(tx, actor); await getWorkspaceAccess(tx, person, wid); const at = now(); await transactionMutationSource(tx, wid, person.id, at); return work(tx, at); }, { timeout: 30_000 });
+  }
+  const synchronize = synchronizeTransactionSourcesInTransaction;
   async function entry(tx: Tx, actor: WorkspaceActor, wid: string, entryId: string, at: Date, orderReference?: string): Promise<TransactionDetail> {
     const row = await tx.transactionEntry.findFirst({ where: { id: uuid(entryId, "entryId"), workspaceId: wid }, include: transactionEntryInclude });
     if (!row) throw new WorkspaceAccessError(404, "Financial entry not found.");

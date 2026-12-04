@@ -119,6 +119,7 @@ model AdminRoleAudit {
 // The unique owner key preserves PP-002 personal workspace provisioning.
 // Delegated grants belong to a workspace, never to the platform role.
 model Workspace {
+  performanceReviews PerformanceReview[]
   catalogueImpactPreviews CatalogueImpactPreview[]
   digitalFilePacks DigitalFilePack[]
   scheduledListingUpdates ScheduledListingUpdate[]
@@ -481,6 +482,7 @@ model ApprovalNotification {
 }
 
 model Shop {
+  performanceReviews PerformanceReview[]
   digitalFilePacks DigitalFilePack[]
   pilotEvidenceOrigins PilotEvidenceOrigin[]
   transactionFinanceGrants TransactionFinanceGrant[]
@@ -5612,4 +5614,96 @@ model CatalogueImpactEffect {
   @@unique([previewId, kind, sourceId], map: "catalogue_impact_effects_work_key")
   @@index([workspaceId, previewId], map: "catalogue_impact_effects_preview_idx")
   @@map("catalogue_impact_effects")
+}
+
+
+// Monthly reviews retain the exact figures and commentary shared with a merchant.
+model PerformanceReview {
+  id String @id @default(uuid()) @db.Uuid
+  workspaceId String @map("workspace_id")
+  shopId String @map("shop_id")
+  month String @db.VarChar(7)
+  currency String @default("") @db.VarChar(3)
+  timeZone String @map("time_zone") @db.VarChar(64)
+  sourceCutoff DateTime @map("source_cutoff") @db.Timestamptz(6)
+  revision Int @default(1)
+  metrics Json @db.JsonB
+  commentary Json @db.JsonB
+  agreements Json @db.JsonB
+  fingerprint String @db.VarChar(64)
+  lastSharedVersion Int @default(0) @map("last_shared_version")
+  createdById String @map("created_by_id")
+  createdByName String @map("created_by_name")
+  updatedById String @map("updated_by_id")
+  updatedByName String @map("updated_by_name")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  workspace Workspace @relation(fields:[workspaceId],references:[id],onDelete:NoAction,onUpdate:NoAction)
+  shop Shop @relation(fields:[shopId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+  actions PerformanceReviewAction[]
+  versions PerformanceReviewVersion[]
+  events PerformanceReviewEvent[]
+  @@unique([id,workspaceId],map:"performance_reviews_scope_key")
+  @@unique([workspaceId,shopId,month,currency],map:"performance_reviews_period_key")
+  @@index([workspaceId,shopId,month],map:"performance_reviews_period_idx")
+  @@map("performance_reviews")
+}
+model PerformanceReviewAction {
+  id String @id @default(uuid()) @db.Uuid
+  workspaceId String @map("workspace_id")
+  reviewId String @map("review_id") @db.Uuid
+  description String @db.VarChar(2000)
+  ownerId String @map("owner_id")
+  ownerName String @map("owner_name")
+  dueDate DateTime @map("due_date") @db.Date
+  status String @default("open") @db.VarChar(20)
+  createdById String @map("created_by_id")
+  createdByName String @map("created_by_name")
+  updatedById String @map("updated_by_id")
+  updatedByName String @map("updated_by_name")
+  completedAt DateTime? @map("completed_at") @db.Timestamptz(6)
+  completedById String? @map("completed_by_id")
+  completedByName String? @map("completed_by_name")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  review PerformanceReview @relation(fields:[reviewId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+  @@unique([id,workspaceId],map:"performance_review_actions_scope_key")
+  @@index([workspaceId,reviewId,status,dueDate],map:"performance_review_actions_work_idx")
+  @@map("performance_review_actions")
+}
+model PerformanceReviewVersion {
+  id String @id @default(uuid()) @db.Uuid
+  workspaceId String @map("workspace_id")
+  reviewId String @map("review_id") @db.Uuid
+  number Int
+  draftRevision Int @map("draft_revision")
+  sourceCutoff DateTime @map("source_cutoff") @db.Timestamptz(6)
+  snapshot Json @db.JsonB
+  fingerprint String @db.VarChar(64)
+  sharedById String @map("shared_by_id")
+  sharedByName String @map("shared_by_name")
+  sharedAt DateTime @default(now()) @map("shared_at") @db.Timestamptz(6)
+  review PerformanceReview @relation(fields:[reviewId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+  @@unique([id,workspaceId],map:"performance_review_versions_scope_key")
+  @@unique([reviewId,number],map:"performance_review_versions_number_key")
+  @@unique([reviewId,draftRevision],map:"performance_review_versions_revision_key")
+  @@map("performance_review_versions")
+}
+model PerformanceReviewEvent {
+  id String @id @default(uuid()) @db.Uuid
+  workspaceId String @map("workspace_id")
+  reviewId String @map("review_id") @db.Uuid
+  action String @db.VarChar(40)
+  revision Int
+  requestKey String @map("request_key") @db.Uuid
+  requestFingerprint String @map("request_fingerprint") @db.VarChar(64)
+  fingerprint String @db.VarChar(64)
+  actorId String @map("actor_id")
+  actorName String @map("actor_name")
+  details Json @db.JsonB
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  review PerformanceReview @relation(fields:[reviewId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+  @@unique([workspaceId,requestKey],map:"performance_review_events_request_key")
+  @@index([workspaceId,reviewId,createdAt],map:"performance_review_events_history_idx")
+  @@map("performance_review_events")
 }

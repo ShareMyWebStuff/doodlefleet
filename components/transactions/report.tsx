@@ -30,9 +30,11 @@ export function TransactionReportView({ data }: { data: TransactionReport }) {
     <p className="mt-3 font-medium">Active workspace: {data.access.name}</p>
     <p className="mt-2">{selectedShop?.name ?? "All authorised shops"}</p>
     <p className="mt-3 text-sm">Transaction dates from <strong>{range.startDate}</strong> through <strong>{range.endDate}</strong>, inclusive. Reporting time zone: <strong>{range.timeZone}</strong>.</p>
+    {filters.cutoff && <p className="mt-2 text-sm">Source cut-off: <strong>{new Date(filters.cutoff).toISOString()}</strong>. Entries and allocation decisions recorded after this UTC instant are excluded.</p>}
     <p className="mt-2 text-sm text-muted-foreground">A later refund or charge belongs to the period when it occurred. Import dates do not move it into another period.</p>
 
     <form action={base} method="GET" className={artworkCard + " mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3"}>
+      {filters.cutoff && <input type="hidden" name="cutoff" value={filters.cutoff} />}
       <SupplierField label="From date (inclusive)"><input type="date" name="startDate" required defaultValue={filters.startDate} className={supplierField} /></SupplierField>
       <SupplierField label="To date (inclusive)"><input type="date" name="endDate" required defaultValue={filters.endDate} className={supplierField} /></SupplierField>
       <SupplierField label="Shop"><select name="shopId" defaultValue={filters.shopId} className={supplierField}><option value="">All authorised shops</option>{data.shops.map((shop) => <option key={shop.id} value={shop.id}>{shop.name}</option>)}</select></SupplierField>

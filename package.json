@@ -62,7 +62,9 @@
     "demo:digital-file-packs": "node --conditions=react-server --import tsx scripts/demo-digital-file-packs.mjs",
     "verify:digital-file-packs": "node --conditions=react-server --import tsx scripts/verify-digital-file-packs.mjs",
     "demo:catalogue-impact": "node --conditions=react-server --import tsx scripts/demo-catalogue-impact.mjs",
-    "verify:catalogue-impact": "node --conditions=react-server --import tsx scripts/verify-catalogue-impact.mjs"
+    "verify:catalogue-impact": "node --conditions=react-server --import tsx scripts/verify-catalogue-impact.mjs",
+    "demo:performance-review": "node --conditions=react-server --import tsx scripts/demo-performance-review.mjs",
+    "verify:performance-review": "node --conditions=react-server --import tsx scripts/verify-performance-review.mjs"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "3.1183.0",

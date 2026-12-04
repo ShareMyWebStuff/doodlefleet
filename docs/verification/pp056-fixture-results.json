@@ -1,0 +1,22 @@
+{
+  "command": "npm run demo:performance-review",
+  "provider": "fixture",
+  "month": "2026-12",
+  "timeZone": "Europe/London",
+  "estimatedContributionMinor": 2400,
+  "estimatedMarginBps": 6000,
+  "actualContributionMinor": 2200,
+  "actualMarginBps": 5500,
+  "explainedSupplierDifferenceMinor": -200,
+  "orderCountAfterSecondSale": 2,
+  "uncostedSalesAsShared": 1,
+  "sharedVersionOneContributionMinor": 5800,
+  "revisedVersionTwoContributionMinor": 4600,
+  "originalSharedVersionPreserved": true,
+  "namedActionAndDueDatePersisted": true,
+  "sourceCutoffBefore": "2026-12-03T11:01:00.000Z",
+  "sourceCutoffAfter": "2026-12-03T12:00:00.000Z",
+  "lateChargeTransactionDate": "2026-12-03T09:00:00.000Z",
+  "liveProviderRequests": 0,
+  "disposableDatabaseRemoved": true
+}
