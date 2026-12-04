@@ -1,0 +1,23 @@
+{
+  "mode": "fixture",
+  "currency": "GBP",
+  "agreedRevenueMinor": 10000,
+  "hourlyRateMinor": 3000,
+  "routineMinutes": 60,
+  "revisionMinutes": 30,
+  "exceptionMinutes": 30,
+  "totalMinutes": 120,
+  "internalLabourCostMinor": 6000,
+  "labourPercentage": 60,
+  "revisionCount": 1,
+  "editsAndRetriesCountedOnce": true,
+  "merchantInvoiceAndRetailEntriesUnchanged": true,
+  "qualityProcedureVersion": 1,
+  "currentProcedureVersion": 2,
+  "oneAssignedFollowUp": true,
+  "liveExternalRequests": 0,
+  "selectedCoverTaskCount": 1,
+  "unselectedTaskDenied": true,
+  "expiredCoverFormStatus": 403,
+  "independentSecondMerchantGrantRetained": true
+}

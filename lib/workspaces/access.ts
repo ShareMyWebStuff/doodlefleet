@@ -3,6 +3,7 @@ import "server-only";
 import type { Prisma, PrismaClient } from "@/generated/prisma/client";
 import { resolvePersonalWorkspace } from "@/lib/data/workspaces";
 import { assertNotRestoreTarget } from "@/lib/restore/isolation";
+import { activeServiceCover, activeServiceCoverWorkspaceIds } from "@/lib/service-workload/cover-access";
 
 export type WorkspaceActor = {
   id: string;
@@ -13,10 +14,11 @@ export type WorkspaceActor = {
 };
 
 export type WorkspaceMemberRole = "operator" | "reviewer";
-export type WorkspaceRole = "owner" | WorkspaceMemberRole;
+export type WorkspaceRole = "owner" | WorkspaceMemberRole | "cover";
 export type WorkspacePermission = "paid-campaigns:read" | "paid-campaigns:draft" | "paid-campaigns:manage" | "marketing-email:read" | "marketing-email:draft" | "marketing-email:manage" | "product-feeds:read" | "product-feeds:manage" | "social-posts:read" | "social-posts:manage" | "social-posts:authorize" | "content-calendar:read" | "content-calendar:edit" | "brand-guides:read" | "brand-guides:edit" | "brand-guides:authorize" | "read" | "edit" | "manage" | "tasks:read" | "tasks:manage" | "approvals:read" | "approvals:request" | "approvals:authorize" | "briefs:read" | "briefs:edit" | "briefs:work" | "briefs:submit" | "briefs:authorize" | "shop-checklists:read" | "shop-checklists:manage" | "artwork:read" | "artwork:upload" | "artwork:rights" | "artwork:review" | "mockups:read" | "mockups:edit" | "scenes:read" | "scenes:render" | "scenes:approve" | "media:read" | "media:edit" | "media:approve" | "personalisation:read" | "personalisation:edit" | "products:read" | "products:edit" | "suppliers:read" | "suppliers:edit" | "collections:read" | "collections:edit" | "sets:purchase" | "pricing:read" | "pricing:edit" | "pricing:sales";
-export type WorkspaceAccess = { id: string; name: string; ownerId: string; role: WorkspaceRole };
-type AccessDatabase = Pick<Prisma.TransactionClient, "user" | "workspace" | "workspaceMembership">;
+export type WorkspaceCoverScope = { ids: string[]; taskIds: string[]; procedureVersionIds: string[]; expiresAt: string; generation: string };
+export type WorkspaceAccess = { id: string; name: string; ownerId: string; role: WorkspaceRole; cover?: WorkspaceCoverScope };
+type AccessDatabase = Pick<Prisma.TransactionClient, "user" | "workspace" | "workspaceMembership"> & Partial<Pick<Prisma.TransactionClient, "$queryRaw">>;
 
 export class WorkspaceAccessError extends Error {
   constructor(readonly status: number, message: string) {
@@ -53,7 +55,7 @@ function validateWorkspaceId(workspaceId: string) {
   }
 }
 
-export async function listAccessibleWorkspaces(database: PrismaClient, actor: WorkspaceActor): Promise<WorkspaceAccess[]> {
+export async function listAccessibleWorkspaces(database: PrismaClient, actor: WorkspaceActor, options: { at?: Date; includeCover?: boolean } = {}): Promise<WorkspaceAccess[]> {
   const current = await getVerifiedWorkspaceActor(database, actor);
   if (current.role === "seller") await resolvePersonalWorkspace(database, current);
   const workspaces = await database.workspace.findMany({
@@ -66,15 +68,24 @@ export async function listAccessibleWorkspaces(database: PrismaClient, actor: Wo
     select: { id: true, name: true, ownerId: true, memberships: { where: { userId: current.id }, select: { role: true } } },
     orderBy: [{ name: "asc" }, { id: "asc" }],
   });
-  return workspaces.map((workspace) => ({
+  const result: WorkspaceAccess[] = workspaces.map((workspace) => ({
     id: workspace.id, name: workspace.name, ownerId: workspace.ownerId,
     role: workspace.ownerId === current.id && current.role === "seller"
       ? "owner" : workspace.memberships[0].role as WorkspaceMemberRole,
   }));
+  if (options.includeCover) {
+    const at = options.at ?? new Date();
+    for (const workspaceId of await activeServiceCoverWorkspaceIds(database, current.id, at)) {
+      if (result.some(workspace => workspace.id === workspaceId)) continue;
+      try { result.push(await getWorkspaceAccess(database, current, workspaceId, { at, allowCover: true })); }
+      catch (error) { if (!(error instanceof WorkspaceAccessError) || error.status !== 403) throw error; }
+    }
+  }
+  return result.sort((left, right) => left.name.localeCompare(right.name) || left.id.localeCompare(right.id));
 }
 
 // Never cache a grant across requests. Admin is a platform role, not workspace access.
-export async function getWorkspaceAccess(database: AccessDatabase, actor: WorkspaceActor, workspaceId: string): Promise<WorkspaceAccess> {
+export async function getWorkspaceAccess(database: AccessDatabase, actor: WorkspaceActor, workspaceId: string, options: { at?: Date; allowCover?: boolean } = {}): Promise<WorkspaceAccess> {
   validateWorkspaceId(workspaceId);
   const current = await getVerifiedWorkspaceActor(database, actor);
   const workspace = await database.workspace.findUnique({
@@ -86,6 +97,10 @@ export async function getWorkspaceAccess(database: AccessDatabase, actor: Worksp
     where: { workspaceId_userId: { workspaceId, userId: current.id } }, select: { role: true },
   });
   if (!membership || !["operator", "reviewer"].includes(membership.role)) {
+    if (options.allowCover) {
+      const cover = await activeServiceCover(database, current.id, workspaceId, options.at ?? new Date());
+      if (cover) return { ...workspace, role: "cover", cover };
+    }
     throw new WorkspaceAccessError(403, "Workspace access is unavailable.");
   }
   return { ...workspace, role: membership.role as WorkspaceMemberRole };
@@ -99,6 +114,10 @@ export async function lockWorkspace(transaction: Prisma.TransactionClient, works
 // Task evidence and operational notes are a distinct grant from reviewing
 // drafts. Reviewers deliberately retain only the existing draft read access.
 export function assertWorkspacePermission(access: WorkspaceAccess, permission: WorkspacePermission): void {
+  if (access.role === "cover") {
+    if (access.cover && ["tasks:read", "tasks:manage"].includes(permission)) return;
+    throw new WorkspaceAccessError(403, "This timed cover permits only the explicitly handed-over work.");
+  }
   const permitted: Record<WorkspacePermission, readonly WorkspaceRole[]> = {
     "paid-campaigns:read": ["owner", "operator", "reviewer"],
     "paid-campaigns:draft": ["owner", "operator"],
@@ -169,11 +188,12 @@ export async function withWorkspaceAccess<T>(
   workspaceId: string,
   permission: WorkspacePermission,
   callback: (transaction: Prisma.TransactionClient, access: WorkspaceAccess) => Promise<T>,
+  options: { at?: Date; now?: () => Date } = {},
 ): Promise<T> {
   assertVerifiedActor(actor);
   return database.$transaction(async (transaction) => {
     await lockWorkspace(transaction, workspaceId);
-    const access = await getWorkspaceAccess(transaction, actor, workspaceId);
+    const access = await getWorkspaceAccess(transaction, actor, workspaceId, { at: options.now?.() ?? options.at, allowCover: permission === "tasks:read" || permission === "tasks:manage" });
     assertWorkspacePermission(access, permission);
     return callback(transaction, access);
   });

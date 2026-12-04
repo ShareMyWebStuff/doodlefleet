@@ -119,6 +119,15 @@ model AdminRoleAudit {
 // The unique owner key preserves PP-002 personal workspace provisioning.
 // Delegated grants belong to a workspace, never to the platform role.
 model Workspace {
+  workloadEffort ServiceEffort[]
+  workloadRates ServiceInternalRate[]
+  workloadProcedures ServiceProcedure[]
+  workloadQuality ServiceQualityReview[]
+  workloadRevenue ServiceRevenueAllocation[]
+  workloadEvents ServiceWorkloadEvent[]
+  coverLeadGrants WorkspaceCoverLeadGrant[]
+  covers WorkspaceCover[]
+  coverEvents WorkspaceCoverEvent[]
   paidCampaigns PaidCampaign[]
   emailAudiences MarketingEmailAudience[]
   emailSendGrants MarketingEmailSendGrant[]
@@ -277,6 +286,9 @@ model WorkspaceAccessAudit {
 // Tasks retain the workspace, draft and creating actor independently. A grant
 // being revoked must not remove an assignment or its completion/history facts.
 model WorkspaceTask {
+  workloadEffort ServiceEffort[]
+  qualitySubjects ServiceQualityReview[] @relation("QualitySubjectTask")
+  qualityFollowUps ServiceQualityReview[] @relation("QualityFollowUpTask")
   socialComment SocialPostComment?
   brandGuideReview BrandGuideDraftReview?
   serviceDeliveredWork ServiceDeliveredWork[]
@@ -743,6 +755,15 @@ model ProposalAcceptance {
 }
 
 model ServiceEngagement {
+  workloadEffort ServiceEffort[]
+  workloadRates ServiceInternalRate[]
+  workloadProcedures ServiceProcedure[]
+  workloadQuality ServiceQualityReview[]
+  workloadRevenue ServiceRevenueAllocation[]
+  workloadEvents ServiceWorkloadEvent[]
+  coverLeadGrants WorkspaceCoverLeadGrant[]
+  covers WorkspaceCover[]
+  coverEvents WorkspaceCoverEvent[]
   invoices ServiceInvoice[]
   deliveredWork ServiceDeliveredWork[]
   id             String @id @default(uuid())
@@ -6851,4 +6872,229 @@ model PaidCampaignEvent {
  campaign PaidCampaign? @relation(fields:[campaignId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
  @@unique([workspaceId,requestKey],map:"paid_campaign_events_request_key")
  @@map("paid_campaign_events")
+}
+
+
+// PP057: internal service effort and rates are separate from merchant trading.
+model ServiceEffort {
+  id String @id @default(uuid()) @db.Uuid
+  engagementId String @map("engagement_id")
+  workspaceId String @map("workspace_id")
+  taskId String @map("task_id")
+  operatorId String @map("operator_id")
+  operatorName String @map("operator_name")
+  reference String @db.VarChar(160)
+  referenceKey String @map("reference_key") @db.VarChar(160)
+  currentRevision Int @default(1) @map("current_revision")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  engagement ServiceEngagement @relation(fields:[engagementId],references:[id],onDelete:NoAction,onUpdate:NoAction)
+  workspace Workspace @relation(fields:[workspaceId],references:[id],onDelete:NoAction,onUpdate:NoAction)
+  task WorkspaceTask @relation(fields:[taskId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+  revisions ServiceEffortRevision[]
+  @@unique([id,engagementId,workspaceId],map:"service_effort_scope_key")
+  @@unique([engagementId,operatorId,referenceKey],map:"service_effort_operator_reference_key")
+  @@index([workspaceId,operatorId],map:"service_effort_operator_idx")
+  @@map("service_effort")
+}
+model ServiceEffortRevision {
+  id String @id @default(uuid()) @db.Uuid
+  effortId String @map("effort_id") @db.Uuid
+  engagementId String @map("engagement_id")
+  workspaceId String @map("workspace_id")
+  number Int
+  workDate DateTime @map("work_date") @db.Date
+  minutes Int
+  activity String @db.VarChar(16)
+  revisionCount Int @default(0) @map("revision_count")
+  notes String @db.VarChar(4000)
+  voided Boolean @default(false)
+  actorId String @map("actor_id")
+  actorName String @map("actor_name")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  effort ServiceEffort @relation(fields:[effortId,engagementId,workspaceId],references:[id,engagementId,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+  @@unique([effortId,number],map:"service_effort_revisions_number_key")
+  @@index([engagementId,workDate,createdAt],map:"service_effort_revisions_date_idx")
+  @@map("service_effort_revisions")
+}
+model ServiceInternalRate {
+  id String @id @default(uuid()) @db.Uuid
+  engagementId String @map("engagement_id")
+  workspaceId String @map("workspace_id")
+  operatorId String @map("operator_id")
+  operatorName String @map("operator_name")
+  currency String @db.VarChar(3)
+  hourlyMinor Int @map("hourly_minor")
+  effectiveFrom DateTime @map("effective_from") @db.Date
+  reference String @db.VarChar(160)
+  createdById String @map("created_by_id")
+  createdByName String @map("created_by_name")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  engagement ServiceEngagement @relation(fields:[engagementId],references:[id],onDelete:NoAction,onUpdate:NoAction)
+  workspace Workspace @relation(fields:[workspaceId],references:[id],onDelete:NoAction,onUpdate:NoAction)
+  @@unique([engagementId,operatorId,currency,effectiveFrom],map:"service_internal_rates_effective_key")
+  @@index([engagementId,currency,effectiveFrom],map:"service_internal_rates_date_idx")
+  @@map("service_internal_rates")
+}
+model ServiceProcedure {
+  id String @id @default(uuid()) @db.Uuid
+  engagementId String @map("engagement_id")
+  workspaceId String @map("workspace_id")
+  title String @db.VarChar(200)
+  currentVersion Int @default(1) @map("current_version")
+  creatorId String @map("creator_id")
+  creatorName String @map("creator_name")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  engagement ServiceEngagement @relation(fields:[engagementId],references:[id],onDelete:NoAction,onUpdate:NoAction)
+  workspace Workspace @relation(fields:[workspaceId],references:[id],onDelete:NoAction,onUpdate:NoAction)
+  versions ServiceProcedureVersion[]
+  @@unique([id,engagementId,workspaceId],map:"service_procedures_scope_key")
+  @@index([workspaceId,updatedAt],map:"service_procedures_date_idx")
+  @@map("service_procedures")
+}
+model ServiceProcedureVersion {
+  id String @id @default(uuid()) @db.Uuid
+  procedureId String @map("procedure_id") @db.Uuid
+  engagementId String @map("engagement_id")
+  workspaceId String @map("workspace_id")
+  number Int
+  title String @db.VarChar(200)
+  content String @db.VarChar(20000)
+  changeSummary String @map("change_summary") @db.VarChar(2000)
+  actorId String @map("actor_id")
+  actorName String @map("actor_name")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  procedure ServiceProcedure @relation(fields:[procedureId,engagementId,workspaceId],references:[id,engagementId,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+  reviews ServiceQualityReview[]
+  @@unique([id,workspaceId],map:"service_procedure_versions_scope_key")
+  @@unique([procedureId,number],map:"service_procedure_versions_number_key")
+  @@map("service_procedure_versions")
+}
+model ServiceQualityReview {
+  id String @id @default(uuid()) @db.Uuid
+  engagementId String @map("engagement_id")
+  workspaceId String @map("workspace_id")
+  procedureVersionId String? @map("procedure_version_id") @db.Uuid
+  taskId String? @map("task_id")
+  reviewedDate DateTime @map("reviewed_date") @db.Date
+  outcome String @db.VarChar(16)
+  findings String @db.VarChar(4000)
+  reviewerId String @map("reviewer_id")
+  reviewerName String @map("reviewer_name")
+  followUpOwnerId String? @map("follow_up_owner_id")
+  followUpDueDate DateTime? @map("follow_up_due_date") @db.Date
+  followUpAction String? @map("follow_up_action") @db.VarChar(2000)
+  followUpTaskId String? @map("follow_up_task_id")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  engagement ServiceEngagement @relation(fields:[engagementId],references:[id],onDelete:NoAction,onUpdate:NoAction)
+  workspace Workspace @relation(fields:[workspaceId],references:[id],onDelete:NoAction,onUpdate:NoAction)
+  procedureVersion ServiceProcedureVersion? @relation(fields:[procedureVersionId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+  task WorkspaceTask? @relation("QualitySubjectTask",fields:[taskId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+  followUpTask WorkspaceTask? @relation("QualityFollowUpTask",fields:[followUpTaskId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+  @@index([workspaceId,reviewedDate],map:"service_quality_reviews_date_idx")
+  @@map("service_quality_reviews")
+}
+model ServiceRevenueAllocation {
+  id String @id @default(uuid()) @db.Uuid
+  engagementId String @map("engagement_id")
+  workspaceId String @map("workspace_id")
+  agreementVersion Int @map("agreement_version")
+  periodStart DateTime @map("period_start") @db.Date
+  periodEnd DateTime @map("period_end") @db.Date
+  amountMinor Int @map("amount_minor")
+  currency String @db.VarChar(3)
+  divisor Int
+  reference String @db.VarChar(160)
+  referenceKey String @map("reference_key") @db.VarChar(160)
+  evidence String @db.VarChar(4000)
+  actorId String @map("actor_id")
+  actorName String @map("actor_name")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  engagement ServiceEngagement @relation(fields:[engagementId],references:[id],onDelete:NoAction,onUpdate:NoAction)
+  workspace Workspace @relation(fields:[workspaceId],references:[id],onDelete:NoAction,onUpdate:NoAction)
+  @@unique([engagementId,referenceKey],map:"service_revenue_allocations_reference_key")
+  @@index([engagementId,periodStart,periodEnd],map:"service_revenue_allocations_date_idx")
+  @@map("service_revenue_allocations")
+}
+model ServiceWorkloadEvent {
+  id String @id @default(uuid()) @db.Uuid
+  engagementId String @map("engagement_id")
+  workspaceId String @map("workspace_id")
+  action String @db.VarChar(48)
+  subjectId String @map("subject_id") @db.VarChar(200)
+  version Int?
+  requestKey String @map("request_key") @db.Uuid
+  fingerprint String @db.VarChar(64)
+  actorId String @map("actor_id")
+  actorName String @map("actor_name")
+  outcome String @default("confirmed") @db.VarChar(16)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  engagement ServiceEngagement @relation(fields:[engagementId],references:[id],onDelete:NoAction,onUpdate:NoAction)
+  workspace Workspace @relation(fields:[workspaceId],references:[id],onDelete:NoAction,onUpdate:NoAction)
+  @@unique([engagementId,requestKey],map:"service_workload_events_request_key")
+  @@map("service_workload_events")
+}
+model WorkspaceCoverLeadGrant {
+  id String @id @default(uuid()) @db.Uuid
+  workspaceId String @map("workspace_id")
+  engagementId String @map("engagement_id")
+  userId String @map("user_id")
+  taskIds Json @map("task_ids") @db.JsonB
+  procedureVersionIds Json @map("procedure_version_ids") @db.JsonB
+  expiresAt DateTime @map("expires_at") @db.Timestamptz(6)
+  revokedAt DateTime? @map("revoked_at") @db.Timestamptz(6)
+  grantedById String @map("granted_by_id")
+  grantedByName String @map("granted_by_name")
+  requestKey String @map("request_key") @db.Uuid
+  fingerprint String @db.VarChar(64)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  workspace Workspace @relation(fields:[workspaceId],references:[id],onDelete:NoAction,onUpdate:NoAction)
+  engagement ServiceEngagement @relation(fields:[engagementId],references:[id],onDelete:NoAction,onUpdate:NoAction)
+  covers WorkspaceCover[]
+  @@unique([workspaceId,requestKey],map:"workspace_cover_lead_grants_request_key")
+  @@map("workspace_cover_lead_grants")
+}
+model WorkspaceCover {
+  id String @id @default(uuid()) @db.Uuid
+  workspaceId String @map("workspace_id")
+  engagementId String @map("engagement_id")
+  leadGrantId String? @map("lead_grant_id") @db.Uuid
+  operatorId String @map("operator_id")
+  creatorId String @map("creator_id")
+  creatorName String @map("creator_name")
+  startsAt DateTime @map("starts_at") @db.Timestamptz(6)
+  endsAt DateTime @map("ends_at") @db.Timestamptz(6)
+  revokedAt DateTime? @map("revoked_at") @db.Timestamptz(6)
+  reason String @db.VarChar(2000)
+  taskIds Json @map("task_ids") @db.JsonB
+  procedureVersionIds Json @map("procedure_version_ids") @db.JsonB
+  handover Json @db.JsonB
+  requestKey String @map("request_key") @db.Uuid
+  fingerprint String @db.VarChar(64)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  workspace Workspace @relation(fields:[workspaceId],references:[id],onDelete:NoAction,onUpdate:NoAction)
+  engagement ServiceEngagement @relation(fields:[engagementId],references:[id],onDelete:NoAction,onUpdate:NoAction)
+  leadGrant WorkspaceCoverLeadGrant? @relation(fields:[leadGrantId],references:[id],onDelete:NoAction,onUpdate:NoAction)
+  @@unique([workspaceId,requestKey],map:"workspace_covers_request_key")
+  @@index([workspaceId,operatorId,startsAt,endsAt],map:"workspace_covers_access_idx")
+  @@map("workspace_covers")
+}
+model WorkspaceCoverEvent {
+  id String @id @default(uuid()) @db.Uuid
+  workspaceId String @map("workspace_id")
+  engagementId String @map("engagement_id")
+  coverId String? @map("cover_id") @db.Uuid
+  leadGrantId String? @map("lead_grant_id") @db.Uuid
+  action String @db.VarChar(48)
+  actorId String @map("actor_id")
+  actorName String @map("actor_name")
+  requestKey String @map("request_key") @db.Uuid
+  fingerprint String @db.VarChar(64)
+  details Json @db.JsonB
+  outcome String @default("confirmed") @db.VarChar(16)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  workspace Workspace @relation(fields:[workspaceId],references:[id],onDelete:NoAction,onUpdate:NoAction)
+  engagement ServiceEngagement @relation(fields:[engagementId],references:[id],onDelete:NoAction,onUpdate:NoAction)
+  @@unique([workspaceId,requestKey],map:"workspace_cover_events_request_key")
+  @@map("workspace_cover_events")
 }

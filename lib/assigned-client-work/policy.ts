@@ -47,6 +47,7 @@ export type AssignedWorkRow = {
 export type AssignedWorkExport = { id: string; createdAt: Date; expiresAt: Date; rowCount: number; merchantCount: number; downloadHref: string };
 export type AssignedWorkList = {
   filters: AssignedWorkFilters; rows: AssignedWorkRow[]; totalCount: number; filteredCount: number; pageCount: number; pageSize: number;
+  canExport: boolean;
   counts: { total: number; open: number; overdue: number; waiting: number; completed: number };
   merchants: { id: string; name: string }[]; assignees: { id: string; name: string }[]; statuses: string[]; exports: AssignedWorkExport[];
 };

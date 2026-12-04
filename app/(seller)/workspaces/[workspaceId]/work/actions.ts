@@ -67,11 +67,11 @@ export async function saveTask(_previous: TaskFormState, data: FormData): Promis
     const { user } = await requireSession();
     await createTaskRepository(getDatabase()).update(user, workspaceId, id, {
       version: Number(data.get("version")),
-      title: data.get("title"),
+      ...(data.has("title") ? { title: data.get("title"),
       expectedEvidence: data.get("expectedEvidence"),
       evidenceRequired: data.get("evidenceRequired") === "on",
       assigneeId: data.get("assigneeId") || null,
-      dueDate: data.get("dueDate") || null,
+      dueDate: data.get("dueDate") || null } : {}),
       status: data.get("status"),
       nextAction: data.get("nextAction") || null,
     });

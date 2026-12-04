@@ -16,7 +16,7 @@ import { getServicePlanService } from "@/lib/service-plans/runtime";
 
 async function SellerLayoutContent({ children }: { children: React.ReactNode }) {
   const { user } = await requireWorkspacePageSession();
-  const workspaces = await listAccessibleWorkspaces(getDatabase(), user);
+  const workspaces = await listAccessibleWorkspaces(getDatabase(), user, { includeCover: true });
   const workspaceRoles = Object.fromEntries(workspaces.map(({ id, role }) => [id, role]));
   const intakeAccess = await hasIntakePermission(getDatabase(), user);
   const handoverWorkspaceIds = await getHandoverService().navigation(user);

@@ -13,7 +13,7 @@ import { assignedWorkCompleted, assignedWorkOverdue, type AssignedWorkFilters, t
 
 export const assignedHash = (value: unknown) => createHash("sha256").update(JSON.stringify(value)).digest("hex");
 export const assignedJson = (value: unknown): Prisma.InputJsonValue => JSON.parse(JSON.stringify(value)) as Prisma.InputJsonValue;
-export function membershipBinding(scope: AssignedMerchantAccess) { return { workspaceId: scope.access.id, role: scope.access.role, membershipCreatedAt: scope.membershipCreatedAt, membershipAuditId: scope.membershipAuditId }; }
+export function membershipBinding(scope: AssignedMerchantAccess) { return { workspaceId: scope.access.id, role: scope.access.role, membershipCreatedAt: scope.membershipCreatedAt, membershipAuditId: scope.membershipAuditId, ...(scope.coverGeneration ? { coverGeneration: scope.coverGeneration } : {}) }; }
 
 /** Source adapters reuse the merchant queues' exact item guards. Titles and
  * next actions reach aggregation only after that record is readable. */
@@ -21,7 +21,7 @@ export async function assignedRows(tx: Prisma.TransactionClient, actor: Workspac
   const rows: AssignedWorkRow[] = [];
   for (const scope of scopes) {
     const { access, merchantName } = scope, binding = membershipBinding(scope), base = `/workspaces/${access.id}`;
-    if (access.role === "operator") {
+    if (access.role === "operator" || access.role === "cover") {
       const tasks = await listWorkspaceTasksInTransaction(tx, access, actor, at);
       for (const task of tasks) {
         if (task.approvalRequest) continue; // Canonical approval row below.
@@ -30,9 +30,10 @@ export async function assignedRows(tx: Prisma.TransactionClient, actor: Workspac
           try { extra = { caseGrantId: (await getCustomerCaseAccess(tx, actor, access.id, task.customerCase.shopId, at)).grantId }; }
           catch (error) { if (error instanceof WorkspaceAccessError) continue; throw error; }
         }
-        rows.push({ id: `task:${task.id}`, sourceId: task.id, workspaceId: access.id, merchantName, kind: "task", title: task.title, status: task.status, dueDate: task.dueDate, assignee: task.assigneeEligible ? task.assignee : null, nextAction: task.needsReassignment ? "Reassign this work to an active authorised person." : task.nextAction ?? (task.status === "completed" ? "View the retained completion evidence." : task.customerCase ? "Open the linked customer case for the next permitted action." : "Complete the work and record the expected evidence."), href: `${base}/work/${task.id}`, canAct: task.kind === "checklist" && task.status !== "completed", updatedAt: task.updatedAt, scopeFingerprint: assignedHash({ ...binding, extra }) });
+        rows.push({ id: `task:${task.id}`, sourceId: task.id, workspaceId: access.id, merchantName, kind: "task", title: task.title, status: task.status, dueDate: task.dueDate, assignee: task.assigneeEligible ? task.assignee : null, nextAction: task.needsReassignment ? "Reassign this work to an active authorised person." : task.nextAction ?? (task.status === "completed" ? "View the retained completion evidence." : task.customerCase ? "Open the linked customer case for the next permitted action." : "Complete the work and record the expected evidence."), href: `${base}/work/${task.id}`, canAct: ["checklist", "service_quality"].includes(task.kind) && task.status !== "completed", updatedAt: task.updatedAt, scopeFingerprint: assignedHash({ ...binding, extra }) });
       }
     }
+    if (access.role === "cover") continue;
     const approvals = await listWorkspaceApprovalsInTransaction(tx, access, actor, { view: "all" });
     for (const request of approvals) {
       let canAct = request.canDecide, extra: unknown = access.role === "reviewer" ? { approverId: request.approver.id, authorizedById: request.authorizedById, authorizedAt: request.authorizedAt?.toISOString() ?? null } : null;

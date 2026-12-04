@@ -3,11 +3,12 @@ import "server-only";
 import { assertSocialTaskAccess, socialTaskAssignees, visibleSocialTaskIds } from "@/lib/social-posts/access";
 import { assertPaidCampaignTaskAccess, paidCampaignTaskAssignees, visiblePaidCampaignTaskIds } from "@/lib/paid-campaigns/access";
 import { visibleCustomerCaseTaskIds } from "@/lib/customer-cases/tasks";
+import { activeServiceCover, assertCoverTaskScope } from "@/lib/service-workload/cover-access";
 import { casePeople } from "@/lib/customer-cases/data";
 import type { Prisma, PrismaClient } from "@/generated/prisma/client";
 import { assertWorkspacePermission, WorkspaceAccessError, withWorkspaceAccess, type WorkspaceAccess, type WorkspaceActor } from "@/lib/workspaces/access";
 import {
-  PAID_CAMPAIGN_TASK_KIND, readPaidCampaignWorkContext, SOCIAL_COMMENT_TASK_KIND, readSocialPostWorkContext, CHECKLIST_ITEMS, CATALOGUE_IMPACT_TASK_KIND, readCatalogueImpactWorkContext, CUSTOMER_CASE_TASK_KIND, readCustomerCaseWorkContext, LAUNCH_TASK_KIND, ORDER_HOLD_TASK_KIND, OWNER_ONLY_TASK_KINDS, isOwnerOnlyTaskKind, readOrderHoldWorkContext, TASK_STATUSES, TaskPolicyError, isTaskOverdue, parseTaskFilters, readLaunchWorkContext, validateTaskDate,
+  SERVICE_QUALITY_TASK_KIND, readServiceQualityWorkContext, PAID_CAMPAIGN_TASK_KIND, readPaidCampaignWorkContext, SOCIAL_COMMENT_TASK_KIND, readSocialPostWorkContext, CHECKLIST_ITEMS, CATALOGUE_IMPACT_TASK_KIND, readCatalogueImpactWorkContext, CUSTOMER_CASE_TASK_KIND, readCustomerCaseWorkContext, LAUNCH_TASK_KIND, ORDER_HOLD_TASK_KIND, OWNER_ONLY_TASK_KINDS, isOwnerOnlyTaskKind, readOrderHoldWorkContext, TASK_STATUSES, TaskPolicyError, isTaskOverdue, parseTaskFilters, readLaunchWorkContext, validateTaskDate,
   type LaunchWorkContext, type OrderHoldWorkContext, type TaskStatus,
 } from "@/lib/workspaces/task-policy";
 import { PRIVATE_APPROVAL_SUBJECTS, type ApprovalStatus } from "@/lib/workspaces/approval-policy";
@@ -39,8 +40,9 @@ export type TaskRecord = Omit<StoredTask, "dueDate" | "status" | "listing" | "ki
   assigneeEligible: boolean;
   needsReassignment: boolean;
   listing: StoredTask["listing"] | null;
-  kind: "checklist" | "approval" | "launch_checklist" | "order_hold" | "customer_case" | "catalogue_impact" | "social_comment" | "paid_review";
+  kind: "checklist" | "approval" | "launch_checklist" | "order_hold" | "customer_case" | "catalogue_impact" | "social_comment" | "paid_review" | "service_quality";
   paidCampaign: ReturnType<typeof readPaidCampaignWorkContext>;
+  serviceQuality: ReturnType<typeof readServiceQualityWorkContext>;
   socialPost: ReturnType<typeof readSocialPostWorkContext>;
   catalogueImpact?: ReturnType<typeof readCatalogueImpactWorkContext>;
   customerCase:ReturnType<typeof readCustomerCaseWorkContext>;
@@ -128,8 +130,27 @@ async function validAssignee(transaction: Prisma.TransactionClient, access: Work
   return value;
 }
 
-async function storedTask(transaction: Prisma.TransactionClient, workspaceId: string, id: string): Promise<StoredTask> {
+async function storedTask(transaction: Prisma.TransactionClient, workspaceId: string, id: string, access?: WorkspaceAccess, actor?: WorkspaceActor, at = new Date()): Promise<StoredTask> {
   if (typeof id !== "string" || !id || id.length > 200) throw new WorkspaceAccessError(404, "Task not found.");
+  if (access?.role === "cover") {
+    if (!actor) throw new WorkspaceAccessError(403, "A current cover identity is required.");
+    await assertCoverTaskScope(transaction, access, actor, id, at);
+    const covered = await transaction.workspaceTask.findFirst({
+      where: { id, workspaceId, kind: { in: ["checklist", SERVICE_QUALITY_TASK_KIND] }, approvalRequest: null, briefIssue: null, brandGuideReview: null },
+      select: { ...taskSelect, listing: false, approvalRequest: false, briefIssue: false, brandGuideReview: false },
+    });
+    if (!covered) throw new WorkspaceAccessError(404, "Covered task not found.");
+    let qualityContext: ReturnType<typeof readServiceQualityWorkContext> = null;
+    if (covered.kind === SERVICE_QUALITY_TASK_KIND) {
+      const scope = await activeServiceCover(transaction, actor.id, workspaceId, at);
+      const review = await transaction.serviceQualityReview.findFirst({ where: { workspaceId, followUpTaskId: id, procedureVersionId: { in: scope?.procedureVersionIds ?? [] } }, select: { id: true, engagementId: true, procedureVersionId: true } });
+      if (!review) throw new WorkspaceAccessError(403, "This quality follow-up also requires its exact procedure version in your current cover.");
+      qualityContext = readServiceQualityWorkContext({ engagementId: review.engagementId, reviewId: review.id, procedureVersionId: review.procedureVersionId });
+    }
+    // Exact work permission does not expose its draft, brief, approval or
+    // related private workflow, even through event payloads or record IDs.
+    return { ...covered, listingId: null, listing: null, approvalRequest: null, briefIssue: null, brandGuideReview: null, events: covered.events.map(event => ({ ...event, details: qualityContext && event.event === "created" ? { serviceQualityContext: qualityContext } : {} })) };
+  }
   const task = await transaction.workspaceTask.findFirst({ where: { id, workspaceId }, select: taskSelect });
   if (!task) throw new WorkspaceAccessError(404, "Task not found.");
   return task;
@@ -142,6 +163,7 @@ function taskRecord(task: StoredTask, eligibleIds: ReadonlySet<string>): TaskRec
     listing: task.listing?.status === "draft" ? task.listing : null,
     kind: task.kind as TaskRecord["kind"],
     paidCampaign: task.kind === PAID_CAMPAIGN_TASK_KIND ? task.events.map(event => readPaidCampaignWorkContext((event.details as Record<string, unknown> | null)?.paidCampaignContext, task.workspaceId)).find(context => context !== null) ?? null : null,
+    serviceQuality: task.kind === SERVICE_QUALITY_TASK_KIND ? task.events.map(event => readServiceQualityWorkContext((event.details as Record<string, unknown> | null)?.serviceQualityContext)).find(context => context !== null) ?? null : null,
     socialPost: task.kind === SOCIAL_COMMENT_TASK_KIND ? task.events.map((event) => readSocialPostWorkContext((event.details as Record<string, unknown> | null)?.socialPostContext, task.workspaceId)).find((context) => context !== null) ?? null : null,
     catalogueImpact: task.kind === CATALOGUE_IMPACT_TASK_KIND ? task.events.map((event) => readCatalogueImpactWorkContext((event.details as Record<string, unknown> | null)?.catalogueImpactContext, task.workspaceId)).find((context) => context !== null) ?? null : null,
     customerCase: task.kind===CUSTOMER_CASE_TASK_KIND?task.events.map((event)=>readCustomerCaseWorkContext((event.details as Record<string,unknown>|null)?.caseContext,task.workspaceId)).find((context)=>context!==null)??null:null,
@@ -160,6 +182,11 @@ function assertChecklistTask(task: StoredTask) {
 }
 
 async function recordFor(transaction: Prisma.TransactionClient, access: WorkspaceAccess, task: StoredTask, actor?:WorkspaceActor, at=new Date()): Promise<TaskRecord> {
+  if (access.role === "cover") {
+    if (!actor || !["checklist", SERVICE_QUALITY_TASK_KIND].includes(task.kind)) throw new WorkspaceAccessError(403, "This cover permits only the selected checklist work.");
+    await assertCoverTaskScope(transaction, access, actor, task.id, at);
+    return taskRecord(task, new Set((await eligibleAssignees(transaction, access)).map(person => person.id)));
+  }
   if (task.kind === PAID_CAMPAIGN_TASK_KIND) {
     if (!actor) throw new WorkspaceAccessError(404, "Task not found.");
     await assertPaidCampaignTaskAccess(transaction, access.id, actor, task.id, at);
@@ -203,6 +230,7 @@ export async function createWorkspaceTaskInTransaction(
   transaction: Prisma.TransactionClient, access: WorkspaceAccess, actor: WorkspaceActor, input: unknown,
   config: { now?: () => Date; initialNextAction?: string; initialStatus?: string } = {},
 ): Promise<TaskRecord> {
+  if (access.role === "cover") throw new WorkspaceAccessError(403, "Timed cover cannot create work or extend its selected scope.");
   assertWorkspacePermission(access, "tasks:manage");
   const workspaceId = access.id;
   const fields = inputFields(input, ["checklistSourceId", "title", "expectedEvidence", "evidenceRequired", "dueDate", "assigneeId", "listingId"]);
@@ -239,6 +267,16 @@ export async function createWorkspaceTaskInTransaction(
 // The cross-client desk and merchant queue share the same record visibility.
 export async function listWorkspaceTasksInTransaction(transaction: Prisma.TransactionClient, access: WorkspaceAccess, actor: WorkspaceActor, at: Date): Promise<TaskRecord[]> {
   assertWorkspacePermission(access, "tasks:read");
+  if (access.role === "cover") {
+    const current = await activeServiceCover(transaction, actor.id, access.id, at);
+    if (!current) throw new WorkspaceAccessError(403, "This timed cover has expired or been revoked.");
+    const tasks: TaskRecord[] = [];
+    for (const id of current.taskIds) {
+      try { tasks.push(await recordFor(transaction, access, await storedTask(transaction, access.id, id, access, actor, at), actor, at)); }
+      catch (error) { if (!(error instanceof WorkspaceAccessError) || error.status !== 404) throw error; }
+    }
+    return tasks;
+  }
   const workspaceId = access.id, eligible = new Set((await eligibleAssignees(transaction, access)).map((person) => person.id));
   const caseTaskIds = access.role === "operator" ? await visibleCustomerCaseTaskIds(transaction, workspaceId, actor, at) : [];
   const socialTaskIds = access.role === "operator" ? await visibleSocialTaskIds(transaction, workspaceId, actor, at) : [];
@@ -249,6 +287,11 @@ export async function listWorkspaceTasksInTransaction(transaction: Prisma.Transa
   return tasks;
 }
 
+export async function assertWorkspaceTaskReadInTransaction(transaction: Prisma.TransactionClient, access: WorkspaceAccess, actor: WorkspaceActor, taskId: string, at: Date) {
+  assertWorkspacePermission(access, "tasks:read");
+  return recordFor(transaction, access, await storedTask(transaction, access.id, taskId, access, actor, at), actor, at);
+}
+
 export function createTaskRepository(database: PrismaClient, config: { now?: () => Date } = {}) {
   const clock = config.now ?? (() => new Date());
   function now() {
@@ -256,19 +299,20 @@ export function createTaskRepository(database: PrismaClient, config: { now?: () 
     if (!Number.isFinite(at.getTime())) throw new WorkspaceAccessError(400, "A valid server date is required.");
     return at;
   }
+  const scoped = <T>(actor: WorkspaceActor, workspaceId: string, permission: "tasks:read" | "tasks:manage", callback: (transaction: Prisma.TransactionClient, access: WorkspaceAccess) => Promise<T>) => withWorkspaceAccess(database, actor, workspaceId, permission, callback, { now });
 
   return {
     options(actor: WorkspaceActor, workspaceId: string, taskId?: string) {
-      return withWorkspaceAccess(database, actor, workspaceId, "tasks:read", async (transaction, access) => {
+      return scoped(actor, workspaceId, "tasks:read", async (transaction, access) => {
         let assignees = await eligibleAssignees(transaction, access);
-        if (taskId) { const task = await storedTask(transaction, workspaceId, taskId); if (task.kind === SOCIAL_COMMENT_TASK_KIND) { await assertSocialTaskAccess(transaction, workspaceId, actor, task.id, now()); assignees = await socialTaskAssignees(transaction, workspaceId, task.id, now()); } if (task.kind === PAID_CAMPAIGN_TASK_KIND) { await assertPaidCampaignTaskAccess(transaction, workspaceId, actor, task.id, now()); assignees = await paidCampaignTaskAssignees(transaction, workspaceId, task.id, now()); } }
-        const drafts = await transaction.listing.findMany({ where: { workspaceId, status: "draft" }, select: { id: true, title: true }, orderBy: [{ title: "asc" }, { id: "asc" }] });
+        if (taskId) { const task = await storedTask(transaction, workspaceId, taskId, access, actor, now()); if (task.kind === SOCIAL_COMMENT_TASK_KIND) { await assertSocialTaskAccess(transaction, workspaceId, actor, task.id, now()); assignees = await socialTaskAssignees(transaction, workspaceId, task.id, now()); } if (task.kind === PAID_CAMPAIGN_TASK_KIND) { await assertPaidCampaignTaskAccess(transaction, workspaceId, actor, task.id, now()); assignees = await paidCampaignTaskAssignees(transaction, workspaceId, task.id, now()); } }
+        const drafts = access.role === "cover" ? [] : await transaction.listing.findMany({ where: { workspaceId, status: "draft" }, select: { id: true, title: true }, orderBy: [{ title: "asc" }, { id: "asc" }] });
         return { access, assignees, drafts };
       });
     },
 
     list(actor: WorkspaceActor, workspaceId: string, input?: unknown) {
-      return withWorkspaceAccess(database, actor, workspaceId, "tasks:read", async (transaction, access) => {
+      return scoped(actor, workspaceId, "tasks:read", async (transaction, access) => {
         let filters;
         try { filters = parseTaskFilters(input); }
         catch (error) {
@@ -294,17 +338,18 @@ export function createTaskRepository(database: PrismaClient, config: { now?: () 
     },
 
     get(actor: WorkspaceActor, workspaceId: string, id: string): Promise<TaskRecord> {
-      return withWorkspaceAccess(database, actor, workspaceId, "tasks:read", async (transaction, access) => recordFor(transaction, access, await storedTask(transaction, workspaceId, id),actor,now()));
+      return scoped(actor, workspaceId, "tasks:read", async (transaction, access) => recordFor(transaction, access, await storedTask(transaction, workspaceId, id, access, actor, now()),actor,now()));
     },
 
     create(actor: WorkspaceActor, workspaceId: string, input: unknown): Promise<TaskRecord> {
-      return withWorkspaceAccess(database, actor, workspaceId, "tasks:manage", (transaction, access) => createWorkspaceTaskInTransaction(transaction, access, actor, input, { now }));
+      return scoped(actor, workspaceId, "tasks:manage", (transaction, access) => createWorkspaceTaskInTransaction(transaction, access, actor, input, { now }));
     },
 
     update(actor: WorkspaceActor, workspaceId: string, id: string, input: unknown): Promise<TaskRecord> {
-      return withWorkspaceAccess(database, actor, workspaceId, "tasks:manage", async (transaction, access) => {
+      return scoped(actor, workspaceId, "tasks:manage", async (transaction, access) => {
         const fields = inputFields(input, ["version", "title", "expectedEvidence", "evidenceRequired", "dueDate", "assigneeId", "status", "nextAction"]);
-        const task = await storedTask(transaction, workspaceId, id);
+        const task = await storedTask(transaction, workspaceId, id, access, actor, now());
+        if (access.role === "cover" && Object.keys(fields).some(field => !["version", "status", "nextAction"].includes(field))) throw new WorkspaceAccessError(403, "Timed cover may record progress and the next action; ownership, due dates and the work definition remain with the merchant.");
         if (task.kind === SOCIAL_COMMENT_TASK_KIND) await assertSocialTaskAccess(transaction, workspaceId, actor, id, now());
         if (task.kind === PAID_CAMPAIGN_TASK_KIND) await assertPaidCampaignTaskAccess(transaction, workspaceId, actor, id, now());
         assertChecklistTask(task);
@@ -350,14 +395,14 @@ export function createTaskRepository(database: PrismaClient, config: { now?: () 
         if (patch.status !== undefined && patch.status !== task.status) {
           await appendEvent(transaction, id, person, "status_changed", { from: task.status, to: patch.status, nextAction: patch.nextAction === undefined ? task.nextAction : patch.nextAction }, at);
         }
-        return recordFor(transaction, access, await storedTask(transaction, workspaceId, id),actor,now());
+        return recordFor(transaction, access, await storedTask(transaction, workspaceId, id, access, actor, now()),actor,now());
       });
     },
 
     complete(actor: WorkspaceActor, workspaceId: string, id: string, input: unknown): Promise<TaskRecord> {
-      return withWorkspaceAccess(database, actor, workspaceId, "tasks:manage", async (transaction, access) => {
+      return scoped(actor, workspaceId, "tasks:manage", async (transaction, access) => {
         const fields = inputFields(input, ["version", "evidence"]);
-        const task = await storedTask(transaction, workspaceId, id);
+        const task = await storedTask(transaction, workspaceId, id, access, actor, now());
         if (task.kind === SOCIAL_COMMENT_TASK_KIND) await assertSocialTaskAccess(transaction, workspaceId, actor, id, now());
         if (task.kind === PAID_CAMPAIGN_TASK_KIND) await assertPaidCampaignTaskAccess(transaction, workspaceId, actor, id, now());
         if (task.kind === PAID_CAMPAIGN_TASK_KIND) throw new WorkspaceAccessError(403, "Open the linked paid campaign and resolve its source review condition. Ordinary task completion cannot dismiss an unresolved spend or performance breach.");
@@ -380,14 +425,15 @@ export function createTaskRepository(database: PrismaClient, config: { now?: () 
           taskId: id, taskVersion: task.version + 1, actorId: person.id, actorName: person.name, evidence: fields.evidence.trim(), createdAt: at,
         }, select: { id: true } });
         await appendEvent(transaction, id, person, "completed", { completionId: completion.id, from: task.status }, at);
-        return recordFor(transaction, access, await storedTask(transaction, workspaceId, id),actor,now());
+        return recordFor(transaction, access, await storedTask(transaction, workspaceId, id, access, actor, now()),actor,now());
       });
     },
 
     reopen(actor: WorkspaceActor, workspaceId: string, id: string, input: unknown): Promise<TaskRecord> {
-      return withWorkspaceAccess(database, actor, workspaceId, "tasks:manage", async (transaction, access) => {
+      return scoped(actor, workspaceId, "tasks:manage", async (transaction, access) => {
         const fields = inputFields(input, ["version"]);
-        const task = await storedTask(transaction, workspaceId, id);
+        const task = await storedTask(transaction, workspaceId, id, access, actor, now());
+        if (access.role === "cover") throw new WorkspaceAccessError(403, "The merchant retains responsibility for reopening completed work.");
         if (task.kind === SOCIAL_COMMENT_TASK_KIND) await assertSocialTaskAccess(transaction, workspaceId, actor, id, now());
         if (task.kind === PAID_CAMPAIGN_TASK_KIND) await assertPaidCampaignTaskAccess(transaction, workspaceId, actor, id, now());
         if (task.kind === PAID_CAMPAIGN_TASK_KIND) throw new WorkspaceAccessError(403, "Re-evaluate the linked paid campaign. A new source breach creates the next review occurrence; ordinary task reopening cannot change that source history.");

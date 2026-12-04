@@ -29,13 +29,16 @@ export function createAssignedClientWorkService(configuration: { database: Prism
         const activeExports = await tx.assignedClientWorkExport.findMany({ where: { actorId: person.id, expiresAt: { gt: at } }, orderBy: [{ createdAt: "desc" }, { id: "desc" }], take: 50 });
         const merchants = [...new Map(all.map((row) => [row.workspaceId, { id: row.workspaceId, name: row.merchantName }])).values()].sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
         const assignees = [...new Map(all.flatMap((row) => row.assignee ? [[row.assignee.id, row.assignee] as const] : [])).values()].sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
-        return { filters, rows: filtered.slice((filters.page - 1) * ASSIGNED_WORK_PAGE_SIZE, filters.page * ASSIGNED_WORK_PAGE_SIZE), totalCount: all.length, filteredCount: filtered.length, pageCount: Math.max(1, Math.ceil(filtered.length / ASSIGNED_WORK_PAGE_SIZE)), pageSize: ASSIGNED_WORK_PAGE_SIZE, counts: { total: all.length, open: all.filter((row) => !assignedWorkCompleted(row)).length, overdue: all.filter((row) => assignedWorkOverdue(row, today)).length, waiting: all.filter((row) => ["waiting_on_client", "awaiting_buyer"].includes(row.status)).length, completed: all.filter(assignedWorkCompleted).length }, merchants, assignees, statuses: [...new Set(all.map((row) => row.status))].sort(), exports: activeExports.filter((row) => currentExportReadable(row, all, at)).map(assignedExportMeta) };
-      });
+        const coverWorkspaceIds=new Set(scopes.filter(scope=>scope.access.role==="cover").map(scope=>scope.access.id));
+        return { filters, rows: filtered.slice((filters.page - 1) * ASSIGNED_WORK_PAGE_SIZE, filters.page * ASSIGNED_WORK_PAGE_SIZE), canExport: !filtered.some(row=>coverWorkspaceIds.has(row.workspaceId)), totalCount: all.length, filteredCount: filtered.length, pageCount: Math.max(1, Math.ceil(filtered.length / ASSIGNED_WORK_PAGE_SIZE)), pageSize: ASSIGNED_WORK_PAGE_SIZE, counts: { total: all.length, open: all.filter((row) => !assignedWorkCompleted(row)).length, overdue: all.filter((row) => assignedWorkOverdue(row, today)).length, waiting: all.filter((row) => ["waiting_on_client", "awaiting_buyer"].includes(row.status)).length, completed: all.filter(assignedWorkCompleted).length }, merchants, assignees, statuses: [...new Set(all.map((row) => row.status))].sort(), exports: activeExports.filter((row) => currentExportReadable(row, all, at)).map(assignedExportMeta) };
+      }, { now });
     },
     createExport(actor: WorkspaceActor, value: unknown) {
       const input = fields(value, ["filters", "requestKey"]), requestKey = uuid(input.requestKey, "requestKey"), filters = { ...parseAssignedWorkFilters(input.filters), page: 1 }, fingerprint = assignedHash(filters);
       return withAssignedClientAccess(database, actor, async (tx, person, scopes) => {
         const at = now(), all = await assignedRows(tx, person, scopes, at), previous = await tx.assignedClientWorkExport.findUnique({ where: { actorId_requestKey: { actorId: person.id, requestKey } } });
+        const coverWorkspaceIds=new Set(scopes.filter(scope=>scope.access.role==="cover").map(scope=>scope.access.id));
+        if(filterAssignedRows(all,filters,person.id,at).some(row=>coverWorkspaceIds.has(row.workspaceId)))throw new AssignedWorkError("permission","Timed cover allows work on the named records but does not grant export permission. Filter to an independently authorised merchant before exporting.",403);
         if (previous) {
           if (previous.fingerprint !== fingerprint) throw new AssignedWorkError("requestKey", "This request key belongs to another filtered export.", 409);
           if (!currentExportReadable(previous, all, at)) throw new AssignedWorkError("permission", "This export's original access is no longer active. Generate a new export from your current authorised work.", 403);
@@ -50,7 +53,7 @@ export function createAssignedClientWorkService(configuration: { database: Prism
         const row = await tx.assignedClientWorkExport.create({ data: { actorId: person.id, requestKey, fingerprint, filters: assignedJson(filters), bindings: assignedJson(bindings), snapshot: assignedJson(selected), expiresAt: new Date(at.getTime() + 60 * 60_000), createdAt: at } });
         await auditExport(tx, person, row, "assigned_work_export_prepared", at);
         return assignedExportMeta(row);
-      });
+      }, { now });
     },
     export(actor: WorkspaceActor, exportId: string) {
       const id = uuid(exportId, "exportId");
@@ -60,7 +63,7 @@ export function createAssignedClientWorkService(configuration: { database: Prism
         if (row.expiresAt <= at) throw new AssignedWorkError("expiry", "This private export expired. Generate a new export from your current authorised work.", 410);
         if (!currentExportReadable(row, await assignedRows(tx, person, scopes, at), at)) throw new AssignedWorkError("permission", "A source grant or record in this combined export is no longer authorised. Generate a new export from your current service desk.", 403);
         return assignedExportMeta(row);
-      });
+      }, { now });
     },
     download(actor: WorkspaceActor, exportId: string) {
       const id = uuid(exportId, "exportId");
@@ -72,7 +75,7 @@ export function createAssignedClientWorkService(configuration: { database: Prism
         if (!Array.isArray(row.snapshot)) throw new AssignedWorkError("export", "The retained export snapshot is unavailable.", 409);
         await auditExport(tx, person, row, "assigned_work_export_downloaded", at);
         return { bytes: Buffer.from(assignedWorkCsv(row.snapshot as unknown as AssignedWorkRow[]), "utf8"), filename: `assigned-client-work-${row.id}.csv`, contentType: "text/csv; charset=utf-8" };
-      });
+      }, { now });
     },
   };
 }

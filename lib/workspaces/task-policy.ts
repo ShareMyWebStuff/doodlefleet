@@ -107,6 +107,14 @@ export const CUSTOMER_CASE_TASK_KIND = "customer_case";
 export const CATALOGUE_IMPACT_TASK_KIND = "catalogue_impact";
 export const SOCIAL_COMMENT_TASK_KIND = "social_comment";
 export const PAID_CAMPAIGN_TASK_KIND = "paid_review";
+export const SERVICE_QUALITY_TASK_KIND = "service_quality";
+export type ServiceQualityWorkContext = { engagementId: string; reviewId: string; procedureVersionId: string | null; href: string };
+export function readServiceQualityWorkContext(value: unknown): ServiceQualityWorkContext | null {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const row = value as Record<string, unknown>;
+  if (![row.engagementId, row.reviewId].every(id => typeof id === "string" && /^[A-Za-z0-9_-]{1,200}$/u.test(id)) || row.procedureVersionId !== null && (typeof row.procedureVersionId !== "string" || !/^[A-Za-z0-9_-]{1,200}$/u.test(row.procedureVersionId))) return null;
+  return { engagementId: row.engagementId as string, reviewId: row.reviewId as string, procedureVersionId: row.procedureVersionId as string | null, href: `/service/assigned-work/workload/${encodeURIComponent(row.engagementId as string)}#quality-${encodeURIComponent(row.reviewId as string)}` };
+}
 export type PaidCampaignWorkContext = { campaignId: string; breachId: string; kind: "cap" | "performance"; href: string };
 export function readPaidCampaignWorkContext(value: unknown, workspaceId: string): PaidCampaignWorkContext | null {
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;

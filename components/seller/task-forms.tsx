@@ -72,7 +72,7 @@ function TaskIdentity({ workspaceId, task }: { workspaceId: string; task: { id: 
   return <><input type="hidden" name="workspaceId" value={workspaceId} /><input type="hidden" name="id" value={task.id} /><input type="hidden" name="version" value={task.version} /></>;
 }
 
-export function EditTaskForm({ workspaceId, workspaceName, task, assignees }: { workspaceId: string; workspaceName: string; task: EditableTask; assignees: Assignee[] }) {
+export function EditTaskForm({ workspaceId, workspaceName, task, assignees, coverRestricted = false }: { workspaceId: string; workspaceName: string; task: EditableTask; assignees: Assignee[]; coverRestricted?: boolean }) {
   const [state, action, pending] = useActionState(saveTaskInContext.bind(null, { workspaceId, id: task.id }), {});
   const [values, setValues] = useState<TaskValues & { status: string; nextAction: string }>({
     title: task.title, expectedEvidence: task.expectedEvidence, evidenceRequired: task.evidenceRequired,
@@ -83,14 +83,15 @@ export function EditTaskForm({ workspaceId, workspaceName, task, assignees }: { 
     <TaskIdentity workspaceId={workspaceId} task={task} />
     <p className="text-sm text-muted-foreground">Saving in {workspaceName}</p>
     <fieldset disabled={pending} className="space-y-4">
-      <label className="block text-sm font-medium">Task title<input name="title" required maxLength={200} value={values.title} onChange={(event) => setValues((current) => ({ ...current, title: event.target.value }))} className={inputClass} /></label>
+      {!coverRestricted && <><label className="block text-sm font-medium">Task title<input name="title" required maxLength={200} value={values.title} onChange={(event) => setValues((current) => ({ ...current, title: event.target.value }))} className={inputClass} /></label>
       <AssigneeField assignees={assignees} selected={values.assigneeId} onChange={(assigneeId) => setValues((current) => ({ ...current, assigneeId }))} />
-      <label className="block text-sm font-medium">Due date<input type="date" name="dueDate" value={values.dueDate} onChange={(event) => setValues((current) => ({ ...current, dueDate: event.target.value }))} className={inputClass} /></label>
+      <label className="block text-sm font-medium">Due date<input type="date" name="dueDate" value={values.dueDate} onChange={(event) => setValues((current) => ({ ...current, dueDate: event.target.value }))} className={inputClass} /></label></>}
       <label className="block text-sm font-medium">Status<select name="status" value={values.status} onChange={(event) => setValues((current) => ({ ...current, status: event.target.value }))} className={inputClass}>{TASK_STATUSES.filter((status) => status !== "completed").map((status) => <option key={status} value={status}>{TASK_STATUS_LABELS[status]}</option>)}</select></label>
       <label className="block text-sm font-medium">What is needed next?<textarea name="nextAction" maxLength={2000} value={values.nextAction} onChange={(event) => setValues((current) => ({ ...current, nextAction: event.target.value }))} rows={3} className={inputClass} /></label>
       <p className="text-sm text-muted-foreground">Required when waiting on the client or blocked.</p>
-      <label className="block text-sm font-medium">Expected evidence<textarea name="expectedEvidence" required maxLength={2000} value={values.expectedEvidence} onChange={(event) => setValues((current) => ({ ...current, expectedEvidence: event.target.value }))} rows={3} className={inputClass} /></label>
-      <label className="flex min-h-11 items-center gap-3 text-sm"><input type="checkbox" name="evidenceRequired" checked={values.evidenceRequired} onChange={(event) => setValues((current) => ({ ...current, evidenceRequired: event.target.checked }))} className="size-4" />Require evidence before completion</label>
+      {!coverRestricted && <><label className="block text-sm font-medium">Expected evidence<textarea name="expectedEvidence" required maxLength={2000} value={values.expectedEvidence} onChange={(event) => setValues((current) => ({ ...current, expectedEvidence: event.target.value }))} rows={3} className={inputClass} /></label>
+      <label className="flex min-h-11 items-center gap-3 text-sm"><input type="checkbox" name="evidenceRequired" checked={values.evidenceRequired} onChange={(event) => setValues((current) => ({ ...current, evidenceRequired: event.target.checked }))} className="size-4" />Require evidence before completion</label></>}
+      {coverRestricted && <p className="text-sm">Temporary cover allows status and next-action updates for this selected task. Assignment, deadlines and scope stay with the service lead.</p>}
       <Button type="submit" disabled={pending} aria-busy={pending} className="min-h-11">{pending ? "Saving…" : "Save task"}</Button>
     </fieldset>
     <Feedback state={state} />

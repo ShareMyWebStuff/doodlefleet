@@ -1,0 +1,4 @@
+import "server-only";
+import { WorkspaceAccessError } from "@/lib/workspaces/access";
+import type { WorkloadReportInput } from "./policy";
+export function workloadReportFilters(input:Record<string,unknown>):WorkloadReportInput{const scalar=(name:string)=>{const value=input[name];if(value===undefined||value===null||value==="")return undefined;if(typeof value!=="string")throw new WorkspaceAccessError(400,"Choose one value for each reporting filter.");return value;};const revenueBasis=scalar("revenueBasis");if(revenueBasis!==undefined&&revenueBasis!=="agreement"&&revenueBasis!=="invoices")throw new WorkspaceAccessError(400,"Choose issued invoices or explicit agreement allocations.");return {startDate:scalar("startDate"),endDate:scalar("endDate"),currency:scalar("currency"),revenueBasis,cutoff:scalar("cutoff")};}

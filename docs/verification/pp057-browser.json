@@ -1,0 +1,140 @@
+{
+  "result": "passed",
+  "scope": "Production seller routes/API with separate verified Operator, service lead, merchant owner and cover profiles, isolated PostgreSQL, blocked live providers and private fixture storage. The Next child alone receives an adjustable test clock preload; no production code supports an expiry bypass. Keyboard effort/quality/delegation/cover forms at360px/1280px; native dates use value/input automation.",
+  "checks": [
+    {
+      "name": "Operator logs 60 routine, 30 revision and 30 exception minutes through normal forms; entries survive refresh and internal rates stay hidden"
+    },
+    {
+      "name": "Lead report shows GBP100 revenue, two hours at sourced GBP30/hour, GBP60 labour and60%; recorded revisions count once"
+    },
+    {
+      "name": "Exact-version quality finding retains date, reviewer and work reference; retry creates one assigned follow-up"
+    },
+    {
+      "name": "Controlled expiry rejects a stale task form and procedure read, leaves the task unchanged, and preserves an independent Botanical grant"
+    },
+    {
+      "name": "Labour, quality and cover leave the merchant's issued invoice, allowance consumption and retail ledger unchanged; no providers called"
+    }
+  ],
+  "viewports": [
+    {
+      "stage": "360px operator workload and playbooks",
+      "width": 360,
+      "document": 345,
+      "body": 345
+    },
+    {
+      "stage": "360px refreshed effort history",
+      "width": 360,
+      "document": 345,
+      "body": 345
+    },
+    {
+      "stage": "Desktop two-hour labour report",
+      "width": 1280,
+      "document": 1265,
+      "body": 1265
+    },
+    {
+      "stage": "360px selected-task handover",
+      "width": 360,
+      "document": 345,
+      "body": 345
+    },
+    {
+      "stage": "360px covered procedure",
+      "width": 360,
+      "document": 345,
+      "body": 345
+    }
+  ],
+  "announcements": [
+    {
+      "stage": "Effort save",
+      "saving": true,
+      "status": true,
+      "alert": false
+    },
+    {
+      "stage": "Effort save",
+      "saving": true,
+      "status": true,
+      "alert": false
+    },
+    {
+      "stage": "Effort save",
+      "saving": true,
+      "status": true,
+      "alert": false
+    }
+  ],
+  "accessibility": [
+    {
+      "name": "Native date/time control uses value/input automation",
+      "role": "date/time"
+    },
+    {
+      "name": "Duration",
+      "role": "spinbutton",
+      "required": true
+    },
+    {
+      "name": "Native date/time control uses value/input automation",
+      "role": "date/time"
+    },
+    {
+      "name": "Duration",
+      "role": "spinbutton",
+      "required": true
+    },
+    {
+      "name": "Native date/time control uses value/input automation",
+      "role": "date/time"
+    },
+    {
+      "name": "Duration",
+      "role": "spinbutton",
+      "required": true
+    },
+    {
+      "name": "Native date/time control uses value/input automation",
+      "role": "date/time"
+    },
+    {
+      "name": "Native date/time control uses value/input automation",
+      "role": "date/time"
+    },
+    {
+      "name": "Native date/time control uses value/input automation",
+      "role": "date/time"
+    },
+    {
+      "name": "Native date/time control uses value/input automation",
+      "role": "date/time"
+    },
+    {
+      "name": "Native date/time control uses value/input automation",
+      "role": "date/time"
+    }
+  ],
+  "manualChecks": [
+    "NVDA/JAWS or VoiceOver spoken output and reading order",
+    "High-contrast/forced-colours, zoom and magnification",
+    "Touch interaction"
+  ],
+  "browserErrors": [],
+  "blockedExternalRequests": 0,
+  "focusChecks": 42,
+  "focusVisibleChecksPassed": true,
+  "externalProviderRequests": 0,
+  "profiles": [
+    "operator",
+    "service lead",
+    "merchant owner",
+    "cover operator"
+  ],
+  "clock": "Adjustable clock in the isolated Next child preload only; native Date own parse/UTC methods preserved for Next.js instrumentation.",
+  "nativeDateInputException": "Native date/time fields use value/input automation; navigation, task selection, text, effort, quality, delegation, cover and stale-form submission use keyboard events."
+}

@@ -78,7 +78,9 @@
     "demo:marketing-email": "node --conditions=react-server --import tsx scripts/demo-marketing-email.mjs",
     "verify:marketing-email": "node --conditions=react-server --import tsx scripts/verify-marketing-email.mjs",
     "demo:paid-campaigns": "node --conditions=react-server --import tsx scripts/demo-paid-campaigns.mjs",
-    "verify:paid-campaigns": "node --conditions=react-server --import tsx scripts/verify-paid-campaigns.mjs"
+    "verify:paid-campaigns": "node --conditions=react-server --import tsx scripts/verify-paid-campaigns.mjs",
+    "demo:service-workload": "node --conditions=react-server --import tsx scripts/demo-service-workload.mjs",
+    "verify:service-workload": "node --conditions=react-server --import tsx scripts/verify-service-workload.mjs"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "3.1183.0",

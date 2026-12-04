@@ -3047,3 +3047,12 @@ External launch, cumulative spend, attribution and pause records are manual evid
 Migration: `20261205020000_paid_campaigns`. Apply with `npm run db:migrate:deploy`, then `npm run db:generate`. No new provider credentials or worker command are required.
 
 Fixture verification: `npm run demo:paid-campaigns`; production browser verification after a build: `npm run verify:paid-campaigns`. Both create and remove isolated local data and use fixture providers. See [the PP-055 report](docs/verification/pp055.md) for check results and the budget-to-overspend walkthrough.
+
+
+### PP-057 service workload, cover and playbooks
+
+Open **Assigned client work -> Workload, cover and playbooks**. Operators log their own dated effort against permitted merchant work. The assigned service lead records internal rates and views labour cost against issued service invoices or an explicitly allocated accepted agreement fee. Missing rates stay incomplete. Work revision counts and time-entry edits remain separate, and effort never generates invoice charges or retail postings.
+
+Owners authorise the named service lead for exact tasks and procedure versions through **Settings -> People and permissions -> Service cover authorisations**. Timed cover uses scoped grants, expires on every protected request and preserves other memberships. Handovers link directly to selected work and pinned procedures. Dated quality findings create one assigned follow-up.
+
+Migration: `20261205030000_service_workload`. Apply with `npm run db:migrate:deploy`, then `npm run db:generate`. Rehearsal: `npm run demo:service-workload`; production browser check after a build: `npm run verify:service-workload`. No live provider credentials or new worker are required. See [PP-057 verification](docs/verification/pp057.md) for evidence, permissions, changed files and the local walkthrough.
