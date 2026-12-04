@@ -1,0 +1,217 @@
+{
+  "result": "passed",
+  "scope": "Production owner-managed Merchant Center evidence, field-level catalogue preview, native TSV download, separate manual delivery and item-review results, retained last success and cross-workspace denial. Date/time controls use native value/input automation; other controls use keyboard events. All external destination and public URLs are fixtures; no live provider is contacted.",
+  "checks": [
+    {
+      "name": "Etsy-only checkout blocks direct feed delivery while the approved Kingfisher organic Pin keeps its Etsy destination"
+    },
+    {
+      "name": "The preview distinguishes eligible, unavailable and missing-image items; its one-item TSV matches the exact approved data and downloading remains unconfirmed"
+    },
+    {
+      "name": "Item disapproval and a later failed attempt remain visible without moving the last successful timestamp; private preview and delivery reject another workspace"
+    }
+  ],
+  "focus": [
+    {
+      "label": "Open the selected shop and feed destination",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Review the checkout eligibility evidence",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Record direct checkout on the verified merchant domain",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Record the checkout evidence source",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Save the corrected checkout evidence",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Prepare only the reviewed eligible item",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Download the immutable reviewed TSV",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Record the destination's file receipt reference",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Record the actual delivery time",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Confirm full replacement of the intended owning source",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Record file delivery separately from product approval",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Record item approval or URL health",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Choose the exact delivered product",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Record destination disapproval independently",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Record the destination issue code",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Record the item review evidence source",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Record the affected item's next action",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Save the item result without changing file delivery",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Prepare a later reviewed delivery attempt",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Distinguish a failed upload from successful delivery",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Record the failed attempt reference",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Record when the later upload failed",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Record the failure and next safe action",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": false
+    },
+    {
+      "label": "Retain the failed attempt and earlier successful delivery",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    }
+  ],
+  "accessibility": [],
+  "viewports": [
+    {
+      "stage": "feed-health-after-success-and-failure-360",
+      "width": 360,
+      "document": 345,
+      "body": 345
+    },
+    {
+      "stage": "feed-health-after-success-and-failure-1280",
+      "width": 1280,
+      "document": 1265,
+      "body": 1265
+    }
+  ],
+  "announcements": [],
+  "browserErrors": [],
+  "blockedExternalRequests": 0,
+  "manualChecks": [
+    "NVDA/JAWS or VoiceOver spoken output and reading order",
+    "High-contrast/forced-colours, zoom and magnification",
+    "Touch interaction"
+  ],
+  "command": "npm run verify:product-feeds",
+  "recordedDate": "2026-12-04",
+  "environment": "Windows; Node 24.10.0; Next.js 16.4.6 production build; isolated PostgreSQL 18; Chrome with local storage fixtures",
+  "focusCheckCount": 24,
+  "viewportCheckCount": 2,
+  "applicationMutationCount": 6,
+  "liveProviderRequests": 0,
+  "liveVerification": false,
+  "disposableDatabaseRemoved": true
+}

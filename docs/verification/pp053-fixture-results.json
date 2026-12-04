@@ -1,0 +1,18 @@
+{
+  "provider": "fixture",
+  "destination": "google_merchant",
+  "ineligibleEtsyRedirectBlocked": true,
+  "organicPinStillReady": true,
+  "catalogueProducts": 3,
+  "onlyApprovedAvailableItemDelivered": true,
+  "missingImageIdentified": true,
+  "deliveryReceiptIsNotItemApproval": true,
+  "disapprovalPreserved": true,
+  "failedAttemptPreservesLastSuccess": true,
+  "liveProviderRequests": 0,
+  "command": "npm run demo:product-feeds",
+  "recordedDate": "2026-12-04",
+  "environment": "Windows; Node 24.10.0; isolated PostgreSQL 18; local private storage",
+  "disposableDatabaseRemoved": true,
+  "liveVerification": false
+}

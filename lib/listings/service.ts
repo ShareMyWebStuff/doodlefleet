@@ -2,7 +2,7 @@ import "server-only";
 import { assertProductActiveForNewWork, productLifecycleInTransaction, productLifecyclesInTransaction } from "@/lib/products/lifecycle";
 import { createHash, randomUUID } from "node:crypto";
 import { Prisma, type PrismaClient } from "@/generated/prisma/client";
-import { getVerifiedWorkspaceActor, withWorkspaceAccess, WorkspaceAccessError, type WorkspaceAccess, type WorkspaceActor } from "@/lib/workspaces/access";
+import { assertWorkspacePermission, getVerifiedWorkspaceActor, withWorkspaceAccess, WorkspaceAccessError, type WorkspaceAccess, type WorkspaceActor } from "@/lib/workspaces/access";
 import { recordInitialListingVersion, updateListingForApproval } from "@/lib/workspaces/approvals";
 import { normalizeMarket } from "@/lib/suppliers/policy";
 import type { ArtworkStorage } from "@/lib/artwork/storage";
@@ -40,8 +40,11 @@ function publicEditor(editor: ListingEditorRecord, access: WorkspaceAccess): Lis
   if (access.role !== "reviewer") return editor;
   return { ...editor, variants: editor.variants.filter((variant) => variant.enabled).map((variant) => ({ ...variant, pricingVersionId: null, priceOverrideMinor: null })), mediaPackVersionId: null };
 }
-async function listing(tx: Prisma.TransactionClient, access: WorkspaceAccess, id: string, draftOnly = false): Promise<StoredListing> {
-  const row = await tx.listing.findFirst({ where: { id: textId(id, "listingId"), workspaceId: access.id, ...(draftOnly || access.role !== "owner" ? { status: "draft" } : {}) }, include: listingInclude });
+async function listing(tx: Prisma.TransactionClient, access: WorkspaceAccess, id: string, draftOnly = false, projection?: "product-feed"): Promise<StoredListing> {
+  // A product-feed projection reads signed-off buyer-facing source data. It
+  // never expands the delegated draft editor's normal reads or write grants.
+  if (projection === "product-feed") assertWorkspacePermission(access, "product-feeds:read");
+  const row = await tx.listing.findFirst({ where: { id: textId(id, "listingId"), workspaceId: access.id, ...(draftOnly || access.role !== "owner" && projection !== "product-feed" ? { status: "draft" } : {}), ...(projection === "product-feed" && access.role !== "owner" ? { OR: [{ status: "draft" }, { publicationSignoffs: { some: { workspaceId: access.id } } }] } : {}) }, include: listingInclude });
   if (!row) throw new WorkspaceAccessError(404, "Listing not found in this workspace.");
   return row;
 }
@@ -55,8 +58,8 @@ async function options(tx: Prisma.TransactionClient, access: WorkspaceAccess, pr
   if (shopId && !shops.some((shop) => shop.id === shopId)) { const selected = await tx.shop.findFirst({ where: { id: shopId, workspaceId: access.id }, select: { id: true, name: true, configuration: { select: { channel: true } } } }); if (!selected) throw new ListingEditorValidationError("shopId", "Choose a shop in this workspace.", 404); shops.push(selected); }
   return { access, products: products.map((product) => ({ ...product, status: lifecycles.get(product.id)?.status ?? "active" })), shops: shops.map((shop) => ({ id: shop.id, name: shop.name, channel: shop.configuration?.channel ?? "etsy" })), channels: LISTING_CHANNELS };
 }
-async function detail(tx: Prisma.TransactionClient, access: WorkspaceAccess, id: string, at: Date): Promise<ListingEditorDetail> {
-  const row = await listing(tx, access, id), editor = state(row);
+async function detail(tx: Prisma.TransactionClient, access: WorkspaceAccess, id: string, at: Date, projection?: "product-feed"): Promise<ListingEditorDetail> {
+  const row = await listing(tx, access, id, false, projection), editor = state(row);
   const assessment = await assessListingInTransaction(tx, assessmentInput(row, editor), at, access.role);
   return { access, listing: record(row), editor: publicEditor(editor, access), assessment, options: await options(tx, access, editor.productId, editor.shopId), permissions: { canEdit: access.role !== "reviewer" && row.status === "draft" } };
 }

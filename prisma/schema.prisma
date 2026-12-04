@@ -119,6 +119,7 @@ model AdminRoleAudit {
 // The unique owner key preserves PP-002 personal workspace provisioning.
 // Delegated grants belong to a workspace, never to the platform role.
 model Workspace {
+  productFeedConfigurations ProductFeedConfiguration[]
   socialPostingGrants SocialPostingGrant[]
   socialPublications SocialPublicationAttempt[]
   socialComments SocialPostComment[]
@@ -357,6 +358,7 @@ model WorkspaceTaskEvent {
 }
 
 model Listing {
+  productFeedBindings ProductFeedItemBinding[]
   marketingEntryRevisions MarketingEntryRevision[]
   digitalFilePacks DigitalFilePack[]
   scheduledListingUpdates ScheduledListingUpdate[]
@@ -506,6 +508,7 @@ model ApprovalNotification {
 }
 
 model Shop {
+  productFeedConfigurations ProductFeedConfiguration[]
   marketingEntryRevisions MarketingEntryRevision[]
   performanceReviews PerformanceReview[]
   digitalFilePacks DigitalFilePack[]
@@ -2217,6 +2220,7 @@ model Product {
 }
 
 model ProductVariant {
+  productFeedBindings ProductFeedItemBinding[]
   id String @id @default(uuid()) @db.Uuid
   productId String @map("product_id") @db.Uuid
   workspaceId String @map("workspace_id")
@@ -2947,6 +2951,7 @@ model ListingPublicationSettings {
 }
 
 model ListingPublicationSignoff {
+  productFeedBindings ProductFeedItemBinding[]
   id String @id @default(uuid()) @db.Uuid
   workspaceId String @map("workspace_id")
   listingId String @map("listing_id")
@@ -6265,4 +6270,159 @@ model SocialPostEvent {
  @@unique([workspaceId,requestKey],map:"social_post_events_request_key")
  @@index([workspaceId,attemptId,createdAt],map:"social_post_events_attempt_idx")
  @@map("social_post_events")
+}
+
+
+// PP-053: one owning replacement source per shop and shopping destination.
+model ProductFeedConfiguration {
+  id String @id @default(uuid()) @db.Uuid
+  workspaceId String @map("workspace_id")
+  shopId String @map("shop_id")
+  destination String @db.VarChar(32)
+  version Int @default(1)
+  accountId String @map("account_id") @db.VarChar(100)
+  dataSourceId String @map("data_source_id") @db.VarChar(100)
+  domain String @db.VarChar(500)
+  market String @db.VarChar(2)
+  language String @db.VarChar(10)
+  actorId String @map("actor_id")
+  actorName String @map("actor_name")
+  lastSuccessfulAt DateTime? @map("last_successful_at") @db.Timestamptz(6)
+  lastSuccessfulDeliveryId String? @map("last_successful_delivery_id") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  workspace Workspace @relation(fields:[workspaceId],references:[id],onDelete:NoAction,onUpdate:NoAction)
+  shop Shop @relation(fields:[shopId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+  checks ProductFeedEligibilityCheck[]
+  bindings ProductFeedItemBinding[]
+  deliveries ProductFeedDelivery[]
+  @@unique([id,workspaceId],map:"product_feed_configurations_scope_key")
+  @@unique([shopId,destination],map:"product_feed_configurations_destination_key")
+  @@unique([destination,accountId,dataSourceId],map:"product_feed_configurations_owning_source_key")
+  @@index([workspaceId,shopId],map:"product_feed_configurations_workspace_idx")
+  @@map("product_feed_configurations")
+}
+model ProductFeedEligibilityCheck {
+  id String @id @default(uuid()) @db.Uuid
+  workspaceId String @map("workspace_id")
+  configurationId String @map("configuration_id") @db.Uuid
+  configurationVersion Int @map("configuration_version")
+  kind String @db.VarChar(20)
+  status String @db.VarChar(16)
+  reference String @db.VarChar(500)
+  checkedAt DateTime @map("checked_at") @db.Timestamptz(6)
+  actorId String @map("actor_id")
+  actorName String @map("actor_name")
+  details Json @db.JsonB
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  configuration ProductFeedConfiguration @relation(fields:[configurationId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+  @@index([configurationId,configurationVersion,kind,createdAt],map:"product_feed_checks_current_idx")
+  @@map("product_feed_eligibility_checks")
+}
+model ProductFeedItemBinding {
+  id String @id @default(uuid()) @db.Uuid
+  workspaceId String @map("workspace_id")
+  configurationId String @map("configuration_id") @db.Uuid
+  listingId String @map("listing_id")
+  variantId String @map("variant_id") @db.Uuid
+  approvalId String @map("approval_id") @db.Uuid
+  approvalFingerprint String @map("approval_fingerprint") @db.VarChar(64)
+  heroChecksum String @map("hero_checksum") @db.VarChar(64)
+  version Int @default(1)
+  productUrl String @map("product_url") @db.VarChar(2000)
+  imageUrl String @map("image_url") @db.VarChar(2000)
+  brand String @db.VarChar(70)
+  gtin String @db.VarChar(50)
+  mpn String @db.VarChar(70)
+  identifierExists Boolean? @map("identifier_exists")
+  checks Json @db.JsonB
+  actorId String @map("actor_id")
+  actorName String @map("actor_name")
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  configuration ProductFeedConfiguration @relation(fields:[configurationId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+  listing Listing @relation(fields:[listingId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction,map:"product_feed_binding_listing_fkey")
+  variant ProductVariant @relation(fields:[variantId],references:[id],onDelete:NoAction,onUpdate:NoAction,map:"product_feed_binding_variant_fkey")
+  approval ListingPublicationSignoff @relation(fields:[approvalId],references:[id],onDelete:NoAction,onUpdate:NoAction,map:"product_feed_binding_signoff_fkey")
+  @@unique([configurationId,listingId,variantId],map:"product_feed_bindings_source_key")
+  @@map("product_feed_item_bindings")
+}
+model ProductFeedDelivery {
+  id String @id @default(uuid()) @db.Uuid
+  workspaceId String @map("workspace_id")
+  configurationId String @map("configuration_id") @db.Uuid
+  route String @db.VarChar(16)
+  origin String @db.VarChar(16)
+  providerKey String? @map("provider_key") @db.VarChar(80)
+  providerAccountId String? @map("provider_account_id") @db.VarChar(100)
+  reference String @unique @db.VarChar(100)
+  identityHash String @map("identity_hash") @db.VarChar(64)
+  snapshotHash String @map("snapshot_hash") @db.VarChar(64)
+  snapshot Json @db.JsonB
+  status String @default("queued") @db.VarChar(32)
+  initiatorId String @map("initiator_id")
+  initiatorName String @map("initiator_name")
+  requestKey String @map("request_key") @db.Uuid
+  attempts Int @default(0)
+  generation Int @default(1)
+  leaseToken String? @map("lease_token") @db.Uuid
+  leaseExpiresAt DateTime? @map("lease_expires_at") @db.Timestamptz(6)
+  nextAttemptAt DateTime @default(now()) @map("next_attempt_at") @db.Timestamptz(6)
+  outboundStartedAt DateTime? @map("outbound_started_at") @db.Timestamptz(6)
+  attemptedAt DateTime? @map("attempted_at") @db.Timestamptz(6)
+  confirmedAt DateTime? @map("confirmed_at") @db.Timestamptz(6)
+  externalReference String? @map("external_reference") @db.VarChar(500)
+  failureCode String? @map("failure_code") @db.VarChar(80)
+  nextAction String? @map("next_action") @db.VarChar(1000)
+  healthAttempts Int @default(0) @map("health_attempts")
+  healthStatus String? @map("health_status") @db.VarChar(24)
+  healthRequestedAt DateTime? @map("health_requested_at") @db.Timestamptz(6)
+  healthCheckedAt DateTime? @map("health_checked_at") @db.Timestamptz(6)
+  healthFailureCode String? @map("health_failure_code") @db.VarChar(80)
+  healthNextAction String? @map("health_next_action") @db.VarChar(1000)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  configuration ProductFeedConfiguration @relation(fields:[configurationId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+  observations ProductFeedObservation[]
+  events ProductFeedEvent[]
+  @@unique([id,workspaceId],map:"product_feed_deliveries_scope_key")
+  @@unique([configurationId,identityHash],map:"product_feed_deliveries_identity_key")
+  @@unique([workspaceId,requestKey],map:"product_feed_deliveries_request_key")
+  @@index([status,nextAttemptAt,createdAt],map:"product_feed_deliveries_claim_idx")
+  @@map("product_feed_deliveries")
+}
+model ProductFeedObservation {
+  id String @id @default(uuid()) @db.Uuid
+  workspaceId String @map("workspace_id")
+  deliveryId String @map("delivery_id") @db.Uuid
+  feedItemId String? @map("feed_item_id") @db.VarChar(50)
+  kind String @db.VarChar(24)
+  status String @db.VarChar(24)
+  code String? @db.VarChar(80)
+  reference String @db.VarChar(500)
+  checkedAt DateTime @map("checked_at") @db.Timestamptz(6)
+  origin String @db.VarChar(20)
+  actorId String @map("actor_id")
+  actorName String @map("actor_name")
+  details Json @db.JsonB
+  delivery ProductFeedDelivery @relation(fields:[deliveryId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+  @@index([deliveryId,checkedAt],map:"product_feed_observations_delivery_idx")
+  @@map("product_feed_observations")
+}
+model ProductFeedEvent {
+  id String @id @default(uuid()) @db.Uuid
+  workspaceId String @map("workspace_id")
+  deliveryId String? @map("delivery_id") @db.Uuid
+  action String @db.VarChar(40)
+  actorId String @map("actor_id")
+  actorName String @map("actor_name")
+  outcome String @db.VarChar(24)
+  requestKey String @map("request_key") @db.Uuid
+  requestFingerprint String @map("request_fingerprint") @db.VarChar(64)
+  resultId String? @map("result_id")
+  details Json @db.JsonB
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  delivery ProductFeedDelivery? @relation(fields:[deliveryId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+  @@unique([workspaceId,requestKey],map:"product_feed_events_request_key")
+  @@index([workspaceId,createdAt],map:"product_feed_events_history_idx")
+  @@map("product_feed_events")
 }
