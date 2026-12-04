@@ -42,7 +42,7 @@ function milestoneRecord(workspaceId: string, selected: StoredMilestone | null):
 
 // This is the exact PP-005 decision boundary, expressed once for both COUNT
 // and the bounded preview. Cross-row version/title comparisons stay in SQL.
-function approvalPredicate(access: WorkspaceAccess, actor: WorkspaceActor, refundsAvailable = false, calendarAvailable = false): Prisma.Sql {
+function approvalPredicate(access: WorkspaceAccess, actor: WorkspaceActor, refundsAvailable = false, calendarAvailable = false, emailAvailable = false): Prisma.Sql {
   return Prisma.sql`
     request.workspace_id = ${access.id}
     AND request.status = 'pending' AND request.approver_id = ${actor.id}
@@ -76,6 +76,11 @@ function approvalPredicate(access: WorkspaceAccess, actor: WorkspaceActor, refun
         JOIN marketing_entries entry ON entry.id=creative.entry_id AND entry.workspace_id=creative.workspace_id
         WHERE creative.approval_request_id=request.id AND creative.workspace_id=request.workspace_id
           AND creative.number=entry.current_revision
+      ))` : Prisma.empty}
+      ${emailAvailable ? Prisma.sql`OR (request.subject_kind = 'marketing_email' AND EXISTS (
+        SELECT 1 FROM marketing_email_revisions email_revision
+        JOIN marketing_email_campaigns email_campaign ON email_campaign.id=email_revision.campaign_id AND email_campaign.workspace_id=email_revision.workspace_id
+        WHERE email_revision.approval_request_id=request.id AND email_revision.workspace_id=request.workspace_id AND email_revision.number=email_campaign.current_revision
       ))` : Prisma.empty}
       ${refundsAvailable ? Prisma.sql`OR (request.subject_kind = 'order_refund' AND EXISTS (
         SELECT 1 FROM order_refund_revisions financial
@@ -128,8 +133,8 @@ export function createHomeRepository(database: PrismaClient, config: { now?: () 
       return withWorkspaceAccess(database, actor, workspaceId, "read", async (transaction, access) => {
         const owner = access.role === "owner";
         const work = owner || access.role === "operator";
-        const refundTables = await transaction.$queryRaw<{available:boolean;calendar_available:boolean}[]>`SELECT to_regclass('public.order_refund_revisions') IS NOT NULL AS available, to_regclass('public.marketing_entry_revisions') IS NOT NULL AS calendar_available`;
-        const predicate = approvalPredicate(access, actor, refundTables[0]?.available === true, refundTables[0]?.calendar_available === true);
+        const refundTables = await transaction.$queryRaw<{available:boolean;calendar_available:boolean;email_available:boolean}[]>`SELECT to_regclass('public.order_refund_revisions') IS NOT NULL AS available, to_regclass('public.marketing_entry_revisions') IS NOT NULL AS calendar_available, to_regclass('public.marketing_email_revisions') IS NOT NULL AS email_available`;
+        const predicate = approvalPredicate(access, actor, refundTables[0]?.available === true, refundTables[0]?.calendar_available === true, refundTables[0]?.email_available === true);
         const caseTaskIds=access.role==="operator"?await visibleCustomerCaseTaskIds(transaction,workspaceId,actor,now()):[];
         const socialTaskIds=access.role==="operator"?await visibleSocialTaskIds(transaction,workspaceId,actor,now()):[];
         const taskWhere = assignedTaskWhere(workspaceId, actor, owner,caseTaskIds,socialTaskIds);

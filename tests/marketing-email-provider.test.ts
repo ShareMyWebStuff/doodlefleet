@@ -1,0 +1,28 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { sendAuthEmail } from "../lib/auth/email";
+import { createResendMarketingEmailProvider, MarketingEmailProviderError, type MarketingEmailPayload } from "../lib/marketing-email/provider";
+
+test("PP054 mocked Resend handoff and confirmation delivery keep exact idempotency and disable sensitive SDK diagnostics", async (t) => {
+  const fetchBefore = globalThis.fetch, names = ["RESEND_API_KEY", "RESEND_FROM_EMAIL", "RESEND_DEBUG"], previous = Object.fromEntries(names.map((name) => [name, process.env[name]]));
+  const logs: string[] = [], consoleBefore = { log: console.log, info: console.info, warn: console.warn, error: console.error, debug: console.debug };
+  const payload: MarketingEmailPayload = { from: "CosyHousePrints <sender@peppypress.example.com>", to: "private-marketing-reader@example.test", subject: "Approved Kingfisher collection news", text: "Approved wording\nhttps://peppypress.example.test/email/unsubscribe#token=PRIVATE_FIXTURE_WITHDRAWAL_TOKEN" };
+  Object.assign(process.env, { RESEND_API_KEY: "re_PRIVATE_FIXTURE_KEY", RESEND_FROM_EMAIL: payload.from, RESEND_DEBUG: "true" });
+  for (const key of Object.keys(consoleBefore) as (keyof typeof consoleBefore)[]) console[key] = (...values: unknown[]) => { logs.push(values.map(String).join(" ")); };
+  let calls = 0, mode: "accepted" | "lookup" | "mismatch" | "rejected" | "uncertain" = "accepted";
+  globalThis.fetch = async (input, init) => {
+    calls++; const url = new URL(input instanceof Request ? input.url : String(input)); assert.equal(url.origin, "https://api.resend.com"); const headers = new Headers(init?.headers); assert.ok(headers.get("authorization") === "Bearer re_PRIVATE_FIXTURE_KEY");
+    if (init?.method === "GET") return Response.json({ id: "fixture-resend-message", from: payload.from, to: [mode === "mismatch" ? "another-private-reader@example.test" : payload.to], subject: payload.subject, text: payload.text, created_at: "2026-12-03T10:00:00.000Z", last_event: "delivered", tags: [{ name: "pp_marketing_delivery", value: "pp-email-fixture-reference" }, { name: "pp_payload_hash", value: "b".repeat(64) }] });
+    assert.equal(init?.method, "POST"); assert.equal(url.pathname, "/emails"); const body = JSON.parse(String(init?.body)); assert.equal(body.to, payload.to); assert.equal(body.from, payload.from); assert.equal(body.subject, payload.subject); assert.equal(body.text, payload.text);
+    if (body.tags) { assert.equal(headers.get("idempotency-key"), "pp-email-fixture-reference"); assert.deepEqual(body.tags, [{ name: "pp_marketing_delivery", value: "pp-email-fixture-reference" }, { name: "pp_payload_hash", value: "b".repeat(64) }]); }
+    if (mode === "rejected" || mode === "uncertain") return Response.json({ name: mode === "rejected" ? "validation_error" : "rate_limit_exceeded", message: "PRIVATE_PROVIDER_BODY " + payload.to + " PRIVATE_FIXTURE_WITHDRAWAL_TOKEN re_PRIVATE_FIXTURE_KEY" }, { status: mode === "rejected" ? 422 : 429 });
+    return Response.json({ id: "fixture-resend-message" });
+  };
+  try {
+    const provider = createResendMarketingEmailProvider({ apiKey: "re_PRIVATE_FIXTURE_KEY", now: () => new Date("2026-12-03T10:00:00.000Z") }), input = { reference: "pp-email-fixture-reference", idempotencyKey: "pp-email-fixture-reference", payloadHash: "b".repeat(64), payload };
+    await t.test("exact approved payload and stable key are sent while provider acceptance remains distinct from inbox delivery", async () => { const receipt = await provider.send(input); assert.equal(receipt.providerStatus, "accepted"); assert.equal(receipt.reference, input.reference); assert.equal(provider.idempotencyWindowMs, 23 * 3_600_000); await sendAuthEmail({ to: payload.to, subject: payload.subject, text: payload.text }); });
+    await t.test("a known message ID is checked against exact recipient, content and reference rather than an address-wide search", async () => { const before = calls; assert.deepEqual(await provider.find({ reference: input.reference, payloadHash: input.payloadHash, payload }), { outcome: "unknown" }); assert.equal(calls, before); mode = "lookup"; const found = await provider.find({ reference: input.reference, payloadHash: input.payloadHash, payload, providerMessageId: "fixture-resend-message" }); assert.equal(found.outcome, "found"); if (found.outcome === "found") assert.equal(found.receipt.providerStatus, "delivered"); mode = "mismatch"; assert.deepEqual(await provider.find({ reference: input.reference, payloadHash: input.payloadHash, payload, providerMessageId: "fixture-resend-message" }), { outcome: "unknown" }); });
+    await t.test("known rejection, uncertain provider failure and confirmation failure keep private response bodies out of errors", async () => { for (const state of ["rejected", "uncertain"] as const) { mode = state; await assert.rejects(provider.send(input), (error: unknown) => error instanceof MarketingEmailProviderError && error.kind === (state === "rejected" ? "rejected" : "unknown") && !String(error).includes("PRIVATE_PROVIDER_BODY")); } mode = "rejected"; await assert.rejects(sendAuthEmail({ to: payload.to, subject: payload.subject, text: payload.text }), (error: unknown) => error instanceof Error && error.message === "PeppyPress could not send the authentication email."); });
+    assert.deepEqual(logs, []);
+  } finally { globalThis.fetch = fetchBefore; for (const key of Object.keys(consoleBefore) as (keyof typeof consoleBefore)[]) console[key] = consoleBefore[key]; for (const [name, value] of Object.entries(previous)) { if (value === undefined) delete process.env[name]; else process.env[name] = value; } }
+});

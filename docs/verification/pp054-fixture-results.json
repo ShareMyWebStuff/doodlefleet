@@ -1,0 +1,20 @@
+{
+  "provider": "fixture",
+  "fixturePeople": 3,
+  "eligibleReaders": 1,
+  "etsyBuyerNotEnrolled": true,
+  "withdrawalBeforeWorkerSkipsWithoutSending": true,
+  "orderReplayCannotRestoreConsent": true,
+  "oldConfirmationCannotRestoreConsent": true,
+  "confirmedFreshConsentRequired": true,
+  "approvedMessageCount": 1,
+  "repeatedQueueDoesNotResend": true,
+  "changedSubjectNeedsReview": true,
+  "openBuyerProofPreserved": true,
+  "liveProviderRequests": 0,
+  "command": "npm run demo:marketing-email",
+  "recordedDate": "2026-12-04",
+  "environment": "Windows; Node 24.10.0; isolated PostgreSQL 18; local private storage",
+  "disposableDatabaseRemoved": true,
+  "liveVerification": false
+}

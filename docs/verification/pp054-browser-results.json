@@ -1,0 +1,183 @@
+{
+  "result": "passed",
+  "scope": "Production pages and API with isolated PostgreSQL, private fixture storage and Resend HTTP intercepted to a local capture adapter. Public opt-in/confirmation/unsubscribe and owner draft/approval/queue use keyboard events; native due date uses value/input automation. No live email, buyer message, order or external provider request is made.",
+  "checks": [
+    {
+      "name": "Public opt-in identifies the merchant and exact permission, sends a local confirmation, and stays unenrolled until the recipient explicitly confirms without signing in"
+    },
+    {
+      "name": "The seller previews one eligible subscriber, approves the exact subject/body/sender/segment and queues one durable job without sending a campaign email"
+    },
+    {
+      "name": "No-login withdrawal wins before worker handoff, causing one skip and zero campaign-provider calls; receipt replay cannot restore consent, the open proof remains valid and another workspace is denied"
+    }
+  ],
+  "focus": [
+    {
+      "label": "Enter the subscriber's email independently of any purchase",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Choose collection news and its exact merchant wording",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Request a private email confirmation",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Explicitly accept the selected merchant email permission",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Confirm email ownership and the selected purpose",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Open the merchant audience from the seller workspace",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Name the email campaign",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Draft the reviewed subject",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Draft the message separately from transactional proof messages",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": false
+    },
+    {
+      "label": "Save the email without sending it",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Choose when this exact email needs a decision",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Describe the exact revision and segment under review",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": false
+    },
+    {
+      "label": "Request merchant review before queueing",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Record the merchant decision on this exact email",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Approve the saved message and permission segment",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Review the saved approved revision and current audience",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Queue the frozen recipient selection",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Withdraw only this merchant marketing permission",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Unsubscribe without an account before the worker runs",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    }
+  ],
+  "accessibility": [],
+  "viewports": [
+    {
+      "stage": "unsubscribe-before-send-360",
+      "width": 360,
+      "document": 345,
+      "body": 345
+    },
+    {
+      "stage": "unsubscribe-before-send-1280",
+      "width": 1280,
+      "document": 1265,
+      "body": 1265
+    }
+  ],
+  "announcements": [],
+  "browserErrors": [],
+  "blockedExternalRequests": 0,
+  "manualChecks": [
+    "NVDA/JAWS or VoiceOver spoken output and reading order",
+    "High-contrast/forced-colours, zoom and magnification",
+    "Touch interaction"
+  ],
+  "command": "npm run verify:marketing-email",
+  "recordedDate": "2026-12-04",
+  "environment": "Windows; Node 24.10.0; Next.js 16.4.6 production build; isolated PostgreSQL 18; Chrome; local Resend HTTP capture and private fixture storage",
+  "focusCheckCount": 19,
+  "viewportCheckCount": 2,
+  "applicationMutationCount": 9,
+  "campaignProviderCallsAfterWithdrawal": 0,
+  "liveProviderRequests": 0,
+  "liveVerification": false,
+  "disposableDatabaseRemoved": true
+}

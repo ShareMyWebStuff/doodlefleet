@@ -24,7 +24,7 @@ export function RetentionPolicyForm({ workspaceId, dataClass, days }: { workspac
 }
 export function RetentionPreviewForm({ workspaceId, dataClass }: { workspaceId: string; dataClass: string }) {
   return <Action endpoint={`${base(workspaceId)}/retention/preview`} label="Preview retention" build={() => ({ dataClass })}>
-    <p className="text-sm">Record a preview of candidates and protected items using the current policy. No file is deleted.</p>
+    <p className="text-sm">Record a preview of candidates and protected items using the current policy. No data or file is deleted.</p>
   </Action>;
 }
 export function RetentionHoldForm({ workspaceId, dataClass, subjects }: { workspaceId: string; dataClass: string; subjects: string[] }) {
@@ -38,8 +38,8 @@ export function ReleaseRetentionHold({ workspaceId, holdId }: { workspaceId: str
   return <Action endpoint={`${base(workspaceId)}/retention/holds/${holdId}/release`} label="Release this hold" build={(form) => ({ reason: value(form, "reason") })}><Text name="reason" label="Why this hold can be released" /></Action>;
 }
 export function RetentionDeleteForm({ workspaceId, previewId, retry = false }: { workspaceId: string; previewId: string; retry?: boolean }) {
-  return <Action endpoint={`${base(workspaceId)}/retention/deletions`} label={retry ? "Retry failed deletions" : "Confirm eligible file deletion"} build={(form) => ({ previewId, confirmed: form.get("confirmed") === "on" })}>
-    <Confirmation>I reviewed this preview. Delete only files still eligible now; retain held and protected items and record every result.</Confirmation>
+  return <Action endpoint={`${base(workspaceId)}/retention/deletions`} label={retry ? "Retry failed deletions" : "Confirm eligible data deletion"} build={(form) => ({ previewId, confirmed: form.get("confirmed") === "on" })}>
+    <Confirmation>I reviewed this preview. Delete or redact only data and files still eligible now; retain held and protected items and record every result. Keep minimal marketing suppression records.</Confirmation>
     <p className="text-sm">Completed deletions are not repeated. Failed items remain visible for retry.</p>
   </Action>;
 }

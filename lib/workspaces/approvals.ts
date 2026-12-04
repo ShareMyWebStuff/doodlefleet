@@ -1,4 +1,5 @@
 import "server-only";
+import { assertEmailApprovalInTransaction, emailApprovalContext } from "@/lib/marketing-email/approval";
 import { assertCalendarApprovalInTransaction } from "@/lib/content-calendar/data";
 import { captureBrandGuideUseInTransaction, readBrandGuideContextInTransaction } from "@/lib/brand-guides/work";
 import type { GuideSummary } from "@/lib/brand-guides/policy";
@@ -22,14 +23,15 @@ const reviewInclude = {
   pricingRevision: { include: { profile: { include: { variant: { select: { status: true } } } } } },
   events: { orderBy: [{ sequence: "asc" }, { id: "asc" }], select: { id: true, event: true, actorId: true, actorName: true, details: true, createdAt: true } },
 } as const satisfies Prisma.ApprovalRequestInclude;
-type StoredApproval = Prisma.ApprovalRequestGetPayload<{ include: typeof reviewInclude }>;
+type StoredApproval = Prisma.ApprovalRequestGetPayload<{ include: typeof reviewInclude }> & { marketingEmailRevision?: { number: number; campaign: { currentRevision: number } } | null };
 type Person = { id: string; name: string };
 type ApprovalEventName = "requested" | "approver_authorized" | "approved" | "changes_requested" | "superseded";
 export type ApprovalRecord = {
+  marketingEmail?: { campaignId: string; revisionId: string; revision: number; href: string } | null;
   campaignEntry?: {entryId:string;campaignId:string;revision:number;href:string} | null;
   brandGuide?: GuideSummary | null;
   id: string; workspaceId: string; listingId: string | null; titleVersion: number;
-  subjectKind: "campaign_entry" | "title" | "personalisation" | "supplier_spend" | "supplier_quality" | "pricing" | "listing_publication" | "launch_spend" | "launch_signoff" | "customer_replacement" | "order_refund";
+  subjectKind: "marketing_email" | "campaign_entry" | "title" | "personalisation" | "supplier_spend" | "supplier_quality" | "pricing" | "listing_publication" | "launch_spend" | "launch_signoff" | "customer_replacement" | "order_refund";
   orderRefund:{orderId:string;revisionId:string;href:string}|null;
   customerReplacement:{caseId:string;revisionId:string;href:string}|null;
   launch: LaunchWorkContext | null;
@@ -73,6 +75,7 @@ function canAct(request: StoredApproval, access: WorkspaceAccess, actor: Workspa
 function record(request: StoredApproval, access: WorkspaceAccess, actor: WorkspaceActor): ApprovalRecord {
   const liveVersion = currentSubject(request);
   return {
+    ...(request.subjectKind === "marketing_email" ? { marketingEmail: emailApprovalContext(request.subjectSnapshot, request.workspaceId) } : {}),
     ...(request.subjectKind === "campaign_entry" ? { campaignEntry: calendarRequestContext(request) } : {}),
     id: request.id, workspaceId: request.workspaceId, listingId: request.listingId, titleVersion: request.titleVersion,
     orderRefund: request.subjectKind==="order_refund"&&request.subjectSnapshot&&typeof request.subjectSnapshot==="object"&&!Array.isArray(request.subjectSnapshot)?readRefundContext((request.subjectSnapshot as Record<string,unknown>).orderRefundContext,request.workspaceId):null,
@@ -101,14 +104,21 @@ function titleRequestGuide(request: StoredApproval): GuideSummary | null {
   if (typeof guide !== "object" || Array.isArray(guide) || typeof guide.id !== "string" || typeof guide.number !== "number" || typeof guide.fingerprint !== "string" || typeof guide.href !== "string") throw new WorkspaceAccessError(503, "The title review's exact brand guide evidence is unavailable.");
   return guide as unknown as GuideSummary;
 }
-function currentSubject(request: StoredApproval) { if (request.subjectKind === "campaign_entry") return !!calendarRequestContext(request); if (isLaunchApprovalSubject(request.subjectKind)) return false; if (request.subjectKind === "listing_publication") return false; if (request.subjectKind === "pricing") return Boolean(request.pricingRevision && request.pricingRevision.number === request.pricingRevision.profile.currentRevision && request.pricingRevision.profile.variant.status !== "archived"); if (request.subjectKind === "supplier_spend" || request.subjectKind === "supplier_quality") return Boolean(request.supplierSample && !request.supplierSample.option.withdrawnAt && (request.subjectKind === "supplier_spend" || request.supplierInspection?.number === request.supplierSample.currentInspection)); return request.subjectKind === "personalisation" ? Boolean(request.personalisationRevision && request.personalisationRevision.number === request.personalisationRevision.template.currentRevision) : Boolean(request.listing && request.listing.status === "draft" && request.listing.titleVersion === request.titleVersion && request.listing.title === request.submittedTitle); }
+function currentSubject(request: StoredApproval) { if (request.subjectKind === "marketing_email") return !!request.marketingEmailRevision && request.marketingEmailRevision.number === request.marketingEmailRevision.campaign.currentRevision; if (request.subjectKind === "campaign_entry") return !!calendarRequestContext(request); if (isLaunchApprovalSubject(request.subjectKind)) return false; if (request.subjectKind === "listing_publication") return false; if (request.subjectKind === "pricing") return Boolean(request.pricingRevision && request.pricingRevision.number === request.pricingRevision.profile.currentRevision && request.pricingRevision.profile.variant.status !== "archived"); if (request.subjectKind === "supplier_spend" || request.subjectKind === "supplier_quality") return Boolean(request.supplierSample && !request.supplierSample.option.withdrawnAt && (request.subjectKind === "supplier_spend" || request.supplierInspection?.number === request.supplierSample.currentInspection)); return request.subjectKind === "personalisation" ? Boolean(request.personalisationRevision && request.personalisationRevision.number === request.personalisationRevision.template.currentRevision) : Boolean(request.listing && request.listing.status === "draft" && request.listing.titleVersion === request.titleVersion && request.listing.title === request.submittedTitle); }
+async function withEmailRevision(transaction: Prisma.TransactionClient, request: StoredApproval): Promise<StoredApproval> {
+  // Earlier migration rehearsals must keep their existing approval queries
+  // usable before the additive marketing-email tables have been installed.
+  if (request.subjectKind !== "marketing_email") return request;
+  const revision = await transaction.marketingEmailRevision.findFirst({ where: { workspaceId: request.workspaceId, approvalRequestId: request.id }, select: { number: true, campaign: { select: { currentRevision: true } } } });
+  return { ...request, marketingEmailRevision: revision };
+}
 async function findRequest(transaction: Prisma.TransactionClient, access: WorkspaceAccess, actor: WorkspaceActor, id: string): Promise<StoredApproval> {
   if (typeof id !== "string" || !id || id.length > 200) throw new WorkspaceAccessError(404, "Approval request not found.");
   const request = await transaction.approvalRequest.findFirst({
     where: { id, workspaceId: access.id, ...(access.role !== "owner" ? { subjectKind: { notIn: access.role === "reviewer" ? [...LAUNCH_APPROVAL_SUBJECTS] : [...PRIVATE_APPROVAL_SUBJECTS] } } : {}), ...(access.role === "reviewer" ? { approverId: actor.id, OR:[{subjectKind:{not:"order_refund"}},{authorizedById:access.ownerId,authorizedAt:{not:null}}] } : {}) }, include: reviewInclude,
   });
   if (!request) throw new WorkspaceAccessError(404, "Approval request not found.");
-  return request;
+  return withEmailRevision(transaction, request);
 }
 async function draft(transaction: Prisma.TransactionClient, workspaceId: string, id: string) {
   if (typeof id !== "string" || !id || id.length > 200) throw new WorkspaceAccessError(404, "Draft not found.");
@@ -138,7 +148,7 @@ async function appendApprovalEvent(transaction: Prisma.TransactionClient, id: st
 async function notifyOwner(transaction: Prisma.TransactionClient, request: { id: string; titleVersion: number; submittedTitle: string; subjectKind?: string; personalisationRevision?: { number: number } | null }, ownerId: string, event: "requested" | "approved" | "changes_requested" | "superseded", at: Date) {
   const label = event === "requested" ? "submitted for review" : event === "approved" ? "approved" : event === "changes_requested" ? "returned with changes requested" : "superseded by a draft change";
   await transaction.approvalNotification.create({ data: {
-    approvalRequestId: request.id, recipientId: ownerId, event, message: `“${request.submittedTitle}” (${request.subjectKind === "campaign_entry" ? `calendar entry revision ${request.titleVersion}` : request.subjectKind === "pricing" ? `pricing revision ${request.titleVersion}` : request.subjectKind === "personalisation" ? `personalisation version ${request.personalisationRevision?.number ?? ""}` : request.subjectKind === "supplier_spend" ? "sample spend" : request.subjectKind === "supplier_quality" ? `sample quality version ${request.titleVersion}` : `title version ${request.titleVersion}`}) was ${label}. Open the approval request to review the details.`, createdAt: at,
+    approvalRequestId: request.id, recipientId: ownerId, event, message: `“${request.submittedTitle}” (${request.subjectKind === "marketing_email" ? `marketing email revision ${request.titleVersion}` : request.subjectKind === "campaign_entry" ? `calendar entry revision ${request.titleVersion}` : request.subjectKind === "pricing" ? `pricing revision ${request.titleVersion}` : request.subjectKind === "personalisation" ? `personalisation version ${request.personalisationRevision?.number ?? ""}` : request.subjectKind === "supplier_spend" ? "sample spend" : request.subjectKind === "supplier_quality" ? `sample quality version ${request.titleVersion}` : `title version ${request.titleVersion}`}) was ${label}. Open the approval request to review the details.`, createdAt: at,
   } });
 }
 async function taskEvent(transaction: Prisma.TransactionClient, taskId: string, actor: Person, event: string, details: Prisma.InputJsonObject, createdAt: Date) {
@@ -166,7 +176,7 @@ async function correctionAssignee(transaction: Prisma.TransactionClient, workspa
 async function openCorrectionTask(transaction: Prisma.TransactionClient, request: StoredApproval, ownerId: string, actor: Person, reason: string, at: Date) {
   const assigneeId = await correctionAssignee(transaction, request.workspaceId, ownerId, request.requesterId);
   const task = await transaction.workspaceTask.findUniqueOrThrow({ where: { id: request.taskId }, select: { assigneeId: true, status: true } });
-  const nextAction = `Changes requested: ${reason}\n${request.subjectKind === "campaign_entry" ? `Revise the calendar entry at ${calendarRequestContext(request)?.href}. Its revised creative, copy and destination require fresh review.` : request.pricingRevision ? `Revise the exact pricing proposal at /workspaces/${request.workspaceId}/pricing/${request.pricingRevision.profileId} and request a new review. Earlier prices and any exact exception remain in history.` : request.supplierSample ? `Review the sample at /workspaces/${request.workspaceId}/suppliers/options/${request.supplierSample.optionId}/samples/${request.supplierSample.id}. ${request.subjectKind === "supplier_quality" ? "Record a revised inspection before requesting quality approval again." : "Create a new sample for changed spend terms; quality approval never authorises spending."}` : request.subjectKind === "personalisation" ? `Edit the personalisation design and policy at /workspaces/${request.workspaceId}/personalisation-templates/${request.personalisationRevision?.templateId} and request approval for a new version.` : "Edit the draft and request approval for a new title version."}`.slice(0, 2000);
+  const nextAction = `Changes requested: ${reason}\n${request.subjectKind === "marketing_email" ? `Revise the email campaign at ${emailApprovalContext(request.subjectSnapshot, request.workspaceId)?.href}. Its message, sender and audience purpose require fresh review.` : request.subjectKind === "campaign_entry" ? `Revise the calendar entry at ${calendarRequestContext(request)?.href}. Its revised creative, copy and destination require fresh review.` : request.pricingRevision ? `Revise the exact pricing proposal at /workspaces/${request.workspaceId}/pricing/${request.pricingRevision.profileId} and request a new review. Earlier prices and any exact exception remain in history.` : request.supplierSample ? `Review the sample at /workspaces/${request.workspaceId}/suppliers/options/${request.supplierSample.optionId}/samples/${request.supplierSample.id}. ${request.subjectKind === "supplier_quality" ? "Record a revised inspection before requesting quality approval again." : "Create a new sample for changed spend terms; quality approval never authorises spending."}` : request.subjectKind === "personalisation" ? `Edit the personalisation design and policy at /workspaces/${request.workspaceId}/personalisation-templates/${request.personalisationRevision?.templateId} and request approval for a new version.` : "Edit the draft and request approval for a new title version."}`.slice(0, 2000);
   await transaction.workspaceTask.update({ where: { id: request.taskId }, data: { status: "blocked", assigneeId, nextAction, version: { increment: 1 }, updatedAt: at } });
   await taskEvent(transaction, request.taskId, actor, "status_changed", { from: task.status, to: "blocked", source: "approval", nextAction }, at);
   if (assigneeId !== task.assigneeId) await taskEvent(transaction, request.taskId, actor, "assigned", { from: task.assigneeId, to: assigneeId, source: "approval" }, at);
@@ -308,7 +318,9 @@ export async function listWorkspaceApprovalsInTransaction(transaction: Prisma.Tr
     where: { workspaceId, ...(access.role !== "owner" ? { subjectKind: { notIn: access.role === "reviewer" ? [...LAUNCH_APPROVAL_SUBJECTS] : [...PRIVATE_APPROVAL_SUBJECTS] } } : {}), ...((access.role === "reviewer" || filters.view === "mine") ? { approverId: actor.id } : {}), ...(access.role === "reviewer" ? { OR: [{ subjectKind: { not: "order_refund" } }, { authorizedById: access.ownerId, authorizedAt: { not: null } }] } : {}), ...(filters.view === "history" ? { status: { not: "pending" } } : filters.view === "mine" ? { status: "pending" } : {}) },
     include: reviewInclude, orderBy: [{ dueDate: "asc" }, { createdAt: "desc" }, { id: "asc" }],
   });
-  return requests.map((request) => record(request, access, actor));
+  const result: ApprovalRecord[] = [];
+  for (const request of requests) result.push(record(await withEmailRevision(transaction, request), access, actor));
+  return result;
 }
 
 export function createApprovalRepository(database: PrismaClient, config: { now?: () => Date } = {}) {
@@ -402,6 +414,7 @@ export function createApprovalRepository(database: PrismaClient, config: { now?:
         if (request.status !== "pending") throw new WorkspaceAccessError(409, "This request already has an outcome and cannot be decided again.");
         if (request.subjectKind === "title" && request.listingId) { const guide = await readBrandGuideContextInTransaction(transaction, workspaceId, { subjectKind: "listing", subjectId: request.listingId }); if ((guide.adopted?.id ?? null) !== (titleRequestGuide(request)?.id ?? null)) throw new WorkspaceAccessError(409, "The selected brand guide changed after this title request was submitted. Inspect its recorded guide; restore that selection or use a fresh publication review for the new guide."); }
         if (data.decision === "approved" && request.subjectKind === "supplier_quality" && !request.supplierInspection?.overallPass) throw new WorkspaceAccessError(400, "A failed quality inspection cannot be signed off. Request changes and record a revised inspection.");
+        if (request.subjectKind === "marketing_email") await assertEmailApprovalInTransaction(transaction, access, request, now());
         if (request.subjectKind === "campaign_entry") await assertCalendarApprovalInTransaction(transaction, access, request, now());
         const reason = data.reason === undefined && data.decision === "approved" ? "" : data.reason;
         if (typeof reason !== "string" || reason.trim().length > 4000 || (data.decision === "changes_requested" && !reason.trim())) {
@@ -435,7 +448,7 @@ export function createApprovalRepository(database: PrismaClient, config: { now?:
           await transaction.pricingVersion.create({ data: { profileId: revision.profileId, workspaceId, number: (previous?.number ?? 0) + 1, revisionId: revision.id, approvalRequestId: request.id, snapshot: request.subjectSnapshot as Prisma.InputJsonObject, snapshotHash: pricingHash(request.subjectSnapshot), effectiveAt, actorId: person.id, actorName: person.name, exceptionReason: captured.calculation.breaches.length ? reason.trim() : null, createdAt: at } });
         }
         await appendApprovalEvent(transaction, id, person, data.decision, { titleVersion: expectedVersion, reason: reason.trim() }, at);
-        if (data.decision === "approved") await closeApprovalTask(transaction, request.taskId, person, `Approved ${request.subjectKind === "campaign_entry" ? `only calendar creative revision ${expectedVersion}, its exact copy, account, planned time and destination; this does not publish or authorise advertising spend` : request.subjectKind === "pricing" ? `only pricing revision ${request.pricingRevision?.number}, its recorded assumptions and any explicitly reasoned exact exception; this does not publish or charge` : request.subjectKind === "supplier_spend" ? "only the exact sample spend; this is not a quality signoff" : request.subjectKind === "supplier_quality" ? `only sample quality inspection ${request.supplierInspection?.number}; this does not authorise spending` : request.subjectKind === "personalisation" ? `personalisation design and policy version ${request.personalisationRevision?.number}` : `title version ${expectedVersion}`}. ${reason.trim()}`, at);
+        if (data.decision === "approved") await closeApprovalTask(transaction, request.taskId, person, `Approved ${request.subjectKind === "marketing_email" ? `only marketing email revision ${expectedVersion}, its exact sender, message and audience purpose; each delivery still requires current consent and send authority` : request.subjectKind === "campaign_entry" ? `only calendar creative revision ${expectedVersion}, its exact copy, account, planned time and destination; this does not publish or authorise advertising spend` : request.subjectKind === "pricing" ? `only pricing revision ${request.pricingRevision?.number}, its recorded assumptions and any explicitly reasoned exact exception; this does not publish or charge` : request.subjectKind === "supplier_spend" ? "only the exact sample spend; this is not a quality signoff" : request.subjectKind === "supplier_quality" ? `only sample quality inspection ${request.supplierInspection?.number}; this does not authorise spending` : request.subjectKind === "personalisation" ? `personalisation design and policy version ${request.personalisationRevision?.number}` : `title version ${expectedVersion}`}. ${reason.trim()}`, at);
         else await openCorrectionTask(transaction, request, access.ownerId, person, reason.trim(), at);
         await notifyOwner(transaction, request, access.ownerId, data.decision, at);
         return record(await findRequest(transaction, access, actor, id), access, actor);
@@ -449,6 +462,7 @@ export function createApprovalRepository(database: PrismaClient, config: { now?:
         if(request.subjectKind==="customer_replacement")throw new WorkspaceAccessError(403,"Use the private replacement request to authorise its exact named approver.");
         if(request.subjectKind==="order_refund")throw new WorkspaceAccessError(403,"Use the exact private refund request to authorise its named financial approver.");
         if (isLaunchApprovalSubject(request.subjectKind)) throw new WorkspaceAccessError(403, "Launch spending and readiness authority belongs to the current workspace owner and cannot be delegated through an ordinary approval.");
+        if (request.subjectKind === "marketing_email") await assertEmailApprovalInTransaction(transaction, access, request, now());
         if (request.subjectKind === "campaign_entry") await assertCalendarApprovalInTransaction(transaction, access, request, now());
         if (request.status !== "pending" || !currentSubject(request)) throw new WorkspaceAccessError(409, "Only a current pending review can have its approver changed.");
         const approver = await namedApprover(transaction, access, data.approverId);
@@ -509,4 +523,18 @@ export async function requestCalendarApprovalInTransaction(tx:Prisma.Transaction
 }
 export async function supersedeCalendarApprovalsInTransaction(tx:Prisma.TransactionClient,access:WorkspaceAccess,actor:WorkspaceActor,entryId:string,nextRevision:number,at:Date){
  const revisions=await tx.marketingEntryRevision.findMany({where:{workspaceId:access.id,entryId,approvalRequest:{status:"pending"}},include:{approvalRequest:true}}),person=await getVerifiedWorkspaceActor(tx,actor);for(const row of revisions){const request=row.approvalRequest!;await tx.approvalRequest.update({where:{id:request.id},data:{status:"superseded",updatedAt:at}});await appendApprovalEvent(tx,request.id,person,"superseded",{subjectKind:"campaign_entry",revision:row.number,nextRevision},at);await closeApprovalTask(tx,request.taskId,person,`Calendar entry revision ${row.number} was superseded. The revised creative and copy need a new explicit decision.`,at);await notifyOwner(tx,request,access.ownerId,"superseded",at);}
+}
+
+export async function readMarketingEmailApprovalInTransaction(tx:Prisma.TransactionClient,access:WorkspaceAccess,actor:WorkspaceActor,requestId:string){return record(await findRequest(tx,access,actor,requestId),access,actor);}
+export async function requestMarketingEmailApprovalInTransaction(tx:Prisma.TransactionClient,access:WorkspaceAccess,actor:WorkspaceActor,input:{revisionId:string;snapshot:Prisma.InputJsonObject;approverId?:unknown;dueDate:unknown;changeSummary:unknown},at:Date){
+ const revision=await tx.marketingEmailRevision.findFirst({where:{id:input.revisionId,workspaceId:access.id},include:{campaign:true}});if(!revision||revision.number!==revision.campaign.currentRevision)throw new WorkspaceAccessError(409,"Review the current saved email revision.");
+ if(revision.approvalRequestId){const existing=await readMarketingEmailApprovalInTransaction(tx,access,actor,revision.approvalRequestId);if(existing.status==="pending")return existing;throw new WorkspaceAccessError(409,"This email revision already has an outcome. Revise it for a fresh decision.");}
+ const approver=await namedApprover(tx,access,input.approverId),person=await getVerifiedWorkspaceActor(tx,actor),dueDate=approvalDate(input.dueDate),content=revision.content as unknown as {subject:string};
+ const task=await tx.workspaceTask.create({data:{workspaceId:access.id,listingId:null,creatorId:person.id,assigneeId:access.ownerId,kind:"approval",checklistSourceId:"PP005",title:`Review marketing email v${revision.number}: ${content.subject}`.slice(0,200),expectedEvidence:"Decide this exact message, sender and consent-purpose audience. This decision never replaces consent or sends an email.",evidenceRequired:true,dueDate,status:"open",nextAction:`${approver.name} must review this email revision in its linked approval.`,createdAt:at,updatedAt:at}});
+ const request=await tx.approvalRequest.create({data:{workspaceId:access.id,listingId:null,titleVersion:revision.number,subjectKind:"marketing_email",subjectSnapshot:input.snapshot,submittedTitle:content.subject||"Marketing email",requesterId:person.id,requesterName:person.name,approverId:approver.id,approverName:approver.name,authorizedById:approver.role==="reviewer"?person.id:null,authorizedAt:approver.role==="reviewer"?at:null,dueDate,changeSummary:text(input.changeSummary,"Change summary",2000),taskId:task.id,createdAt:at,updatedAt:at}});
+ await tx.marketingEmailRevision.update({where:{id:revision.id},data:{approvalRequestId:request.id}});
+ await appendApprovalEvent(tx,request.id,person,"requested",{subjectKind:"marketing_email",revision:revision.number,approverId:approver.id},at);await taskEvent(tx,task.id,person,"created",{source:"approval",approvalRequestId:request.id,subjectKind:"marketing_email",revision:revision.number,emailContext:{campaignId:revision.campaignId,revisionId:revision.id,revision:revision.number}},at);await notifyOwner(tx,request,access.ownerId,"requested",at);return readMarketingEmailApprovalInTransaction(tx,access,actor,request.id);
+}
+export async function supersedeMarketingEmailApprovalsInTransaction(tx:Prisma.TransactionClient,access:WorkspaceAccess,actor:WorkspaceActor,campaignId:string,nextRevision:number,at:Date){
+ const revisions=await tx.marketingEmailRevision.findMany({where:{workspaceId:access.id,campaignId,approvalRequest:{status:"pending"}},include:{approvalRequest:true}}),person=await getVerifiedWorkspaceActor(tx,actor);for(const row of revisions){const request=row.approvalRequest!;await tx.approvalRequest.update({where:{id:request.id},data:{status:"superseded",updatedAt:at}});await appendApprovalEvent(tx,request.id,person,"superseded",{subjectKind:"marketing_email",revision:row.number,nextRevision},at);await closeApprovalTask(tx,request.taskId,person,`Marketing email revision ${row.number} was superseded. Revised content and audience purpose need a new decision.`,at);await notifyOwner(tx,request,access.ownerId,"superseded",at);}
 }

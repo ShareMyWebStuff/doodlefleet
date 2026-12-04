@@ -6,10 +6,11 @@ import { lockWorkspace, WorkspaceAccessError, type WorkspaceActor } from "@/lib/
 import { getGovernanceOwner } from "./access";
 import { appendGovernanceAudit } from "./audit";
 import { GOVERNANCE_DATA_CLASSES, RETENTION_CLASSES, type GovernanceDataClass, type RetentionDTO, type RetentionDeletionDTO, type RetentionPreviewDTO } from "./retention-policy";
+import { collectMarketingRetention, isMarketingRetentionClass, marketingRetentionProtection, marketingRetentionSubjectExists, redactMarketingRetention } from "./retention-marketing";
 
 type Tx = Prisma.TransactionClient;
 type Scope = Awaited<ReturnType<typeof getGovernanceOwner>>;
-type Candidate = { subjectId: string; eligible: boolean; reason: string; fileCount: number };
+type Candidate = { subjectId: string; eligible: boolean; reason: string; fileCount: number; recordCount?: number };
 const day = 86_400_000;
 function fail(message: string, status = 400): never { throw new WorkspaceAccessError(status, message); }
 function fields(value: unknown, allowed: string[]): Record<string, unknown> {
@@ -27,7 +28,7 @@ function json(value: unknown): Prisma.InputJsonValue { return JSON.parse(JSON.st
 function candidates(value: Prisma.JsonValue) { return value as unknown as Candidate[]; }
 function previewDTO(row: { id: string; dataClass: string; createdAt: Date; policyDays: number; cutoffAt: Date; candidates: Prisma.JsonValue }): RetentionPreviewDTO {
   const rows = candidates(row.candidates), eligible = rows.filter((item) => item.eligible), protectedRows = rows.filter((item) => !item.eligible);
-  return { id: row.id, dataClass: row.dataClass as GovernanceDataClass, createdAt: row.createdAt, policyDays: row.policyDays, cutoffDate: row.cutoffAt.toISOString(), candidates: rows.map(({ subjectId, eligible, reason }) => ({ subjectId, eligible, reason })), eligibleCount: eligible.length, protectedCount: protectedRows.length, eligibleRecordCount: eligible.length, eligibleFileCount: eligible.reduce((n, item) => n + item.fileCount, 0), protectedRecordCount: protectedRows.length, protectedFileCount: protectedRows.reduce((n, item) => n + item.fileCount, 0) };
+  return { id: row.id, dataClass: row.dataClass as GovernanceDataClass, createdAt: row.createdAt, policyDays: row.policyDays, cutoffDate: row.cutoffAt.toISOString(), candidates: rows.map(({ subjectId, eligible, reason }) => ({ subjectId, eligible, reason })), eligibleCount: eligible.length, protectedCount: protectedRows.length, eligibleRecordCount: eligible.reduce((n, item) => n + (item.recordCount ?? 1), 0), eligibleFileCount: eligible.reduce((n, item) => n + item.fileCount, 0), protectedRecordCount: protectedRows.reduce((n, item) => n + (item.recordCount ?? 1), 0), protectedFileCount: protectedRows.reduce((n, item) => n + item.fileCount, 0) };
 }
 
 export function createGovernanceRetention(configuration: { database: PrismaClient; storage: ArtworkStorage; now?: () => Date }) {
@@ -67,6 +68,7 @@ export function createGovernanceRetention(configuration: { database: PrismaClien
     return { access: scope.access, policies: GOVERNANCE_DATA_CLASSES.map((kind) => ({ dataClass: kind, days: saved.find((row) => row.dataClass === kind)?.days ?? RETENTION_CLASSES[kind].days, canDelete: RETENTION_CLASSES[kind].canDelete, reason: RETENTION_CLASSES[kind].reason })), holds: holds.map((row) => ({ id: row.id, dataClass: row.dataClass as GovernanceDataClass, subjectId: row.subjectId, reason: row.reason, actorName: row.actorName, createdAt: row.createdAt })), previews: previews.map(previewDTO), deletions: await Promise.all(deletions.map((row) => deletionDTO(tx, wid, row.id))) };
   }
   async function subjectExists(tx: Tx, wid: string, kind: GovernanceDataClass, id: string) {
+    if (isMarketingRetentionClass(kind)) { if (!await marketingRetentionSubjectExists(tx, wid, kind, id)) fail("Choose a retention subject in this exact workspace.", 404); return; }
     const where = { id, workspaceId: wid };
     const row = kind === "abandoned_artwork_uploads" ? await tx.artworkUpload.findFirst({ where, select: { id: true } }) : kind === "artwork_versions" ? await tx.artworkVersion.findFirst({ where, select: { id: true } }) : kind === "customer_cases" ? await tx.customerCase.findFirst({ where, select: { id: true } }) : await tx.transactionEntry.findFirst({ where, select: { id: true } });
     if (!row) fail("Choose a retention subject in this exact workspace.", 404);
@@ -84,6 +86,7 @@ export function createGovernanceRetention(configuration: { database: PrismaClien
     return { reason: null, key: row.stagingKey };
   }
   async function collect(tx: Tx, wid: string, kind: GovernanceDataClass, cutoff: Date, at: Date): Promise<Candidate[]> {
+    if (isMarketingRetentionClass(kind)) return collectMarketingRetention(tx, wid, kind, cutoff, at);
     if (kind === "abandoned_artwork_uploads") {
       const rows = await tx.artworkUpload.findMany({ where: { workspaceId: wid, createdAt: { lte: cutoff }, status: { not: "completed" } }, orderBy: { id: "asc" } });
       const result: Candidate[] = [];
@@ -152,8 +155,9 @@ export function createGovernanceRetention(configuration: { database: PrismaClien
         const prior = await retry(tx, wid, key, "delete", { previewId: id });
         if (prior?.resultId) return tx.governanceRetentionDeletion.findFirstOrThrow({ where: { id: prior.resultId, workspaceId: wid } });
         const preview = await tx.governanceRetentionPreview.findFirst({ where: { id, workspaceId: wid } }); if (!preview) fail("Retention preview not found.", 404);
-        if (preview.dataClass !== "abandoned_artwork_uploads") fail("These records are retained under documented reference holds and cannot be deleted by this policy.", 409);
-        if (await policyDays(tx, wid, "abandoned_artwork_uploads") !== preview.policyDays) fail("The retention policy changed. Prepare and review a fresh preview.", 409);
+        const kind = dataClass(preview.dataClass);
+        if (!RETENTION_CLASSES[kind].canDelete) fail("These records are retained under documented reference holds and cannot be deleted by this policy.", 409);
+        if (await policyDays(tx, wid, kind) !== preview.policyDays) fail("The retention policy changed. Prepare and review a fresh preview.", 409);
         let row = await tx.governanceRetentionDeletion.findUnique({ where: { previewId: id } });
         if (!row) {
           row = await tx.governanceRetentionDeletion.create({ data: { workspaceId: wid, previewId: id, actorId: scope.actor.id, actorName: scope.actor.name, createdAt: at } });
@@ -168,7 +172,26 @@ export function createGovernanceRetention(configuration: { database: PrismaClien
         const item = await tx.governanceRetentionItem.findFirstOrThrow({ where: { id: candidate.id, workspaceId: wid, deletionId: operation.id } });
         if (!["pending", "failed"].includes(item.status)) return;
         const preview = await tx.governanceRetentionPreview.findFirstOrThrow({ where: { id: operation.previewId, workspaceId: wid } });
-        const days = await policyDays(tx, wid, "abandoned_artwork_uploads");
+        const kind = dataClass(preview.dataClass), days = await policyDays(tx, wid, kind);
+        if (isMarketingRetentionClass(kind)) {
+          const protection = days !== preview.policyDays ? { reason: "The policy changed after preview. Prepare a fresh preview before disposal.", removed: false } : await marketingRetentionProtection(tx, wid, kind, item.subjectId, preview.cutoffAt, at);
+          if (protection.reason || protection.removed) {
+            await tx.governanceRetentionItem.update({ where: { id: item.id }, data: { status: "held", reason: protection.reason ?? "A completed privacy redaction already exists; this operation does not repeat it.", completedAt: at } });
+            await audit(tx, scope, at, "retention_item_held", item.subjectId, "held"); return;
+          }
+          await tx.$executeRaw`SAVEPOINT pp_marketing_retention_redaction`;
+          try {
+            await redactMarketingRetention(tx, wid, kind, item.subjectId, at);
+            await tx.governanceRetentionItem.update({ where: { id: item.id }, data: { status: "deleted", attempts: { increment: 1 }, reason: "Marketing private data redacted. Minimal address HMACs, durable suppression and safe historical facts remain.", completedAt: at } });
+            await tx.$executeRaw`RELEASE SAVEPOINT pp_marketing_retention_redaction`;
+          } catch {
+            await tx.$executeRaw`ROLLBACK TO SAVEPOINT pp_marketing_retention_redaction`;
+            await tx.$executeRaw`RELEASE SAVEPOINT pp_marketing_retention_redaction`;
+            await tx.governanceRetentionItem.update({ where: { id: item.id }, data: { status: "failed", attempts: { increment: 1 }, reason: "Privacy redaction could not be confirmed. Retry this deletion; completed items and durable suppression will not be repeated or removed." } });
+            await audit(tx, scope, at, "retention_item_failed", item.subjectId, "failed"); return;
+          }
+          await audit(tx, scope, at, "retention_item_deleted", item.subjectId, "confirmed"); return;
+        }
         const protection = days !== preview.policyDays ? { reason: "The policy changed after preview. Prepare a fresh preview before disposal.", key: null } : await uploadProtection(tx, wid, item.subjectId, preview.cutoffAt, at);
         if (protection.reason || !protection.key) {
           await tx.governanceRetentionItem.update({ where: { id: item.id }, data: { status: "held", reason: protection.reason!, completedAt: at } });

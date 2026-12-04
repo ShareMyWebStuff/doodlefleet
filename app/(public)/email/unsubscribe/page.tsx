@@ -1,0 +1,3 @@
+import { PublicEmailPreference } from "@/components/marketing-email/public-forms";
+export const metadata = { title: "Unsubscribe from merchant emails | PeppyPress", robots: { index: false, follow: false }, referrer: "no-referrer" as const };
+export default function Page() { return <main id="main-content" tabIndex={-1} className="mx-auto w-full max-w-2xl flex-1 px-4 py-10 sm:px-6"><h1 className="text-3xl font-semibold">Unsubscribe from merchant emails</h1><p className="mt-3 text-sm">No account or sign-in is needed. Review which merchant email permission you are stopping, then confirm.</p><PublicEmailPreference action="unsubscribe" /></main>; }

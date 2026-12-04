@@ -6,6 +6,7 @@ import type { AuthEmail } from "@/lib/auth/config";
 
 export async function sendAuthEmail(message: AuthEmail): Promise<void> {
   const resend = new Resend(requiredEnvironment("RESEND_API_KEY"));
+  Object.defineProperty(resend, "debug", { value: false });
   const { error } = await resend.emails.send({
     from: requiredEnvironment("RESEND_FROM_EMAIL"),
     ...message,

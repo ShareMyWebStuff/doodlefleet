@@ -18,8 +18,8 @@ export async function main() {
   const stop = () => { stopping = true; idle.abort(); };
   process.once("SIGINT", stop); process.once("SIGTERM", stop);
   try {
-    const [{ createDatabaseClient }, { createR2ArtworkStorage }, { readArtworkConfiguration, assertArtworkConfigured }, { configurePreviewRenderer }, { createRenderWorker }, { getEtsyPublishingWorker }, { getEtsySyncWorker }, { getEtsyReceiptWorker }, { getBuyerProofService }, { getOperationalAlertWorker }, { createSocialPublicationWorker }, { configuredSocialPublicationProviders }, { createProductFeedWorker }, { configuredProductFeedProviders }] = await Promise.all([
-      import("../lib/prisma-client.ts"), import("../lib/artwork/storage.ts"), import("../lib/artwork/config.ts"), import("../lib/render-jobs/renderer.ts"), import("../lib/render-jobs/worker.ts"), import("../lib/etsy-publishing/runtime.ts"), import("../lib/etsy-sync/runtime.ts"), import("../lib/etsy-receipts/runtime.ts"), import("../lib/buyer-proofs/runtime.ts"), import("../lib/operational-alerts/runtime.ts"), import("../lib/social-posts/worker.ts"), import("../lib/social-posts/provider.ts"), import("../lib/product-feeds/worker.ts"), import("../lib/product-feeds/provider.ts"),
+    const [{ createDatabaseClient }, { createR2ArtworkStorage }, { readArtworkConfiguration, assertArtworkConfigured }, { configurePreviewRenderer }, { createRenderWorker }, { getEtsyPublishingWorker }, { getEtsySyncWorker }, { getEtsyReceiptWorker }, { getBuyerProofService }, { getOperationalAlertWorker }, { createSocialPublicationWorker }, { configuredSocialPublicationProviders }, { createProductFeedWorker }, { configuredProductFeedProviders }, { getMarketingEmailWorker }] = await Promise.all([
+      import("../lib/prisma-client.ts"), import("../lib/artwork/storage.ts"), import("../lib/artwork/config.ts"), import("../lib/render-jobs/renderer.ts"), import("../lib/render-jobs/worker.ts"), import("../lib/etsy-publishing/runtime.ts"), import("../lib/etsy-sync/runtime.ts"), import("../lib/etsy-receipts/runtime.ts"), import("../lib/buyer-proofs/runtime.ts"), import("../lib/operational-alerts/runtime.ts"), import("../lib/social-posts/worker.ts"), import("../lib/social-posts/provider.ts"), import("../lib/product-feeds/worker.ts"), import("../lib/product-feeds/provider.ts"), import("../lib/marketing-email/runtime.ts"),
     ]);
     const storageConfiguration = readArtworkConfiguration(); assertArtworkConfigured(storageConfiguration);
     database = createDatabaseClient(process.env.DATABASE_URL);
@@ -33,6 +33,7 @@ export async function main() {
     const proofs = getBuyerProofService({ database, storage });
     const social = createSocialPublicationWorker({ database, storage, providers: configuredSocialPublicationProviders() });
     const feeds = createProductFeedWorker({ database, providers: configuredProductFeedProviders() });
+    const marketing = getMarketingEmailWorker({ database });
     console.log(`Image render worker started with concurrency ${concurrency}.`);
     while (!stopping) {
       const result = await worker.runOnce();
@@ -43,6 +44,8 @@ export async function main() {
       if (socialPosts.claimed) console.log("Organic social publication cycle processed persisted work. Open Content calendar for its confirmed outcome or reconciliation action.");
       const productFeeds = await feeds.runOnce();
       if (productFeeds.claimed) console.log("Product feed cycle processed persisted work. Open Product feeds for delivery outcomes and separate item health checks.");
+      const marketingEmails = await marketing.runOnce();
+      if (marketingEmails.claimed) console.log("Marketing email cycle processed persisted recipient work. Open Email marketing for accepted, skipped, failed or uncertain outcomes.");
       const sync = await syncing.runOnce();
       if (sync.claimed) console.log("Etsy sync cycle processed reviewed fields and due scheduled updates. Open the publishing queue or Sync conflicts for the saved outcomes.");
       const receipt = await receipts.runOnce();
@@ -51,7 +54,7 @@ export async function main() {
       if (reminder.sent || reminder.suppressed || reminder.failed) console.log("Buyer proof reminders processed. Open the private Proof queue for the retained delivery outcome.");
       await alerts.runOnce({ workspaceLimit: 10, deliveryLimit: 20 });
       if (args.includes("--once")) break;
-      if (!result.claimed && !publication.claimed && !socialPosts.claimed && !productFeeds.claimed && !sync.claimed && !receipt.claimed && !reminder.sent && !reminder.suppressed && !stopping) await delay(2000, undefined, { signal: idle.signal }).catch(() => {});
+      if (!result.claimed && !publication.claimed && !socialPosts.claimed && !productFeeds.claimed && !marketingEmails.claimed && !sync.claimed && !receipt.claimed && !reminder.sent && !reminder.suppressed && !stopping) await delay(2000, undefined, { signal: idle.signal }).catch(() => {});
     }
     console.log("Image render worker stopped; unfinished claims can recover after their lease expires.");
   } catch {

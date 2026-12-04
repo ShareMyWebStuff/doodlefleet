@@ -54,9 +54,9 @@ export async function requestListingApproval(_previous: ApprovalFormState, data:
     });
     id = request.id;
     taskId = request.taskId;
-    calendarHref = request.campaignEntry?.href;
+    calendarHref = request.marketingEmail?.href ?? request.campaignEntry?.href;
   } catch (error) { return formError(error); }
-  if (calendarHref) { revalidatePath(calendarHref.split("?")[0]); revalidatePath(`/workspaces/${workspaceId}/content-calendar`); }
+  if (calendarHref) { revalidatePath(calendarHref.split("?")[0]); revalidatePath(`/workspaces/${workspaceId}/content-calendar`); revalidatePath(`/workspaces/${workspaceId}/email-audience`); }
   refreshApproval(workspaceId, id, listingId, taskId);
   redirect(`/workspaces/${workspaceId}/approvals/${id}`);
 }
@@ -80,12 +80,12 @@ export async function decideListingApproval(_previous: ApprovalFormState, data: 
     });
     listingId = request.listingId;
     taskId = request.taskId;
-    calendarHref = request.campaignEntry?.href;
+    calendarHref = request.marketingEmail?.href ?? request.campaignEntry?.href;
     templateId = request.personalisation?.templateId;
     pricingProfileId = request.pricing?.profileId;
     supplier = request.supplier ?? undefined;
   } catch (error) { return formError(error); }
-  if (calendarHref) { revalidatePath(calendarHref.split("?")[0]); revalidatePath(`/workspaces/${workspaceId}/content-calendar`); }
+  if (calendarHref) { revalidatePath(calendarHref.split("?")[0]); revalidatePath(`/workspaces/${workspaceId}/content-calendar`); revalidatePath(`/workspaces/${workspaceId}/email-audience`); }
   refreshApproval(workspaceId, id, listingId, taskId, templateId, supplier, pricingProfileId);
   return { success: "Your decision has been recorded for this version." };
 }
@@ -101,9 +101,9 @@ export async function authoriseRequestApprover(_previous: ApprovalFormState, dat
     const request = await createApprovalRepository(getDatabase()).authorizeApprover(user, workspaceId, id, { approverId: data.get("approverId") });
     listingId = request.listingId;
     taskId = request.taskId;
-    calendarHref = request.campaignEntry?.href;
+    calendarHref = request.marketingEmail?.href ?? request.campaignEntry?.href;
   } catch (error) { return formError(error); }
-  if (calendarHref) { revalidatePath(calendarHref.split("?")[0]); revalidatePath(`/workspaces/${workspaceId}/content-calendar`); }
+  if (calendarHref) { revalidatePath(calendarHref.split("?")[0]); revalidatePath(`/workspaces/${workspaceId}/content-calendar`); revalidatePath(`/workspaces/${workspaceId}/email-audience`); }
   refreshApproval(workspaceId, id, listingId, taskId);
   return { success: "The approver is authorised for this request only." };
 }

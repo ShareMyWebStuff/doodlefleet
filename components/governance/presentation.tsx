@@ -6,6 +6,7 @@ import type { ActivityData, ActivityDetailData, RetentionData } from "./types";
 
 const labels: Record<string, string> = {
   abandoned_artwork_uploads: "Abandoned artwork uploads", artwork_versions: "Completed artwork versions", customer_cases: "Customer case records", financial_records: "Financial records",
+  marketing_consent: "Marketing consent and contact details", marketing_deliveries: "Marketing delivery private payloads",
   requested: "Requested", confirmed: "Confirmed success", failed: "Failed", unknown: "Remote outcome unknown", held: "Held or retained",
 };
 function label(value: string) { return labels[value] ?? value.replaceAll("_", " "); }

@@ -35,6 +35,7 @@ async function WorkTask({ params, searchParams }: Props) {
   })();
   if (!data.ok) return <WorkFilterError workspaceId={workspaceId} message={data.error} />;
   const { options, task, query, deskReturnTo } = data;
+    if (task.approvalRequest?.subjectKind === "marketing_email") redirect(withDeskReturnTo(`/workspaces/${workspaceId}/approvals/${task.approvalRequest.id}`, deskReturnTo));
     if (task.approvalRequest?.subjectKind === "order_refund") redirect(withDeskReturnTo(`/workspaces/${workspaceId}/approvals/${task.approvalRequest.id}`, deskReturnTo));
     if (task.kind === "customer_case") {
       if (!task.customerCase) notFound();
