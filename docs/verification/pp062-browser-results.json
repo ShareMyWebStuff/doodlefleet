@@ -1,0 +1,245 @@
+{
+  "result": "passed",
+  "scope": "Production brand-guide preparation, exact-version publication, affected-draft selection and private files, using isolated fixture assets.",
+  "checks": [
+    {
+      "name": "Keyboard preparation, merchant publication and exact private logo retrieval work through the production app"
+    },
+    {
+      "name": "Publishing version two preserves the exact version-one guide and original logo bytes"
+    },
+    {
+      "name": "Only the selected draft receives a review task, its reviewer can open the exact guide, and cross-workspace files remain private"
+    }
+  ],
+  "focus": [
+    {
+      "label": "Name the merchant brand guide",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Record the palette",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Record voice guidance",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": false
+    },
+    {
+      "label": "Record the writing sample",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Record permitted uses",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Select exact logo version one",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Select logo use: shop",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Select logo use: listing",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Select logo use: artwork",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Save the private dated guide",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Submit exact guide version one to the merchant",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Publish guide version one",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Revise the voice in version two",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Explain the guide changes",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Replace the pinned logo in the draft revision",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Pin exact logo version two",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Select revised logo use: shop",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Select revised logo use: listing",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Select revised logo use: artwork",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Save guide version two without changing version one",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Submit guide version two",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Publish the revised guide",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Select only the affected Kingfisher draft",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Assign the selected draft review",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Assign one draft review",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Open the exact new guide from the assigned task",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    }
+  ],
+  "accessibility": [
+    {
+      "name": "Guide title",
+      "role": "textbox",
+      "required": true
+    }
+  ],
+  "viewports": [
+    {
+      "stage": "private-guide-review-360",
+      "width": 360,
+      "document": 345,
+      "body": 345
+    },
+    {
+      "stage": "private-guide-review-1280",
+      "width": 1280,
+      "document": 1265,
+      "body": 1265
+    },
+    {
+      "stage": "current-guide-and-affected-drafts-360",
+      "width": 360,
+      "document": 345,
+      "body": 345
+    },
+    {
+      "stage": "current-guide-and-affected-drafts-1280",
+      "width": 1280,
+      "document": 1265,
+      "body": 1265
+    }
+  ],
+  "browserErrors": [],
+  "blockedExternalRequests": 0,
+  "storageReads": 9,
+  "manualChecks": [
+    "NVDA/JAWS or VoiceOver spoken output and reading order",
+    "High-contrast/forced-colours, zoom and magnification",
+    "Touch interaction"
+  ],
+  "recordedDate": "2026-12-04",
+  "environment": "Windows; Node 24.10.0; Next.js 16.4.6 production build; Chrome; disposable PostgreSQL 18; local private-storage fixtures",
+  "liveProviderRequests": 0,
+  "disposableDatabaseRemoved": true,
+  "fixtureVerificationOnly": true
+}

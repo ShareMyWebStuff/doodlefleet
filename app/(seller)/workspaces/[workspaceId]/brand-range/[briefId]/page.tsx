@@ -34,6 +34,7 @@ async function Brief({ params, searchParams }: Props) {
   const historyHref = (page: number) => path + "?" + new URLSearchParams({ ...(selected ? { version: String(selected.version) } : {}), historyPage: String(page) }).toString();
   return <main id="main-content" tabIndex={-1} className="mx-auto w-full max-w-7xl flex-1 px-4 py-8 sm:px-6 lg:px-8">
     <Link href={"/workspaces/" + workspaceId + "/brand-range"} prefetch={false} className={briefLink}>Back to Brand and range</Link>
+    <Link href={"/workspaces/" + workspaceId + "/brand-range/guide"} prefetch={false} className={briefLink + " ml-5"}>Open merchant brand guide</Link>
     <p className="mt-3 text-sm font-medium text-primary">Work · Brand and range</p><h1 className="mt-2 text-3xl font-semibold [overflow-wrap:anywhere]">{selected && requestedVersion !== undefined ? selected.snapshot.title : data.brief.title}</h1>
     <p className="mt-3 font-medium [overflow-wrap:anywhere]">Active workspace: {data.access.name}</p><p className="mt-2 text-sm text-muted-foreground">Working brief updated <BriefTime value={data.brief.updatedAt} /></p>
     <div className="mt-5 grid items-start gap-5 lg:grid-cols-3">

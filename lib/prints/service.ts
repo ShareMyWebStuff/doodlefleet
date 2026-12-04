@@ -1,4 +1,6 @@
 import "server-only";
+import { captureBrandGuideUseInTransaction, readBrandGuideContextInTransaction } from "@/lib/brand-guides/work";
+import type { GuideSummary, GuideWorkContext } from "@/lib/brand-guides/policy";
 
 import { createHash } from "node:crypto";
 import type { Prisma, PrismaClient } from "@/generated/prisma/client";
@@ -21,10 +23,11 @@ export type PrintRevisionRecord = {
   id: string; number: number; title: string; version: Source; settings: PrintSettings; geometry: PrintGeometry; settingsHash: string; actorName: string; createdAt: Date;
   preview: PrintOutput | null; full: PrintOutput | null;
   review: { id: string; actorName: string; createdAt: Date; previewChecksum: string; clippingConfirmed: boolean; notes: string | null } | null;
-  approval: { id: string; actorName: string; createdAt: Date; outputChecksum: string; renderId: string } | null;
+  approval: { brandGuide?: GuideSummary; id: string; actorName: string; createdAt: Date; outputChecksum: string; renderId: string } | null;
   checks: { resolutionPassed: boolean; trimPassed: boolean; visualReviewed: boolean; cropChangedSinceReview: boolean; failures: string[] }; approved: boolean;
 };
 export type PrintDetail = {
+  brandGuide?: GuideWorkContext;
   access: WorkspaceAccess;
   preparation: { id: string; title: string; artwork: { id: string; title: string }; currentRevision: number; createdAt: Date; updatedAt: Date };
   versions: Source[]; current: PrintRevisionRecord; history: PrintRevisionRecord[];
@@ -75,9 +78,18 @@ async function readDetail(transaction: Prisma.TransactionClient, access: Workspa
   const revisions = await transaction.printRevision.findMany({ where: { preparationId: row.id, workspaceId: access.id }, include: revisionInclude, orderBy: { number: "desc" } });
   const current = revisions.find((revision) => revision.number === row.currentRevision);
   if (!current) throw new WorkspaceAccessError(503, "The print preparation is incomplete. Refresh before continuing.");
-  const records = revisions.map((revision) => revisionRecord(revision, revisions.some((earlier) => earlier.number < revision.number && earlier.review !== null)));
+  const brandGuide = await readBrandGuideContextInTransaction(transaction, access.id, { subjectKind: "artwork", subjectId: row.artworkId });
+  const records: PrintRevisionRecord[] = [];
+  for (const revision of revisions) {
+    const record = revisionRecord(revision, revisions.some((earlier) => earlier.number < revision.number && earlier.review !== null));
+    if (record.approval) {
+      const guide = await readBrandGuideContextInTransaction(transaction, access.id, { subjectKind: "artwork", subjectId: row.artworkId, subjectVersion: `print:${record.approval.id}` });
+      if (guide.recorded) record.approval.brandGuide = guide.recorded;
+    }
+    records.push(record);
+  }
   const versions = await transaction.artworkVersion.findMany({ where: { artworkId: row.artworkId, workspaceId: access.id }, select: sourceSelect, orderBy: { number: "desc" } });
-  return { access, preparation: { id: row.id, title: row.title, artwork: row.artwork, currentRevision: row.currentRevision, createdAt: row.createdAt, updatedAt: row.updatedAt }, versions, current: records.find((revision) => revision.number === row.currentRevision)!, history: records, requirements: { merchantDefaultPpi: 300, verifiedSupplier: null }, permissions: { canEdit: true, canReview: true, canApprove: access.role === "owner" } };
+  return { access, brandGuide, preparation: { id: row.id, title: row.title, artwork: row.artwork, currentRevision: row.currentRevision, createdAt: row.createdAt, updatedAt: row.updatedAt }, versions, current: records.find((revision) => revision.number === row.currentRevision)!, history: records, requirements: { merchantDefaultPpi: 300, verifiedSupplier: null }, permissions: { canEdit: true, canReview: true, canApprove: access.role === "owner" } };
 }
 function currentRevision(current: number, requested: number) { if (current !== requested) throw new WorkspaceAccessError(409, `This print preparation changed. Current revision: ${current}. Refresh before reviewing, queuing or approving.`); }
 
@@ -153,7 +165,7 @@ export function createPrintService(configuration: { database: PrismaClient; stor
       });
     },
     async approve(actor: WorkspaceActor, workspaceId: string, id: string, value: unknown): Promise<PrintDetail> {
-      const input = artworkFields(value, ["revision", "outputChecksum", "inspectedOutput"]); const expected = artworkInteger(input.revision, "print revision", 2_147_483_647, 1); const checksum = printChecksum(input.outputChecksum);
+      const input = artworkFields(value, ["revision", "outputChecksum", "inspectedOutput", "guideVersionId"]); const expected = artworkInteger(input.revision, "print revision", 2_147_483_647, 1); const checksum = printChecksum(input.outputChecksum);
       if (input.inspectedOutput !== true) throw new WorkspaceAccessError(400, "Inspect the exact full-resolution file before approving its checksum.");
       return withWorkspaceAccess(database, actor, workspaceId, "artwork:review", async (transaction, access) => {
         const row = await preparation(transaction, workspaceId, id); const revision = await selectedRevision(transaction, workspaceId, id, expected);
@@ -162,8 +174,11 @@ export function createPrintService(configuration: { database: PrismaClient; stor
         if (!record.checks.resolutionPassed || !record.checks.trimPassed || !record.geometry.outputWithinLimits || !record.checks.visualReviewed) throw new WorkspaceAccessError(409, "Approval is blocked. Resolve the source-resolution or trim failures and record the required visual review for this exact revision.");
         const full = retainedLink(revision, "full");
         if (!full || full.render.status !== "completed" || full.render.outputSha256 !== checksum) throw new WorkspaceAccessError(409, "Wait for this revision's full-resolution file, inspect it and approve its exact checksum.");
-        const person = await getVerifiedWorkspaceActor(transaction, actor);
-        await transaction.printApproval.create({ data: { revisionId: revision.id, workspaceId, renderId: full.renderId, reviewId: revision.review!.id, outputChecksum: checksum, settingsHash: revision.settingsHash, actorId: person.id, actorName: person.name, createdAt: now() } });
+        const guide = await readBrandGuideContextInTransaction(transaction, workspaceId, { subjectKind: "artwork", subjectId: row.artworkId });
+        if ((guide.adopted?.id ?? null) !== (input.guideVersionId ?? null)) throw new WorkspaceAccessError(409, "The selected brand guide changed. Refresh and inspect the guide before approving this print file.");
+        const person = await getVerifiedWorkspaceActor(transaction, actor), at = now();
+        const approval = await transaction.printApproval.create({ data: { revisionId: revision.id, workspaceId, renderId: full.renderId, reviewId: revision.review!.id, outputChecksum: checksum, settingsHash: revision.settingsHash, actorId: person.id, actorName: person.name, createdAt: at } });
+        await captureBrandGuideUseInTransaction(transaction, { workspaceId, actorId: person.id, actorName: person.name, subjectKind: "artwork", subjectId: row.artworkId, subjectVersion: `print:${approval.id}`, at });
         return readDetail(transaction, access, id);
       });
     },

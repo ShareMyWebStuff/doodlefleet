@@ -119,6 +119,13 @@ model AdminRoleAudit {
 // The unique owner key preserves PP-002 personal workspace provisioning.
 // Delegated grants belong to a workspace, never to the platform role.
 model Workspace {
+  brandGuide WorkspaceBrandGuide?
+  brandGuideVersions BrandGuideVersion[]
+  brandGuideClearances BrandGuideAssetClearance[]
+  brandGuideBindings BrandGuideWorkBinding[]
+  brandGuideUses BrandGuideUse[]
+  brandGuideDraftReviews BrandGuideDraftReview[]
+  brandGuideEvents BrandGuideEvent[]
   portfolioExamples PortfolioExample[]
   portfolioOperatorGrants PortfolioOperatorGrant[]
   performanceReviews PerformanceReview[]
@@ -254,6 +261,7 @@ model WorkspaceAccessAudit {
 // Tasks retain the workspace, draft and creating actor independently. A grant
 // being revoked must not remove an assignment or its completion/history facts.
 model WorkspaceTask {
+  brandGuideReview BrandGuideDraftReview?
   serviceDeliveredWork ServiceDeliveredWork[]
   id                String    @id @default(uuid())
   workspaceId       String    @map("workspace_id")
@@ -1361,6 +1369,8 @@ model ArtworkUpload {
 }
 
 model ArtworkVersion {
+  brandGuideAssets BrandGuideAsset[]
+  brandGuideClearances BrandGuideAssetClearance[]
   currentFor Artwork[] @relation("CurrentArtworkVersion")
   id String @id @db.Uuid
   artworkId String @map("artwork_id")
@@ -1395,6 +1405,8 @@ model ArtworkVersion {
 }
 
 model ArtworkRightsRevision {
+  brandGuideAssets BrandGuideAsset[]
+  brandGuideClearances BrandGuideAssetClearance[]
   id String @id @default(uuid())
   versionId String @map("version_id") @db.Uuid
   artworkId String @map("artwork_id")
@@ -1410,6 +1422,7 @@ model ArtworkRightsRevision {
   brief BrandBrief? @relation(fields: [briefId, workspaceId], references: [id, workspaceId], onDelete: NoAction, onUpdate: NoAction)
 
   @@unique([versionId, revision], map: "artwork_rights_revision_key")
+  @@unique([id, versionId, workspaceId], map: "artwork_rights_scope_key")
   @@map("artwork_rights_revisions")
 }
 
@@ -5858,4 +5871,165 @@ model PortfolioEvent {
  @@unique([workspaceId,requestKey],map:"portfolio_events_request_key")
  @@index([workspaceId,exampleId,createdAt],map:"portfolio_events_history_idx")
  @@map("portfolio_events")
+}
+
+
+// A workspace has one current immutable brand guide, independently of its draft.
+model WorkspaceBrandGuide {
+  workspaceId String @id @map("workspace_id")
+  latestVersion Int @default(0) @map("latest_version")
+  currentVersionId String? @unique @map("current_version_id") @db.Uuid
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  currentVersion BrandGuideVersion? @relation("CurrentBrandGuide", fields: [currentVersionId, workspaceId], references: [id, workspaceId], onDelete: NoAction, onUpdate: NoAction)
+  @@unique([currentVersionId, workspaceId], map: "workspace_brand_guides_current_scope_key")
+  @@map("workspace_brand_guides")
+}
+
+model BrandGuideVersion {
+  id String @id @default(uuid()) @db.Uuid
+  workspaceId String @map("workspace_id")
+  number Int
+  title String @db.VarChar(200)
+  datedOn DateTime @map("dated_on") @db.Date
+  content Json @db.JsonB
+  fingerprint String @db.VarChar(64)
+  changeSummary String @map("change_summary") @db.VarChar(4000)
+  changes Json @db.JsonB
+  baseCurrentVersionId String? @map("base_current_version_id") @db.Uuid
+  preparedById String @map("prepared_by_id")
+  preparedByName String @map("prepared_by_name")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  currentFor WorkspaceBrandGuide? @relation("CurrentBrandGuide")
+  assets BrandGuideAsset[]
+  review BrandGuideReview?
+  bindings BrandGuideWorkBinding[]
+  uses BrandGuideUse[]
+  draftReviews BrandGuideDraftReview[]
+  @@unique([id, workspaceId], map: "brand_guide_versions_scope_key")
+  @@unique([workspaceId, number], map: "brand_guide_versions_number_key")
+  @@index([workspaceId, createdAt], map: "brand_guide_versions_workspace_created_idx")
+  @@map("brand_guide_versions")
+}
+
+model BrandGuideAsset {
+  id String @id @default(uuid()) @db.Uuid
+  guideVersionId String @map("guide_version_id") @db.Uuid
+  workspaceId String @map("workspace_id")
+  assetVersionId String @map("asset_version_id") @db.Uuid
+  artworkId String @map("artwork_id")
+  rightsRevisionId String? @map("rights_revision_id")
+  uses Json @db.JsonB
+  snapshot Json @db.JsonB
+  guideVersion BrandGuideVersion @relation(fields: [guideVersionId, workspaceId], references: [id, workspaceId], onDelete: NoAction, onUpdate: NoAction)
+  assetVersion ArtworkVersion @relation(fields: [assetVersionId, artworkId, workspaceId], references: [id, artworkId, workspaceId], onDelete: NoAction, onUpdate: NoAction)
+  rightsRevision ArtworkRightsRevision? @relation(fields: [rightsRevisionId, assetVersionId, workspaceId], references: [id, versionId, workspaceId], onDelete: NoAction, onUpdate: NoAction)
+  @@unique([guideVersionId, assetVersionId], map: "brand_guide_assets_version_key")
+  @@map("brand_guide_assets")
+}
+
+model BrandGuideAssetClearance {
+  sequence Int @default(autoincrement())
+  id String @id @default(uuid()) @db.Uuid
+  workspaceId String @map("workspace_id")
+  assetVersionId String @map("asset_version_id") @db.Uuid
+  artworkId String @map("artwork_id")
+  rightsRevisionId String @map("rights_revision_id")
+  uses Json @db.JsonB
+  reference String @db.VarChar(4000)
+  actorId String @map("actor_id")
+  actorName String @map("actor_name")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  assetVersion ArtworkVersion @relation(fields: [assetVersionId, artworkId, workspaceId], references: [id, artworkId, workspaceId], onDelete: NoAction, onUpdate: NoAction)
+  rightsRevision ArtworkRightsRevision @relation(fields: [rightsRevisionId, assetVersionId, workspaceId], references: [id, versionId, workspaceId], onDelete: NoAction, onUpdate: NoAction)
+  @@index([workspaceId, assetVersionId, createdAt], map: "brand_guide_clearances_asset_created_idx")
+  @@map("brand_guide_asset_clearances")
+}
+
+model BrandGuideReview {
+  versionId String @id @map("version_id") @db.Uuid
+  workspaceId String @map("workspace_id")
+  status String @default("pending") @db.VarChar(24)
+  reviewerId String @map("reviewer_id")
+  reviewerName String @map("reviewer_name")
+  authorizedById String? @map("authorized_by_id")
+  authorizedAt DateTime? @map("authorized_at") @db.Timestamptz(6)
+  submittedById String @map("submitted_by_id")
+  submittedByName String @map("submitted_by_name")
+  submittedAt DateTime @default(now()) @map("submitted_at") @db.Timestamptz(6)
+  decidedById String? @map("decided_by_id")
+  decidedByName String? @map("decided_by_name")
+  decidedAt DateTime? @map("decided_at") @db.Timestamptz(6)
+  reason String? @db.VarChar(4000)
+  version BrandGuideVersion @relation(fields: [versionId, workspaceId], references: [id, workspaceId], onDelete: NoAction, onUpdate: NoAction)
+  @@unique([versionId, workspaceId], map: "brand_guide_reviews_scope_key")
+  @@index([workspaceId, reviewerId, status], map: "brand_guide_reviews_reviewer_idx")
+  @@map("brand_guide_reviews")
+}
+
+model BrandGuideWorkBinding {
+  id String @id @default(uuid()) @db.Uuid
+  workspaceId String @map("workspace_id")
+  subjectKind String @map("subject_kind") @db.VarChar(24)
+  subjectId String @map("subject_id")
+  guideVersionId String @map("guide_version_id") @db.Uuid
+  actorId String @map("actor_id")
+  actorName String @map("actor_name")
+  adoptedAt DateTime @default(now()) @map("adopted_at") @db.Timestamptz(6)
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  guideVersion BrandGuideVersion @relation(fields: [guideVersionId, workspaceId], references: [id, workspaceId], onDelete: NoAction, onUpdate: NoAction)
+  @@unique([workspaceId, subjectKind, subjectId], map: "brand_guide_bindings_subject_key")
+  @@map("brand_guide_work_bindings")
+}
+
+model BrandGuideUse {
+  id String @id @default(uuid()) @db.Uuid
+  workspaceId String @map("workspace_id")
+  subjectKind String @map("subject_kind") @db.VarChar(24)
+  subjectId String @map("subject_id")
+  subjectVersion String @map("subject_version") @db.VarChar(240)
+  guideVersionId String @map("guide_version_id") @db.Uuid
+  actorId String @map("actor_id")
+  actorName String @map("actor_name")
+  approvedAt DateTime @default(now()) @map("approved_at") @db.Timestamptz(6)
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  guideVersion BrandGuideVersion @relation(fields: [guideVersionId, workspaceId], references: [id, workspaceId], onDelete: NoAction, onUpdate: NoAction)
+  @@unique([workspaceId, subjectKind, subjectId, subjectVersion], map: "brand_guide_uses_subject_version_key")
+  @@map("brand_guide_uses")
+}
+
+model BrandGuideDraftReview {
+  id String @id @default(uuid()) @db.Uuid
+  workspaceId String @map("workspace_id")
+  guideVersionId String @map("guide_version_id") @db.Uuid
+  listingId String @map("listing_id")
+  previousGuideVersionId String? @map("previous_guide_version_id") @db.Uuid
+  taskId String @unique @map("task_id")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  guideVersion BrandGuideVersion @relation(fields: [guideVersionId, workspaceId], references: [id, workspaceId], onDelete: NoAction, onUpdate: NoAction)
+  task WorkspaceTask @relation(fields: [taskId, workspaceId], references: [id, workspaceId], onDelete: NoAction, onUpdate: NoAction)
+  @@unique([taskId, workspaceId], map: "brand_guide_draft_reviews_task_scope_key")
+  @@unique([workspaceId, guideVersionId, listingId], map: "brand_guide_draft_reviews_listing_key")
+  @@map("brand_guide_draft_reviews")
+}
+
+model BrandGuideEvent {
+  id String @id @default(uuid()) @db.Uuid
+  workspaceId String @map("workspace_id")
+  versionId String? @map("version_id") @db.Uuid
+  action String @db.VarChar(40)
+  actorId String @map("actor_id")
+  actorName String @map("actor_name")
+  outcome String @db.VarChar(24)
+  requestKey String? @map("request_key") @db.Uuid
+  requestFingerprint String? @map("request_fingerprint") @db.VarChar(64)
+  resultId String? @map("result_id")
+  details Json @db.JsonB
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  @@unique([workspaceId, requestKey], map: "brand_guide_events_request_key")
+  @@index([workspaceId, createdAt], map: "brand_guide_events_workspace_created_idx")
+  @@map("brand_guide_events")
 }

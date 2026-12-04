@@ -1,4 +1,5 @@
 import "server-only";
+import { captureBrandGuideUseInTransaction, readBrandGuideContextInTransaction } from "@/lib/brand-guides/work";
 import { privateDigitalManifestFile, resolveDigitalPackAtPurchase } from "@/lib/digital-file-packs/data";
 import { DIGITAL_CHANNEL_RULES } from "@/lib/listing-publication/digital-rules";
 import { createHash } from "node:crypto";
@@ -14,7 +15,7 @@ import { emptyListingPublicationContent, ListingPublicationValidationError, publ
 const json = (value: unknown): Prisma.InputJsonValue => JSON.parse(JSON.stringify(value)) as Prisma.InputJsonValue;
 type StoredSignoff = Prisma.ListingPublicationSignoffGetPayload<{ include: { approvalRequest: true } }>;
 function material(snapshot: ListingPublicationSnapshot) {
-  return { listing: { id: snapshot.listing.id, title: snapshot.listing.title, description: snapshot.listing.description, tags: snapshot.listing.tags, product: snapshot.listing.product ? { id: snapshot.listing.product.id, type: snapshot.listing.product.type } : null }, destination: snapshot.destination, settings: snapshot.settings.content, delivery: { destinations: snapshot.delivery.destinations, processingEstimate: snapshot.delivery.processingEstimate }, variants: snapshot.variants, media: snapshot.media, ...(snapshot.digitalFiles !== undefined ? { digitalFiles: snapshot.digitalFiles } : {}) };
+  return { listing: { id: snapshot.listing.id, title: snapshot.listing.title, description: snapshot.listing.description, tags: snapshot.listing.tags, product: snapshot.listing.product ? { id: snapshot.listing.product.id, type: snapshot.listing.product.type } : null }, destination: snapshot.destination, settings: snapshot.settings.content, delivery: { destinations: snapshot.delivery.destinations, processingEstimate: snapshot.delivery.processingEstimate }, variants: snapshot.variants, media: snapshot.media, ...(snapshot.digitalFiles !== undefined ? { digitalFiles: snapshot.digitalFiles } : {}), ...(snapshot.brandGuide ? { brandGuide: snapshot.brandGuide } : {}) };
 }
 function fingerprint(snapshot: ListingPublicationSnapshot, validation: ListingPublicationValidation) { return publicationHash({ renderedListing: material(snapshot), ruleSet: validation.ruleSet }); }
 function record(row: StoredSignoff, currentFingerprint: string): ListingPublicationSignoffRecord {
@@ -41,8 +42,10 @@ export async function reviewListingPublicationInTransaction(tx: Prisma.Transacti
       catch { validation.blocking.push({ code: "digital_source_unavailable", field: `digitalFiles.${file.id}`, severity: "blocking", origin: "seller_convention", message: `${file.filename}: its exact approved source is unavailable or no longer matches the released manifest.`, fix: "Restore the exact file or release a revised pack from an approved output.", tab: "details", focus: "digital-file-pack-editor", href: `/workspaces/${access.id}/listings/${listingId}/digital-files#digital-file-pack-editor`, source: { ...DIGITAL_CHANNEL_RULES.source } }); }
     }
   }
+  const guide = await readBrandGuideContextInTransaction(tx, access.id, { subjectKind: "listing", subjectId: listingId });
   const snapshot: ListingPublicationSnapshot = {
     schemaVersion: 1,
+    ...(guide.adopted ? { brandGuide: guide.adopted } : {}),
     ...(detail.assessment.product?.type === "digital" ? { digitalFiles: digitalFiles ? { revisionId: digitalFiles.id, number: digitalFiles.number, fingerprint: digitalFiles.fingerprint, manifest: digitalFiles.manifest } : null } : {}),
     listing: { id: detail.listing.id, title: detail.listing.title, titleVersion: detail.listing.titleVersion, editorVersion: detail.editor.version, description: detail.editor.description, tags: [...detail.editor.tags], product: detail.assessment.product ? { id: detail.assessment.product.id, name: detail.assessment.product.name, type: detail.assessment.product.type } : null },
     destination: { shopId: detail.editor.shopId, shopName: detail.assessment.shop?.name ?? null, channel: detail.editor.channel, market: detail.editor.market, currency: detail.editor.currency },
@@ -57,9 +60,9 @@ export async function reviewListingPublicationInTransaction(tx: Prisma.Transacti
 function changedFields(value: unknown, current: ListingPublicationSnapshot): string[] {
   if (!value || typeof value !== "object" || Array.isArray(value)) return ["Saved listing values, destination or applicable rules"];
   const before = value as Partial<ListingPublicationSnapshot>, result: string[] = [];
-  const comparable = (snapshot: Partial<ListingPublicationSnapshot>) => ({ listing: { id: snapshot.listing?.id ?? null, title: snapshot.listing?.title ?? null, description: snapshot.listing?.description ?? null, tags: snapshot.listing?.tags ?? null, product: snapshot.listing?.product ? { id: snapshot.listing.product.id, type: snapshot.listing.product.type } : null }, destination: snapshot.destination ?? null, settings: snapshot.settings?.content ?? null, delivery: { destinations: snapshot.delivery?.destinations ?? null, processingEstimate: snapshot.delivery?.processingEstimate ?? null }, variants: snapshot.variants ?? null, media: snapshot.media ?? null, digitalFiles: snapshot.digitalFiles ?? null });
+  const comparable = (snapshot: Partial<ListingPublicationSnapshot>) => ({ listing: { id: snapshot.listing?.id ?? null, title: snapshot.listing?.title ?? null, description: snapshot.listing?.description ?? null, tags: snapshot.listing?.tags ?? null, product: snapshot.listing?.product ? { id: snapshot.listing.product.id, type: snapshot.listing.product.type } : null }, destination: snapshot.destination ?? null, settings: snapshot.settings?.content ?? null, delivery: { destinations: snapshot.delivery?.destinations ?? null, processingEstimate: snapshot.delivery?.processingEstimate ?? null }, variants: snapshot.variants ?? null, media: snapshot.media ?? null, digitalFiles: snapshot.digitalFiles ?? null, brandGuide: snapshot.brandGuide ?? null });
   const oldValues = comparable(before), newValues = comparable(current);
-  for (const [key, label] of [["listing", "Buyer-facing copy or product"], ["destination", "Destination shop, channel, market or currency"], ["settings", "Category, required attributes or publication settings"], ["delivery", "Shop delivery settings"], ["variants", "Variants or prices"], ["media", "Hero image or gallery"], ["digitalFiles", "Buyer download files or released pack version"]] as const) if (publicationHash(oldValues[key]) !== publicationHash(newValues[key])) result.push(label);
+  for (const [key, label] of [["listing", "Buyer-facing copy or product"], ["destination", "Destination shop, channel, market or currency"], ["settings", "Category, required attributes or publication settings"], ["delivery", "Shop delivery settings"], ["variants", "Variants or prices"], ["media", "Hero image or gallery"], ["digitalFiles", "Buyer download files or released pack version"], ["brandGuide", "Selected merchant brand guide version"]] as const) if (publicationHash(oldValues[key]) !== publicationHash(newValues[key])) result.push(label);
   return result.length ? result : ["Applicable rule set or validation eligibility"];
 }
 async function historyRow(tx: Prisma.TransactionClient, access: WorkspaceAccess, listingId: string, approvalId: string) {
@@ -118,6 +121,7 @@ export function createListingPublicationService(configuration: { database: Prism
         const last = await tx.listingPublicationSignoff.findFirst({ where: { workspaceId, listingId }, orderBy: { revision: "desc" }, select: { revision: true } }), revision = (last?.revision ?? 0) + 1;
         const approval = await recordListingPublicationApprovalInTransaction(tx, actor, access, { listing: current.detail.listing, revision, fingerprint: current.fingerprint, snapshot: json({ listingRevision: current.snapshot, ruleSet: current.validation.ruleSet, validation: current.validation, fingerprint: current.fingerprint }) as Prisma.InputJsonObject, ruleSetVersion: current.validation.ruleSet.version, note, at });
         await tx.listingPublicationSignoff.create({ data: { workspaceId, listingId, shopId: current.snapshot.destination.shopId!, channel: current.snapshot.destination.channel!, revision, fingerprint: current.fingerprint, ruleSetVersion: current.validation.ruleSet.version, snapshot: json(current.snapshot), validation: json(current.validation), approvalRequestId: approval.id, requestKey, requestFingerprint, actorId: person.id, actorName: person.name, note, createdAt: at } });
+        await captureBrandGuideUseInTransaction(tx, { workspaceId, actorId: person.id, actorName: person.name, subjectKind: "listing", subjectId: listingId, subjectVersion: `publication:${revision}`, at });
         return review(tx, access, listingId, at);
       });
     },

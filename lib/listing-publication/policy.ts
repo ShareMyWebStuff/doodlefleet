@@ -12,6 +12,7 @@ export type ListingPublicationSettingsRecord = { version: number; content: Listi
 export type ListingPublicationValidation = ReturnType<typeof validateListingForPublication>;
 export type ListingPublicationSnapshot = {
   schemaVersion: 1;
+  brandGuide?: { id: string; number: number; title: string; datedOn: string; palette: string; voice: string; writingSample: string; permittedUses: string; fingerprint: string; href: string; publishedAt: string; reviewerName: string };
   digitalFiles?: { revisionId: string; number: number; fingerprint: string; manifest: DigitalPackManifest } | null;
   listing: { id: string; title: string; titleVersion: number; editorVersion: number; description: string; tags: string[]; product: { id: string; name: string; type: string } | null };
   destination: { shopId: string | null; shopName: string | null; channel: string | null; market: string; currency: string };

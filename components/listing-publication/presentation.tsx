@@ -1,5 +1,6 @@
 import { DigitalPublicationFiles } from "@/components/digital-file-packs/presentation";
 import Link from "next/link";
+import { RecordedBrandGuide } from "@/components/brand-guides/context";
 import { ArtworkTime, artworkCard, artworkLink } from "@/components/artwork/presentation";
 import { ListingBuyerPreview } from "@/components/listings/presentation";
 import type { WorkspaceAccess } from "@/lib/workspaces/access";
@@ -34,7 +35,7 @@ export function PublicationRuleSources({ validation }: { validation: ListingPubl
 }
 
 export function PublicationHistory({ records, workspaceId, listingId }: { records: ListingPublicationSignoffRecord[]; workspaceId: string; listingId: string }) {
-  return <section className="mt-8" aria-labelledby="publication-history"><h2 id="publication-history" className="text-2xl font-semibold">Publication sign-off history</h2>{!records.length ? <p className={artworkCard + " mt-4"}>This listing has no publication sign-off.</p> : <ol className="mt-4 space-y-4">{records.map((record) => <li key={record.id} className={artworkCard}><Link href={`/workspaces/${workspaceId}/listings/${listingId}/publication/history/${record.approvalId}`} prefetch={false} className={artworkLink}>Approved listing revision {record.revision}</Link><p className="mt-2 text-sm [overflow-wrap:anywhere]">{record.snapshot.destination.shopName} · {record.snapshot.destination.channel} · {record.isCurrent ? "Matches current saved listing" : "Historical approval — current listing needs its own review"}</p><p className="mt-2 text-sm">{record.actorName} · <ArtworkTime value={record.createdAt} /> · Rule set {record.ruleSetVersion}</p></li>)}</ol>}</section>;
+  return <section className="mt-8" aria-labelledby="publication-history"><h2 id="publication-history" className="text-2xl font-semibold">Publication sign-off history</h2>{!records.length ? <p className={artworkCard + " mt-4"}>This listing has no publication sign-off.</p> : <ol className="mt-4 space-y-4">{records.map((record) => <li key={record.id} className={artworkCard}><Link href={`/workspaces/${workspaceId}/listings/${listingId}/publication/history/${record.approvalId}`} prefetch={false} className={artworkLink}>Approved listing revision {record.revision}</Link><p className="mt-2 text-sm [overflow-wrap:anywhere]">{record.snapshot.destination.shopName} · {record.snapshot.destination.channel} · {record.isCurrent ? "Matches current saved listing" : "Historical approval — current listing needs its own review"}</p><RecordedBrandGuide guide={record.snapshot.brandGuide} /><p className="mt-2 text-sm">{record.actorName} · <ArtworkTime value={record.createdAt} /> · Rule set {record.ruleSetVersion}</p></li>)}</ol>}</section>;
 }
 
 /** Render retained effective values through the same buyer-preview component as PP-024. */
@@ -48,5 +49,5 @@ export function ApprovedPublicationPreview({ record, access }: { record: Listing
       media: { selectedVersionId: snapshot.media.versionId, eligible: true, packId: snapshot.media.packId, version: snapshot.media.version, heroId: snapshot.media.heroId, items: snapshot.media.items.map((item) => ({ ...item, url: `/api/workspaces/${access.id}/listing-library/${snapshot.listing.id}/publication/history/${record.approvalId}/media/${item.id}/file` })), options: [] }, missing: [], complete: true },
     options: { access, products: [], shops: [], channels: [] }, permissions: { canEdit: false },
   };
-  return <><ListingBuyerPreview data={data} showCompleteness={false} /><DigitalPublicationFiles snapshot={snapshot} workspaceId={access.id} /></>;
+  return <><RecordedBrandGuide guide={record.snapshot.brandGuide} /><ListingBuyerPreview data={data} showCompleteness={false} /><DigitalPublicationFiles snapshot={snapshot} workspaceId={access.id} /></>;
 }

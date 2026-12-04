@@ -7,14 +7,14 @@ import { rightsLabels } from "@/components/artwork/presentation";
 type Rights = { revision: number; holder: string | null; basis: string | null; permittedUses: string | null; exclusivity: string | null; merchantInvolvement: string | null; aiDisclosure: string | null; productionDisclosure: string | null; reference: string | null; referenceUrl: string | null; briefId: string | null };
 const keys = ["holder", "basis", "permittedUses", "exclusivity", "merchantInvolvement", "aiDisclosure", "productionDisclosure", "reference"] as const;
 const field = "mt-2 min-h-11 w-full rounded-lg border bg-background px-3 py-2 text-base";
-export function ArtworkRightsForm({ workspaceId, artworkId, versionId, rights, briefs, canReview }: { workspaceId: string; artworkId: string; versionId: string; rights: Rights | null; briefs: { id: string; title: string }[]; canReview: boolean }) {
+export function ArtworkRightsForm({ workspaceId, artworkId, versionId, rights, briefs, canReview, guideVersionId = null }: { workspaceId: string; artworkId: string; versionId: string; rights: Rights | null; briefs: { id: string; title: string }[]; canReview: boolean; guideVersionId?: string | null }) {
   const router = useRouter(); const [busy, setBusy] = useState(false); const [message, setMessage] = useState(""); const [error, setError] = useState(""); const pending = useRef(false);
   return <form className="mt-5 space-y-4" onSubmit={async (event) => {
     event.preventDefault(); if (pending.current) return;
     const form = new FormData(event.currentTarget); pending.current = true; setBusy(true); setMessage(""); setError("");
     try {
       const values = Object.fromEntries([...keys, "referenceUrl", "briefId"].map((key) => [key, String(form.get(key) ?? "")]));
-      const response = await fetch(`/api/workspaces/${workspaceId}/artworks/${artworkId}/versions/${versionId}/rights`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ revision: rights?.revision ?? 0, rights: values, review: form.get("review") === "on" }), cache: "no-store" });
+      const response = await fetch(`/api/workspaces/${workspaceId}/artworks/${artworkId}/versions/${versionId}/rights`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ revision: rights?.revision ?? 0, rights: values, review: form.get("review") === "on", guideVersionId }), cache: "no-store" });
       const body = await response.json(); if (!response.ok) throw new Error(body.error ?? "Rights could not be saved.");
       setMessage(form.get("review") === "on" ? "This rights revision was reviewed and retained in history." : "Rights saved. Upload completion and rights review are separate."); router.refresh();
     } catch (error) { setError(error instanceof Error ? error.message : "Rights could not be saved. Refresh and retry."); }

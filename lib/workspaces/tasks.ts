@@ -19,6 +19,7 @@ const taskSelect = {
   listing: { select: { id: true, title: true, status: true } },
   approvalRequest: { select: { id: true, status: true, titleVersion: true, subjectKind: true, supplierSample: { select: { id: true, optionId: true, option: { select: { name: true } } } } } },
   briefIssue: { select: { briefId: true, brief: { select: { title: true } } } },
+  brandGuideReview: { select: { guideVersionId: true, guideVersion: { select: { number: true, title: true } } } },
   completions: {
     select: { id: true, evidence: true, actorId: true, actorName: true, createdAt: true },
     orderBy: [{ taskVersion: "asc" }, { id: "asc" }],

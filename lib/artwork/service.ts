@@ -1,4 +1,5 @@
 import "server-only";
+import { captureBrandGuideUseInTransaction, readBrandGuideContextInTransaction } from "@/lib/brand-guides/work";
 import { impactAvailable } from "@/lib/catalogue-impact/data";
 
 import { createHash, randomUUID } from "node:crypto";
@@ -70,8 +71,9 @@ export function createArtworkService(configuration: { database: PrismaClient; st
         const versions = await tx.artworkVersion.findMany({ where: { artworkId: item.id, workspaceId }, orderBy: { number: "desc" }, include: versionInclude });
         const uploads = await tx.artworkUpload.findMany({ where: { artworkId: item.id, workspaceId }, orderBy: [{ createdAt: "desc" }, { id: "desc" }], take: 100 });
         const briefs = await tx.brandBrief.findMany({ where: { workspaceId }, select: { id: true, title: true }, orderBy: [{ title: "asc" }, { id: "asc" }], take: 100 });
+        const brandGuide = await readBrandGuideContextInTransaction(tx, workspaceId, { subjectKind: "artwork", subjectId: id });
         const selected = item.currentVersionId ? versions.find((version) => version.id === item.currentVersionId) : versions[0];
-        return { access, artwork: item, currentVersion: selected ? versionRecord(selected) : null, versions: versions.map(versionRecord), uploads: uploads.map((row) => ({ id: row.id, status: row.status === "pending" && row.expiresAt <= now() ? "interrupted" : row.status, filename: row.filename, byteSize: row.byteSize, contentType: row.contentType, createdAt: row.createdAt, expiresAt: row.expiresAt, failureReason: row.failureReason, versionId: row.versionId, canComplete: row.status !== "completed" && row.uploaderId === actor.id && row.createdAt.getTime() + 86_400_000 > now().getTime() })), briefs, permissions: { canUpload: true, canEditRights: true, canReviewRights: access.role === "owner" } };
+        return { access, brandGuide, artwork: item, currentVersion: selected ? versionRecord(selected) : null, versions: versions.map(versionRecord), uploads: uploads.map((row) => ({ id: row.id, status: row.status === "pending" && row.expiresAt <= now() ? "interrupted" : row.status, filename: row.filename, byteSize: row.byteSize, contentType: row.contentType, createdAt: row.createdAt, expiresAt: row.expiresAt, failureReason: row.failureReason, versionId: row.versionId, canComplete: row.status !== "completed" && row.uploaderId === actor.id && row.createdAt.getTime() + 86_400_000 > now().getTime() })), briefs, permissions: { canUpload: true, canEditRights: true, canReviewRights: access.role === "owner" } };
       });
     },
     async beginUpload(actor: WorkspaceActor, workspaceId: string, value: unknown) {
@@ -153,7 +155,7 @@ export function createArtworkService(configuration: { database: PrismaClient; st
       }
     },
     async saveRights(actor: WorkspaceActor, workspaceId: string, id: string, versionId: string, value: unknown): Promise<ArtworkRightsRecord> {
-      const input = artworkFields(value, ["revision", "rights", "review"]); const revision = artworkInteger(input.revision, "rights revision");
+      const input = artworkFields(value, ["revision", "rights", "review", "guideVersionId"]); const revision = artworkInteger(input.revision, "rights revision");
       const rights = normalizeArtworkRights(input.rights);
       if (input.review !== undefined && typeof input.review !== "boolean") throw new WorkspaceAccessError(400, "Choose whether to review this rights record.");
       return withWorkspaceAccess(database, actor, workspaceId, input.review ? "artwork:review" : "artwork:rights", async (tx) => {
@@ -163,8 +165,10 @@ export function createArtworkService(configuration: { database: PrismaClient; st
         if (current && sameRights(current.content, rights) && (!input.review || current.status === "reviewed")) return rightsRecord(current);
         if ((current?.revision ?? 0) !== revision) throw new WorkspaceAccessError(409, "The rights record changed. Refresh before saving.");
         if (input.review && missingArtworkRights(rights).length) throw new WorkspaceAccessError(400, "Complete the required rights fields before recording a rights review.");
+        if (input.review) { const guide = await readBrandGuideContextInTransaction(tx, workspaceId, { subjectKind: "artwork", subjectId: id }); if ((guide.adopted?.id ?? null) !== (input.guideVersionId ?? null)) throw new WorkspaceAccessError(409, "This artwork's selected brand guide changed. Refresh and inspect it before reviewing the rights record."); }
         const at = now();
         const saved = await tx.artworkRightsRevision.create({ data: { versionId: stored.id, artworkId: id, workspaceId, revision: revision + 1, status: input.review ? "reviewed" : "draft", content: rights, briefId: rights.briefId, actorId: person.id, actorName: person.name, createdAt: at }, include: rightsInclude });
+        if (input.review) await captureBrandGuideUseInTransaction(tx, { workspaceId, actorId: person.id, actorName: person.name, subjectKind: "artwork", subjectId: id, subjectVersion: `rights:${versionId}:${saved.revision}`, at });
         await tx.artwork.update({ where: { id }, data: { updatedAt: at }, select: { id: true } });
         return rightsRecord(saved);
       });

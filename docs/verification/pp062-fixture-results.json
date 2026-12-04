@@ -1,0 +1,20 @@
+{
+  "provider": "fixture",
+  "currentGuideVersion": 2,
+  "listingApprovedWithGuideVersion": 1,
+  "originalLogoChecksum": "c42de1a624d89653e0a065c19814dd49513cd25433a15123e3b269c236e32913",
+  "replacementLogoChecksum": "b4257fdbd041a30e6854c28d132ee147f32aa990636a661919115fe88bb67cfe",
+  "historicalGuideAssetVersionPreserved": true,
+  "approvedListingContentPreserved": true,
+  "acceptedBriefVersionReferenced": true,
+  "selectedDraftReviewTasks": 1,
+  "unselectedDraftReviewTasks": 0,
+  "duplicateReviewTaskPrevented": true,
+  "newDraftUsesCurrentGuide": true,
+  "liveProviderRequests": 0,
+  "command": "npm run demo:brand-guides",
+  "recordedDate": "2026-12-04",
+  "environment": "Windows; Node 24.10.0; Next.js 16.4.6; isolated PostgreSQL 18; private in-memory fixture storage",
+  "disposableDatabaseRemoved": true,
+  "liveVerification": false
+}

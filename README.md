@@ -3003,3 +3003,10 @@ Apply `20261204190000_monthly_performance_reviews` with `npm run db:migrate:depl
 Open **Portfolio examples** in the merchant workspace to prepare an exact private artwork/scene display, record public-use rights and merchant consent, and approve the image and copy before publishing. Revisions stay private until reviewed. Public service/channel wording follows the specific retained pilot evidence; fixture rehearsals never establish live availability. Withdrawal removes the public example and denies copied display URLs while preserving private history.
 
 Apply `20261204200000_reviewable_portfolio` with `npm run db:migrate:deploy`, then `npm run db:generate`. Run `npm run demo:portfolio` for the isolated preview-to-withdrawal journey, or build and run `npm run verify:portfolio` for production-browser verification. The positive LIVE-evidence test restores a trusted saved-LIVE fixture into an isolated database; it is not real live verification. See [the PP-061 guide](docs/verification/pp061.md) for rights/access rules, private bucket and cache controls, all changed files, checks and the walkthrough.
+
+
+## PP-062 - Version the merchant brand guide
+
+Open **Brand and range > Open brand guide** to prepare dated revisions with exact private file versions, a palette, voice guidance, writing sample and permitted uses. The owner clears specific file uses, then publishes or authorises a named Reviewer for the exact revision. Authoring screens show the current guide and let permitted users explicitly adopt it. Earlier approvals retain their recorded guide; selected older drafts receive deduplicated review tasks without content changes.
+
+Apply `20261204210000_versioned_brand_guides` with `npm run db:migrate:deploy`, then run `npm run db:generate`. Run `npm run demo:brand-guides` for the isolated logo/guide/listing history and selected-draft journey, or build then run `npm run verify:brand-guides` for the production keyboard/browser check. See [the PP-062 guide](docs/verification/pp062.md) for changed files, permissions, migration, results and the shortest walkthrough. No new provider credentials or worker are required.

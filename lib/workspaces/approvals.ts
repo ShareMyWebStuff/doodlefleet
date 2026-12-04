@@ -1,4 +1,6 @@
 import "server-only";
+import { captureBrandGuideUseInTransaction, readBrandGuideContextInTransaction } from "@/lib/brand-guides/work";
+import type { GuideSummary } from "@/lib/brand-guides/policy";
 
 import type { Listing, Prisma, PrismaClient } from "@/generated/prisma/client";
 import {
@@ -23,6 +25,7 @@ type StoredApproval = Prisma.ApprovalRequestGetPayload<{ include: typeof reviewI
 type Person = { id: string; name: string };
 type ApprovalEventName = "requested" | "approver_authorized" | "approved" | "changes_requested" | "superseded";
 export type ApprovalRecord = {
+  brandGuide?: GuideSummary | null;
   id: string; workspaceId: string; listingId: string | null; titleVersion: number;
   subjectKind: "title" | "personalisation" | "supplier_spend" | "supplier_quality" | "pricing" | "listing_publication" | "launch_spend" | "launch_signoff" | "customer_replacement" | "order_refund";
   orderRefund:{orderId:string;revisionId:string;href:string}|null;
@@ -75,6 +78,7 @@ function record(request: StoredApproval, access: WorkspaceAccess, actor: Workspa
     subjectKind: request.subjectKind as ApprovalRecord["subjectKind"], personalisation: request.personalisationRevision && request.subjectSnapshot ? { templateId: request.personalisationRevision.templateId, revisionId: request.personalisationRevision.id, revision: request.personalisationRevision.number, currentRevision: request.personalisationRevision.template.currentRevision, snapshot: JSON.parse(JSON.stringify(request.subjectSnapshot)) as PersonalisationSnapshot } : null,
     supplier: request.supplierSample && request.subjectSnapshot ? { optionId: request.supplierSample.optionId, sampleId: request.supplierSample.id, inspectionId: request.supplierInspectionId, revision: request.supplierInspection?.number ?? 1, currentRevision: request.subjectKind === "supplier_quality" ? request.supplierSample.currentInspection : 1, snapshot: JSON.parse(JSON.stringify(request.subjectSnapshot)) as SupplierApprovalSnapshot } : null,
     pricing: request.pricingRevision && request.subjectSnapshot ? { profileId: request.pricingRevision.profileId, revisionId: request.pricingRevision.id, revision: request.pricingRevision.number, currentRevision: request.pricingRevision.profile.currentRevision, snapshot: JSON.parse(JSON.stringify(request.subjectSnapshot)) as PricingSnapshot } : null,
+    ...(request.subjectKind === "title" && titleRequestGuide(request) ? { brandGuide: titleRequestGuide(request) } : {}),
     submittedTitle: request.submittedTitle, previousTitle: request.previousTitle, changeSummary: request.changeSummary,
     dueDate: request.dueDate.toISOString().slice(0, 10), status: request.status as ApprovalStatus,
     requester: { id: request.requesterId, name: request.requesterName }, approver: { id: request.approverId, name: request.approverName },
@@ -85,6 +89,13 @@ function record(request: StoredApproval, access: WorkspaceAccess, actor: Workspa
     currentTitleVersion: request.listing?.titleVersion ?? request.titleVersion, currentTitle: request.listing?.status === "draft" ? request.listing.title : null,
     authorizedById: request.authorizedById, authorizedAt: request.authorizedAt, createdAt: request.createdAt, events: request.events,
   };
+}
+function titleRequestGuide(request: StoredApproval): GuideSummary | null {
+  const snapshot = request.subjectSnapshot;
+  if (!snapshot || typeof snapshot !== "object" || Array.isArray(snapshot) || !snapshot.brandGuide) return null;
+  const guide = snapshot.brandGuide;
+  if (typeof guide !== "object" || Array.isArray(guide) || typeof guide.id !== "string" || typeof guide.number !== "number" || typeof guide.fingerprint !== "string" || typeof guide.href !== "string") throw new WorkspaceAccessError(503, "The title review's exact brand guide evidence is unavailable.");
+  return guide as unknown as GuideSummary;
 }
 function currentSubject(request: StoredApproval) { if (isLaunchApprovalSubject(request.subjectKind)) return false; if (request.subjectKind === "listing_publication") return false; if (request.subjectKind === "pricing") return Boolean(request.pricingRevision && request.pricingRevision.number === request.pricingRevision.profile.currentRevision && request.pricingRevision.profile.variant.status !== "archived"); if (request.subjectKind === "supplier_spend" || request.subjectKind === "supplier_quality") return Boolean(request.supplierSample && !request.supplierSample.option.withdrawnAt && (request.subjectKind === "supplier_spend" || request.supplierInspection?.number === request.supplierSample.currentInspection)); return request.subjectKind === "personalisation" ? Boolean(request.personalisationRevision && request.personalisationRevision.number === request.personalisationRevision.template.currentRevision) : Boolean(request.listing && request.listing.status === "draft" && request.listing.titleVersion === request.titleVersion && request.listing.title === request.submittedTitle); }
 async function findRequest(transaction: Prisma.TransactionClient, access: WorkspaceAccess, actor: WorkspaceActor, id: string): Promise<StoredApproval> {
@@ -330,6 +341,7 @@ export function createApprovalRepository(database: PrismaClient, config: { now?:
         const approver = await namedApprover(transaction, access, data.approverId);
         const dueDate = approvalDate(data.dueDate);
         const changeSummary = text(data.changeSummary, "Change summary", 2000);
+        const guide = await readBrandGuideContextInTransaction(transaction, workspaceId, { subjectKind: "listing", subjectId: listingId });
         const person = await getVerifiedWorkspaceActor(transaction, actor);
         await recordInitialListingVersion(transaction, actor, listing);
         const previous = expectedVersion > 1 ? await transaction.listingTitleVersion.findUnique({ where: { listingId_titleVersion: { listingId, titleVersion: expectedVersion - 1 } }, select: { title: true } }) : null;
@@ -347,6 +359,7 @@ export function createApprovalRepository(database: PrismaClient, config: { now?:
           workspaceId, listingId, titleVersion: expectedVersion, submittedTitle: listing.title, previousTitle: previous?.title ?? null,
           requesterId: person.id, requesterName: person.name, approverId: approver.id, approverName: approver.name,
           authorizedById: approver.role === "reviewer" ? person.id : null, authorizedAt: approver.role === "reviewer" ? at : null,
+          ...(guide.adopted ? { subjectSnapshot: JSON.parse(JSON.stringify({ brandGuide: guide.adopted })) as Prisma.InputJsonObject } : {}),
           dueDate, changeSummary, taskId: task.id, createdAt: at, updatedAt: at,
         }, select: { id: true } });
         await appendApprovalEvent(transaction, request.id, person, "requested", { titleVersion: expectedVersion, approverId: approver.id, reviewerAuthorizedBy: approver.role === "reviewer" ? person.id : null }, at);
@@ -383,6 +396,7 @@ export function createApprovalRepository(database: PrismaClient, config: { now?:
         if (data.decision !== "approved" && data.decision !== "changes_requested") throw new WorkspaceAccessError(400, "Choose approval or request changes.");
         if (request.status === data.decision) return record(request, access, actor);
         if (request.status !== "pending") throw new WorkspaceAccessError(409, "This request already has an outcome and cannot be decided again.");
+        if (request.subjectKind === "title" && request.listingId) { const guide = await readBrandGuideContextInTransaction(transaction, workspaceId, { subjectKind: "listing", subjectId: request.listingId }); if ((guide.adopted?.id ?? null) !== (titleRequestGuide(request)?.id ?? null)) throw new WorkspaceAccessError(409, "The selected brand guide changed after this title request was submitted. Inspect its recorded guide; restore that selection or use a fresh publication review for the new guide."); }
         if (data.decision === "approved" && request.subjectKind === "supplier_quality" && !request.supplierInspection?.overallPass) throw new WorkspaceAccessError(400, "A failed quality inspection cannot be signed off. Request changes and record a revised inspection.");
         const reason = data.reason === undefined && data.decision === "approved" ? "" : data.reason;
         if (typeof reason !== "string" || reason.trim().length > 4000 || (data.decision === "changes_requested" && !reason.trim())) {
@@ -399,6 +413,7 @@ export function createApprovalRepository(database: PrismaClient, config: { now?:
           data: { status: data.decision, decisionActorId: person.id, decisionActorName: person.name, decisionAt: at, decisionReason: reason.trim(), updatedAt: at },
         });
         if (changed.count !== 1) throw new WorkspaceAccessError(409, "This request changed. Refresh before recording a decision.");
+        if (data.decision === "approved" && request.subjectKind === "title" && request.listingId) await captureBrandGuideUseInTransaction(transaction, { workspaceId, actorId: person.id, actorName: person.name, subjectKind: "listing", subjectId: request.listingId, subjectVersion: `title:${request.titleVersion}`, at });
         if (data.decision === "approved" && request.subjectKind === "personalisation") {
           const revision = request.personalisationRevision!; const preview = await transaction.personalisationPreview.findFirst({ where: { id: request.personalisationPreviewId!, revisionId: revision.id, workspaceId, status: "completed" } });
           if (!preview || !request.subjectSnapshot) throw new WorkspaceAccessError(409, "The exact successful personalisation preview is unavailable.");

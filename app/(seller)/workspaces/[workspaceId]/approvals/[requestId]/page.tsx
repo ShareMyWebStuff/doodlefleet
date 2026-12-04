@@ -1,3 +1,4 @@
+import { RecordedBrandGuide } from "@/components/brand-guides/context";
 import { ServiceDeskReturn } from "@/components/assigned-client-work/return-link";
 import { withDeskReturnTo } from "@/lib/assigned-client-work/links";
 import { Suspense } from "react";
@@ -61,6 +62,7 @@ async function Review({ params, searchParams }: Props) {
     <p className="mt-3 font-medium">{approvalStatusLabel[request.status] ?? request.status}</p>
     {!isCurrent && <p role="status" className="mt-4 rounded-lg border bg-muted p-4">This is a historical version. The live title has changed to version {request.currentTitleVersion}; this request does not approve the new wording.</p>}
     <dl className="mt-5 flex flex-wrap gap-x-8 gap-y-4 text-sm"><div><dt className="text-muted-foreground">Requested by</dt><dd className="mt-1 font-medium">{request.requester.name}</dd></div><div><dt className="text-muted-foreground">Named approver</dt><dd className="mt-1 font-medium">{request.approver.name}</dd></div><div><dt className="text-muted-foreground">Due date</dt><dd className="mt-1 font-medium"><time dateTime={request.dueDate}>{request.dueDate}</time></dd></div></dl>
+    <RecordedBrandGuide guide={request.brandGuide} />
     <section className="mt-6 rounded-xl border bg-card p-6" aria-labelledby="summary-heading"><h2 id="summary-heading" className="text-xl font-semibold">Change summary</h2><p className="mt-3 whitespace-pre-wrap [overflow-wrap:anywhere]">{request.changeSummary}</p></section>
     <div className="mt-6 grid gap-5 md:grid-cols-2">
       <section className="rounded-xl border bg-card p-6" aria-labelledby="previous-heading"><h2 id="previous-heading" className="text-lg font-semibold">Previous wording</h2><p className="mt-3 whitespace-pre-wrap [overflow-wrap:anywhere]">{request.previousTitle ?? "No earlier wording was recorded."}</p></section>

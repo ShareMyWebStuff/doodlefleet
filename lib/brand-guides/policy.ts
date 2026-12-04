@@ -1,0 +1,10 @@
+export const BRAND_GUIDE_USES = ["shop", "listing", "artwork", "campaign"] as const;
+export type BrandGuideUseKind = typeof BRAND_GUIDE_USES[number];
+export const BRAND_GUIDE_USE_LABELS: Record<BrandGuideUseKind,string> = {shop:"Shop pages",listing:"Listing content",artwork:"Artwork and design",campaign:"Campaigns"};
+export type GuideAsset = {versionId:string;artworkId:string;title:string;number:number;filename:string;sha256:string;rightsRevisionId:string|null;rightsRevision:number|null;rightsStatus:string;rightsPermittedUses:string|null;uses:BrandGuideUseKind[];href:string};
+export type GuideContent = {palette:string;voice:string;writingSample:string;permittedUses:string;assets:GuideAsset[];brief:{id:string;version:number;title:string;href:string}|null};
+export type GuideSummary = {id:string;number:number;title:string;datedOn:string;palette:string;voice:string;writingSample:string;permittedUses:string;fingerprint:string;href:string;publishedAt:string;reviewerName:string};
+export type GuideVersion = {id:string;number:number;title:string;datedOn:string;content:GuideContent;fingerprint:string;changeSummary:string;changes:{field:string;before:string;after:string}[];baseCurrentVersionId:string|null;preparedByName:string;createdAt:Date;status:string;review:{status:string;reviewerId:string;reviewerName:string;submittedAt:Date;decidedAt:Date|null;decidedByName:string|null;reason:string|null}|null;href:string};
+export type GuideOptions = {assets:{versionId:string;artworkId:string;title:string;number:number;filename:string;rightsRevisionId:string|null;rightsStatus:string;rightsPermittedUses:string|null;clearances:BrandGuideUseKind[]}[];briefs:{id:string;title:string;version:number}[];reviewers:{id:string;name:string;role:string}[];assignees:{id:string;name:string}[]};
+export type GuideWorkContext = {current:GuideSummary|null;adopted:GuideSummary|null;recorded:GuideSummary|null;label:string};
+export type AffectedGuideDraft = {id:string;title:string;href:string;guide:GuideSummary|null;versionLabel:string;changes:{field:string;before:string;after:string}[];task:{id:string;href:string;status:string;assigneeName:string|null}|null};

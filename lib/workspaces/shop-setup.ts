@@ -1,4 +1,6 @@
 import "server-only";
+import { captureBrandGuideUseInTransaction, readBrandGuideContextInTransaction } from "@/lib/brand-guides/work";
+import type { GuideSummary } from "@/lib/brand-guides/policy";
 
 import { createHash } from "node:crypto";
 import type { Prisma, PrismaClient, ShopBuyerReview, ShopChannelConfirmation, ShopConfiguration } from "@/generated/prisma/client";
@@ -11,7 +13,7 @@ import { etsyProofSelect, marketplaceConnectionStatus, type ConnectionWithProof 
 export type ShopSetupPolicyRecord = { itemId: string; market: { code: string; label: string }; revision: number; details: Record<string, string | null>; merchantDisposition: "completed" | "not_applicable" | null; notApplicableReason: string | null; reviewStatus: string; latestVersion: number | null; acceptedVersion: number | null; reviewerName: string | null; checklistHref: string };
 export type ShopSetupConfiguration = { revision: number; channel: string; content: ShopSetupContent; updatedAt: Date | null };
 export type ShopSetupConfirmation = { id: string; group: ShopSetupGroup; channel: string; fingerprint: string; configurationRevision: number; confirmationDate: string; reference: string; actor: { id: string; name: string }; recordedAt: Date };
-export type ShopSetupBuyerReview = { id: string; device: "desktop" | "mobile"; channel: string; shopUrl: string; reviewDate: string; outcome: "passed" | "issues"; issues: string | null; nextAction: string | null; followUpToId: string | null; configurationRevision: number; fingerprint: string; actor: { id: string; name: string }; recordedAt: Date; isCurrent: boolean };
+export type ShopSetupBuyerReview = { brandGuide?: GuideSummary; id: string; device: "desktop" | "mobile"; channel: string; shopUrl: string; reviewDate: string; outcome: "passed" | "issues"; issues: string | null; nextAction: string | null; followUpToId: string | null; configurationRevision: number; fingerprint: string; actor: { id: string; name: string }; recordedAt: Date; isCurrent: boolean };
 
 function policy<T>(callback: () => T): T { try { return callback(); } catch (error) { if (error instanceof ShopSetupPolicyError || error instanceof TaskPolicyError) throw new WorkspaceAccessError(400, error.message); throw error; } }
 function fields(value: unknown, keys: readonly string[]) { return policy(() => shopSetupFields(value, keys)); }
@@ -29,7 +31,7 @@ function fingerprint(value: unknown): string { if (typeof value !== "string" || 
 function date(value: unknown, label: string, now: Date): string { const clean = policy(() => validateTaskDate(value)); if (clean > taskToday(now)) throw new WorkspaceAccessError(400, `${label} cannot be in the future.`); return clean; }
 function configuration(row: ShopConfiguration | null): ShopSetupConfiguration { return row ? { revision: row.revision, channel: row.channel, content: content(row.content), updatedAt: row.updatedAt } : { revision: 0, channel: "etsy", content: emptyShopSetupContent(), updatedAt: null }; }
 function confirmationRecord(row: ShopChannelConfirmation): ShopSetupConfirmation { return { id: row.id, group: row.group as ShopSetupGroup, channel: row.channel, fingerprint: row.fingerprint, configurationRevision: row.configurationRevision, confirmationDate: row.confirmationDate.toISOString().slice(0, 10), reference: row.reference, actor: { id: row.actorId, name: row.actorName }, recordedAt: row.recordedAt }; }
-function reviewRecord(row: ShopBuyerReview, currentFingerprint: string): ShopSetupBuyerReview { return { id: row.id, device: row.device as "desktop" | "mobile", channel: row.channel, shopUrl: row.shopUrl, reviewDate: row.reviewDate.toISOString().slice(0, 10), outcome: row.outcome as "passed" | "issues", issues: row.issues, nextAction: row.nextAction, followUpToId: row.followUpToId, configurationRevision: row.configurationRevision, fingerprint: row.fingerprint, actor: { id: row.actorId, name: row.actorName }, recordedAt: row.recordedAt, isCurrent: row.fingerprint === currentFingerprint }; }
+function reviewRecord(row: ShopBuyerReview, currentFingerprint: string, brandGuide?: GuideSummary | null): ShopSetupBuyerReview { return { ...(brandGuide ? { brandGuide } : {}), id: row.id, device: row.device as "desktop" | "mobile", channel: row.channel, shopUrl: row.shopUrl, reviewDate: row.reviewDate.toISOString().slice(0, 10), outcome: row.outcome as "passed" | "issues", issues: row.issues, nextAction: row.nextAction, followUpToId: row.followUpToId, configurationRevision: row.configurationRevision, fingerprint: row.fingerprint, actor: { id: row.actorId, name: row.actorName }, recordedAt: row.recordedAt, isCurrent: row.fingerprint === currentFingerprint }; }
 async function shopRecord(tx: Prisma.TransactionClient, workspaceId: string, shopId: string) { if (typeof shopId !== "string" || !shopId || shopId.length > 200) throw new WorkspaceAccessError(404, "Shop not found."); const shop = await tx.shop.findFirst({ where: { id: shopId, workspaceId }, select: { id: true, name: true } }); if (!shop) throw new WorkspaceAccessError(404, "Shop not found."); return shop; }
 async function event(tx: Prisma.TransactionClient, access: WorkspaceAccess, actor: WorkspaceActor, shopId: string, name: string, details: Prisma.InputJsonObject, at: Date) { const person = await getVerifiedWorkspaceActor(tx, actor); await tx.shopSetupEvent.create({ data: { shopId, workspaceId: access.id, event: name, actorId: person.id, actorName: person.name, details, createdAt: at } }); }
 async function policies(tx: Prisma.TransactionClient, workspaceId: string, shopId: string): Promise<ShopSetupPolicyRecord[]> {
@@ -46,7 +48,7 @@ function readyPolicies(records: ShopSetupPolicyRecord[]): boolean {
 function localGroup(value: ShopSetupContent, group: ShopSetupGroup): unknown { return group === "product_options" ? value.productOptions : group === "policies" ? null : value[group]; }
 function groupRevisions(row: ShopConfiguration | null): Record<ShopSetupGroup, number> { const stored = row ? row.groupRevisions as Record<string, unknown> : {}; return Object.fromEntries(SHOP_SETUP_GROUPS.map(({ key }) => [key, typeof stored[key] === "number" ? stored[key] : row?.revision ?? 0])) as Record<ShopSetupGroup, number>; }
 function groupFingerprint(workspaceId: string, shopId: string, row: ShopConfiguration | null, group: ShopSetupGroup, records: ShopSetupPolicyRecord[]) { const current = configuration(row); return hash({ workspaceId, shopId, channel: current.channel, group, revision: groupRevisions(row)[group], value: group === "policies" ? policyValue(records) : localGroup(current.content, group) }); }
-function overallFingerprint(workspaceId: string, shopId: string, row: ShopConfiguration | null, records: ShopSetupPolicyRecord[]) { const current = configuration(row); return hash({ workspaceId, shopId, configuration: current, policies: policyValue(records) }); }
+async function overallFingerprint(tx: Prisma.TransactionClient, workspaceId: string, shopId: string, row: ShopConfiguration | null, records: ShopSetupPolicyRecord[]) { const current = configuration(row); const guide = await readBrandGuideContextInTransaction(tx, workspaceId, { subjectKind: "shop", subjectId: shopId }); return hash({ workspaceId, shopId, configuration: current, policies: policyValue(records), ...(guide.adopted ? { brandGuide: guide.adopted } : {}) }); }
 function connection(channelName: string, rawRecords: (ConnectionWithProof & { id: string })[]) {
   const records = rawRecords.map((row) => ({ id: row.id, marketplace: row.marketplace, status: marketplaceConnectionStatus(row) }));
   const matching = records.filter((row) => row.marketplace.trim().toLowerCase().replace(/\s+/gu, "-") === channelName); const statuses = new Set(matching.map((row) => row.status));
@@ -71,7 +73,7 @@ export function createShopSetupService(config: { database: PrismaClient; now?: (
       return withWorkspaceAccess(database, actor, workspaceId, "manage", async (tx, access) => {
         const shop = await shopRecord(tx, workspaceId, shopId); const data = fields(input ?? {}, ["reviewsPage"]); const reviewsPage = page(data.reviewsPage);
         const row = await tx.shopConfiguration.findUnique({ where: { shopId } }); const current = configuration(row); const policyRecords = await policies(tx, workspaceId, shopId);
-        const currentFingerprint = overallFingerprint(workspaceId, shopId, row, policyRecords);
+        const currentFingerprint = await overallFingerprint(tx, workspaceId, shopId, row, policyRecords);
         const connections = await tx.marketplaceConnection.findMany({ where: { shopId, workspaceId }, select: { id: true, marketplace: true, status: true, etsyVerification: { select: etsyProofSelect } }, orderBy: { id: "asc" } });
         const groups = [];
         for (const group of SHOP_SETUP_GROUPS) {
@@ -85,7 +87,12 @@ export function createShopSetupService(config: { database: PrismaClient; now?: (
         const total = await tx.shopBuyerReview.count({ where: { shopId } });
         const reviews = await tx.shopBuyerReview.findMany({ where: { shopId }, orderBy: { sequence: "desc" }, skip: (reviewsPage - 1) * 25, take: 25 });
         const shops = await tx.shop.findMany({ where: { workspaceId }, select: { id: true, name: true }, orderBy: [{ name: "asc" }, { id: "asc" }], take: 100 });
-        return { access, shop, configuration: current, connection: connection(current.channel, connections), groups, policies: policyRecords, buyerReviewFingerprint: currentFingerprint, buyerReviews: { records: reviews.map((review) => reviewRecord(review, currentFingerprint)), total, page: reviewsPage, pageSize: 25 }, buyerChecks: { desktop: check(latestDesktop), mobile: check(latestMobile) }, shops };
+        const reviewRecords: ShopSetupBuyerReview[] = [];
+        for (const review of reviews) {
+          const guide = await readBrandGuideContextInTransaction(tx, workspaceId, { subjectKind: "shop", subjectId: shopId, subjectVersion: `buyer-review:${review.id}` });
+          reviewRecords.push(reviewRecord(review, currentFingerprint, guide.recorded));
+        }
+        return { access, shop, configuration: current, connection: connection(current.channel, connections), groups, policies: policyRecords, buyerReviewFingerprint: currentFingerprint, buyerReviews: { records: reviewRecords, total, page: reviewsPage, pageSize: 25 }, buyerChecks: { desktop: check(latestDesktop), mobile: check(latestMobile) }, shops };
       });
     },
     save(actor: WorkspaceActor, workspaceId: string, shopId: string, input: unknown) {
@@ -129,14 +136,15 @@ export function createShopSetupService(config: { database: PrismaClient; now?: (
         const shopUrl = policy(() => safeShopSetupUrl(data.shopUrl)); const issues = optionalText(data.issues, "Buyer review findings"); const nextAction = optionalText(data.nextAction, "Follow-up action", 2000); const followUpToId = optionalText(data.followUpToId, "Previous buyer review", 200);
         if (data.outcome === "issues" && (!issues || !nextAction)) throw new WorkspaceAccessError(400, "Record the buyer-facing issues and the next action needed.");
         const existing = await tx.shopBuyerReview.findUnique({ where: { shopId_requestKey: { shopId, requestKey: key } } });
-        const row = await savedConfiguration(tx, shopId); const policyRecords = await policies(tx, workspaceId, shopId); const currentFingerprint = overallFingerprint(workspaceId, shopId, row, policyRecords);
+        const row = await savedConfiguration(tx, shopId); const policyRecords = await policies(tx, workspaceId, shopId); const currentFingerprint = await overallFingerprint(tx, workspaceId, shopId, row, policyRecords);
         if (existing) { if (existing.device === data.device && existing.fingerprint === token && existing.shopUrl === shopUrl && existing.reviewDate.toISOString().slice(0, 10) === reviewedOn && existing.outcome === data.outcome && existing.issues === issues && existing.nextAction === nextAction && existing.followUpToId === followUpToId) return reviewRecord(existing, currentFingerprint); throw new WorkspaceAccessError(409, "This buyer review request was already used with different evidence."); }
         if (currentFingerprint !== token) throw new WorkspaceAccessError(409, "The shop setup or policy changed. Review the current saved version before recording a buyer check.");
         if (followUpToId) { const earlier = await tx.shopBuyerReview.findFirst({ where: { id: followUpToId, shopId, workspaceId, device: data.device, channel: row.channel } }); if (!earlier) throw new WorkspaceAccessError(404, "The earlier review was not found for this shop, device and channel."); if (reviewedOn < earlier.reviewDate.toISOString().slice(0, 10)) throw new WorkspaceAccessError(400, "A follow-up review cannot predate the earlier review."); }
         const person = await getVerifiedWorkspaceActor(tx, actor);
         const review = await tx.shopBuyerReview.create({ data: { shopId, workspaceId, requestKey: key, device: data.device, channel: row.channel, shopUrl, reviewDate: new Date(reviewedOn + "T00:00:00.000Z"), outcome: data.outcome, issues, nextAction, followUpToId, configurationRevision: row.revision, fingerprint: token, actorId: person.id, actorName: person.name, recordedAt: at } });
+        const brandGuide = await captureBrandGuideUseInTransaction(tx, { workspaceId, actorId: person.id, actorName: person.name, subjectKind: "shop", subjectId: shopId, subjectVersion: `buyer-review:${review.id}`, at });
         await event(tx, access, actor, shopId, "buyer_reviewed", { device: data.device, outcome: data.outcome, reviewId: review.id, followUpToId, revision: row.revision }, at);
-        return reviewRecord(review, currentFingerprint);
+        return reviewRecord(review, currentFingerprint, brandGuide);
       });
     },
   };
