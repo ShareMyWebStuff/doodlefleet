@@ -143,6 +143,78 @@ test("PP-006 workspace home returns fresh, scoped summaries and only actions the
     assert.equal(stored.workspaceId, workspace.id);
   });
 
+  await t.test("shop-first Home becomes returning Home, while an assigned Operator creates only in the shared workspace", async () => {
+    // The Reviewer's personal workspace is still empty: another workspace's
+    // activity must not decide whether this workspace is in its first run.
+    const shopFirstOwner = reviewer;
+    const shopFirstReviewer = owner;
+    const shopFirstWorkspace = await resolvePersonalWorkspace(database.prisma, shopFirstOwner);
+    await database.prisma.workspaceMembership.createMany({ data: [
+      { workspaceId: shopFirstWorkspace.id, userId: operator.id, role: "operator" },
+      { workspaceId: shopFirstWorkspace.id, userId: shopFirstReviewer.id, role: "reviewer" },
+    ] });
+    const empty = await (await getHome(shopFirstOwner, shopFirstWorkspace.id)).json() as Home;
+    assert.equal(empty.isEmpty, true);
+    assert.deepEqual(empty.counts, { listings: 0, drafts: 0, approvals: 0, tasks: 0, shops: 0, orders: 0, connections: 0 });
+    assert.deepEqual(empty.recentDrafts, []);
+    assert.deepEqual(empty.shops, []);
+    assert.deepEqual(empty.attention, []);
+    assert.equal(empty.milestone, null);
+    assert.deepEqual(empty.permissions, { canCreateDraft: true, canManageShop: true, canManageMilestone: true, canViewWork: true });
+
+    const shopPath = `/api/workspaces/${shopFirstWorkspace.id}/shops`;
+    const createdShop = await shopRoute.POST(request("POST", shopFirstOwner, { name: "Shop-first private local shop" }, shopPath), { params: Promise.resolve({ workspaceId: shopFirstWorkspace.id }) });
+    assert.equal(createdShop.status, 201);
+    const firstShopId = (await createdShop.json()).record.id;
+    const shopOnly = await (await getHome(shopFirstOwner, shopFirstWorkspace.id)).json() as Home;
+    assert.equal(shopOnly.isEmpty, false);
+    assert.equal(shopOnly.counts.shops, 1);
+    assert.equal(shopOnly.counts.drafts, 0);
+    assert.deepEqual(shopOnly.recentDrafts, []);
+    assert.deepEqual(shopOnly.shops, [{ id: firstShopId, name: "Shop-first private local shop" }]);
+    assert.equal(shopOnly.permissions.canCreateDraft, true);
+
+    const operatorEmpty = await (await getHome(operator, shopFirstWorkspace.id)).json() as Home;
+    assert.equal(operatorEmpty.isEmpty, true, "An owner's private shop must not select the Operator's visible Home state");
+    assert.equal(operatorEmpty.permissions.canCreateDraft, true);
+    assert.equal(operatorEmpty.permissions.canManageShop, false);
+    assert.deepEqual(operatorEmpty.shops, []);
+    for (const key of ["shops", "orders", "connections"]) assert.equal(Object.hasOwn(operatorEmpty.counts, key), false);
+    assert.ok(!JSON.stringify(operatorEmpty).includes("Shop-first private local shop"));
+
+    const draftPath = `/api/workspaces/${shopFirstWorkspace.id}/listings`;
+    const createdDraft = await draftRoute.POST(request("POST", operator, { title: "Shared first-run draft" }, draftPath), { params: Promise.resolve({ workspaceId: shopFirstWorkspace.id }) });
+    assert.equal(createdDraft.status, 201);
+    const firstDraftId = (await createdDraft.json()).record.id;
+    const stored = await database.prisma.listing.findUniqueOrThrow({ where: { id: firstDraftId } });
+    assert.equal(stored.workspaceId, shopFirstWorkspace.id);
+    assert.equal(stored.ownerId, shopFirstOwner.id);
+    const operatorReturning = await (await getHome(operator, shopFirstWorkspace.id)).json() as Home;
+    assert.equal(operatorReturning.isEmpty, false);
+    assert.equal(operatorReturning.counts.drafts, 1);
+    assert.equal(operatorReturning.recentDrafts[0]?.id, firstDraftId);
+    assert.equal((await home.get(operator, personalWorkspace.id)).counts.drafts, 0);
+    assert.equal((await home.get(owner, workspace.id)).counts.drafts, 1);
+
+    const approval = await approvals.request(shopFirstOwner, shopFirstWorkspace.id, firstDraftId, { titleVersion: stored.titleVersion, approverId: shopFirstReviewer.id, dueDate: "2026-12-02", changeSummary: "Review this first shared draft." });
+    const reviewerHome = await (await getHome(shopFirstReviewer, shopFirstWorkspace.id)).json() as Home;
+    assert.equal(reviewerHome.isEmpty, false);
+    assert.equal(reviewerHome.permissions.canCreateDraft, false);
+    assert.equal(reviewerHome.permissions.canManageShop, false);
+    assert.equal(reviewerHome.counts.approvals, 1);
+    assert.deepEqual(reviewerHome.attention.map(({ id, href }) => [id, href]), [[approval.id, `/workspaces/${shopFirstWorkspace.id}/approvals/${approval.id}`]]);
+    const detailContext = { params: Promise.resolve({ workspaceId: shopFirstWorkspace.id, id: firstDraftId }) };
+    const detailPath = `${draftPath}/${firstDraftId}`;
+    assert.equal((await draftDetail.GET(request("GET", shopFirstReviewer, undefined, detailPath), detailContext)).status, 200);
+    assert.equal((await draftDetail.PATCH(request("PATCH", shopFirstReviewer, { title: "Denied reviewer edit" }, detailPath), detailContext)).status, 403);
+    assert.equal((await draftDetail.GET(request("GET", stranger, undefined, detailPath), detailContext)).status, 403);
+    assert.equal((await getHome(stranger, shopFirstWorkspace.id)).status, 403);
+    const unrelated = await home.get(stranger, otherWorkspace.id);
+    assert.ok(!JSON.stringify(unrelated).includes("Shared first-run draft"));
+    assert.ok(!JSON.stringify(unrelated).includes("Shop-first private local shop"));
+    assert.equal((await database.prisma.listing.findUniqueOrThrow({ where: { id: firstDraftId } })).title, "Shared first-run draft");
+  });
+
   await t.test("counts include all105 drafts while recent previews remain bounded and another workspace stays isolated", async () => {
     const data = Array.from({ length: 104 }, (_, index) => ({ id: randomUUID(), ownerId: owner.id, workspaceId: workspace.id, title: `Bulk home draft ${index}`, status: "draft" }));
     await database.prisma.listing.createMany({ data });

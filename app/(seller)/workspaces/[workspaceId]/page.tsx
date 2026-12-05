@@ -2,7 +2,7 @@ import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { WorkspaceHome } from "@/components/seller/workspace-home";
 import { getDatabase } from "@/lib/db";
-import { listAccessibleWorkspaces, WorkspaceAccessError } from "@/lib/workspaces/access";
+import { WorkspaceAccessError } from "@/lib/workspaces/access";
 import { createHomeRepository } from "@/lib/workspaces/home";
 import { requireWorkspacePageSession } from "@/lib/workspaces/pages";
 
@@ -16,9 +16,8 @@ async function SharedHome({ params }: { params: Promise<{ workspaceId: string }>
   const data = await (async () => {
     try {
       const home = await repository.get(user, workspaceId);
-      const milestoneOptions = home.permissions.canManageMilestone ? await repository.milestoneOptions(user, workspaceId) : null;
-      const workspaces = await listAccessibleWorkspaces(database, user);
-      return { home, milestoneOptions, workspaces };
+      const milestoneOptions = !home.isEmpty && home.permissions.canManageMilestone ? await repository.milestoneOptions(user, workspaceId) : null;
+      return { home, milestoneOptions };
     } catch (error) {
       if (error instanceof WorkspaceAccessError) notFound();
       throw error;

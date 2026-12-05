@@ -80,8 +80,9 @@ class CDP {
     await this.send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false });
   }
   async navigate(url) {
+    await this.run(() => { window.__journeyNavigationMarker = true; });
     await this.send("Page.navigate", { url });
-    await until(async () => await this.run((expected) => location.href.startsWith(expected) && [...document.querySelectorAll("main")].some((main) => main.getBoundingClientRect().height > 0), url), "navigation " + redactPath(url));
+    await until(async () => await this.run((expected) => window.__journeyNavigationMarker === undefined && location.href.startsWith(expected) && [...document.querySelectorAll("main")].some((main) => main.getBoundingClientRect().height > 0), url), "navigation " + redactPath(url));
     await this.evaluate("new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))");
   }
   async cookies(identity, baseURL) {
@@ -91,7 +92,7 @@ class CDP {
   async waitHome(path, workspaceName) {
     await until(() => this.run((expected, name) => {
       const main = [...document.querySelectorAll("main")].find((element) => element.getBoundingClientRect().height > 0);
-      const active = main && [...main.querySelectorAll("p")].find((element) => element.textContent.trim().startsWith("Active workspace:"));
+      const header = document.querySelector("[data-seller-header]"), active = header?.querySelector('select[aria-label="Switch workspace"]')?.selectedOptions[0] ?? header?.querySelector("[data-active-workspace]");
       return location.pathname === expected && main?.querySelector("h1")?.textContent.trim() === "Home" && active?.textContent.includes(name);
     }, path, workspaceName), "rendered Home for " + workspaceName);
   }
@@ -172,7 +173,7 @@ async function installAnnouncements() {
         const text = element.textContent.trim();
         // An explicit safe vocabulary; never capture arbitrary page text,
         // buyer input, errors from a provider, or file contents.
-        if (["Saving changes...", "Signing in...", "Enter a listing title, or choose a source product.", "Mapping saved for this market. Current production readiness is shown above.", "Local draft saved. Open the saved preview to inspect these values."].includes(text)) {
+        if (["Saving changes...", "Signing in...", "Your draft listing has been created.", "Draft saved.", "Enter a listing title, or choose a source product.", "Mapping saved for this market. Current production readiness is shown above.", "Local draft saved. Open the saved preview to inspect these values."].includes(text)) {
           const next = { role: element.getAttribute("role"), text, atomic: element.getAttribute("aria-atomic"), live: element.getAttribute("aria-live") };
           if (!window.__journeyAnnouncements.some((old) => old.text === text)) {
             window.__journeyAnnouncements.push(next);
@@ -193,19 +194,266 @@ async function axControl(selector, expectedName, width) {
   assert.ok(node && !node.ignored); assert.ok(node.name.value.includes(expectedName), "Control has its intended accessible name");
   report.accessibility.push({ width, selector, role: node.role.value, name: expectedName, properties: node.properties.filter((item) => ["required", "invalid", "live", "atomic"].includes(item.name)).map((item) => ({ name: item.name, value: item.value.value })) });
 }
-async function sellerDestination(label, href, width) {
-  if (width === 360) {
+function sellerNav(width) { return `[aria-label="Seller ${width === 360 ? "mobile navigation" : "navigation"}"]`; }
+async function closeSellerMenu(width) {
+  if (width !== 360) return;
+  await cdp.press("Escape");
+  await until(() => cdp.run(() => !document.querySelector('[role="dialog"]')), "seller menu closed after Escape");
+}
+async function openSellerMenu(width, checkEscape = false) {
+  if (width !== 360) return;
+  await until(() => cdp.run(() => {
+    const menu = document.querySelector('[role="dialog"]');
+    return !menu || menu.getAttribute("data-state") !== "closed" && !menu.hasAttribute("data-closed") && menu.getAnimations().every((animation) => animation.playState !== "running");
+  }), "seller menu transition settled");
+  if (!await cdp.run(() => Boolean(document.querySelector('[role="dialog"]')))) {
     await enter('button[aria-label="Open seller menu"]', "Open seller menu");
     await until(() => cdp.run(() => document.querySelector('[role="dialog"]')?.getBoundingClientRect().height > 0), "seller navigation dialog");
     await until(() => cdp.run(() => document.querySelector('[role="dialog"]')?.getAnimations().every((animation) => animation.playState !== "running")), "seller menu animation settled");
-    await cdp.press("Escape");
+  }
+  if (checkEscape) {
+    await closeSellerMenu(width);
     await until(() => cdp.run(() => document.activeElement?.getAttribute("aria-label") === "Open seller menu"), "menu trigger focus return");
     assert.ok(await cdp.run(() => document.activeElement?.getAttribute("aria-label") === "Open seller menu"), "Escape returns focus to the menu trigger");
     passed("Mobile menu closes with Escape and restores its keyboard trigger");
     await cdp.press("Enter");
     await until(() => cdp.run(() => { const menu = document.querySelector('[role="dialog"]'); return menu && menu.getAnimations().every((animation) => animation.playState !== "running"); }), "seller menu reopened");
-    await enter(`[aria-label="Seller mobile navigation"] a[href="${href}"]`, label);
-  } else await enter(`[aria-label="Seller navigation"] a[href="${href}"]`, label);
+  }
+}
+async function expandDestination(href, width) {
+  const nav = sellerNav(width), selector = `${nav} details:not([open]):has(a[href="${href}"]) > summary`;
+  for (let level = 0; level < 4; level++) {
+    const closed = await cdp.run((selector) => document.querySelectorAll(selector).length, selector);
+    if (!closed) return;
+    await enter(selector, "Expand destination group");
+    await until(() => cdp.run((selector, count) => document.querySelectorAll(selector).length < count, selector, closed), "keyboard group expanded");
+  }
+  throw new Error("Destination groups did not expand");
+}
+async function sellerDestination(label, href, width) {
+  await openSellerMenu(width, true);
+  await expandDestination(href, width);
+  await enter(`${sellerNav(width)} a[href="${href}"]`, label);
+  if (width === 360) await until(() => cdp.run(() => !document.querySelector('[role="dialog"]')), "seller menu closed after navigation");
+}
+async function shellChecks(width, workspaceName) {
+  currentStep = "Compact seller shell";
+  const shell = await cdp.run((workspaceName) => {
+    const header = document.querySelector("[data-seller-header]"), box = header.getBoundingClientRect();
+    const active = header.querySelector('select[aria-label="Switch workspace"]')?.selectedOptions[0] ?? header.querySelector("[data-active-workspace]");
+    return { height: box.height, width: box.width, workspace: active?.textContent.includes(workspaceName), footer: document.querySelector("footer")?.textContent.includes("PeppyPress"), desktopNavInHeader: Boolean(header.querySelector('[aria-label="Seller navigation"]')) };
+  }, workspaceName);
+  assert.ok(shell.workspace && shell.footer, "The shell names its active workspace and preserves the seller footer");
+  if (width === 1280) assert.ok(shell.height <= 80 && !shell.desktopNavInHeader, "Desktop header occupies a single compact row above the sidebar");
+  await cdp.screenshot(`seller-shell-${width}`);
+  await openSellerMenu(width);
+  if (width === 360) await cdp.screenshot("seller-sheet-360");
+  assert.ok(await cdp.run((nav) => {
+    const menu = document.querySelector(nav);
+    return menu && !menu.querySelector('a[href*="ebay-pilot"],a[href*="storefront-pilot"]');
+  }, sellerNav(width)), "Global seller navigation excludes shop-level pilots");
+  await cdp.noOverflow(`grouped seller shell ${width}`);
+  await closeSellerMenu(width);
+  passed(`Compact grouped shell, workspace context and pilot visibility pass at ${width} CSS pixels`, shell);
+}
+async function groupedNavigationChecks(width, base) {
+  await sellerDestination("Open Studio artwork", base + "/artwork", width);
+  await pagePath(base + "/artwork");
+  await cdp.navigate(publicBaseURL + base + "/artwork");
+  await openSellerMenu(width);
+  currentStep = "Direct route opens active navigation group";
+  assert.ok(await cdp.run((nav, href) => {
+    const link = document.querySelector(`${nav} a[href="${href}"]`);
+    if (link?.getAttribute("aria-current") !== "page") return false;
+    for (let parent = link.parentElement; parent; parent = parent.parentElement) if (parent.tagName === "DETAILS" && !parent.open) return false;
+    return Boolean(link.closest('[data-navigation-group="studio"]'));
+  }, sellerNav(width), base + "/artwork"), "A direct artwork URL opens Studio and identifies the current page");
+  await target(`${sellerNav(width)} [data-navigation-group="studio"] > summary`, "Studio group keyboard control");
+  await axControl(`${sellerNav(width)} [data-navigation-group="studio"] > summary`, "Studio", width);
+  await cdp.press("Enter");
+  assert.ok(await cdp.run((nav) => !document.querySelector(`${nav} [data-navigation-group="studio"]`).open, sellerNav(width)), "Keyboard collapses Studio");
+  await cdp.press("Enter");
+  assert.ok(await cdp.run((nav) => document.querySelector(`${nav} [data-navigation-group="studio"]`).open, sellerNav(width)), "Keyboard expands Studio");
+  await closeSellerMenu(width);
+  await sellerDestination("Create a draft anchor", "/dashboard#create-draft", width);
+  await pagePath("/dashboard");
+  await until(() => cdp.run(() => location.hash === "#create-draft" && Boolean(document.getElementById("create-draft"))), "personal create-draft anchor preserved");
+  passed(`Studio keyboard disclosure, direct-link current state and create-draft anchor pass at ${width} CSS pixels`);
+}
+async function installFixtureSession(identity) {
+  await cdp.send("Network.clearBrowserCookies");
+  await cdp.send("Network.setCookies", { cookies: identity.cookie.split("; ").map((entry) => {
+    const separator = entry.indexOf("=");
+    return { name: entry.slice(0, separator), value: entry.slice(separator + 1), url: publicBaseURL, httpOnly: true, secure: false, sameSite: "Lax" };
+  }) });
+  await cdp.navigate(publicBaseURL + "/dashboard");
+  await rendered("Home");
+}
+async function workspaceSwitchChecks(fixture, width) {
+  await installFixtureSession(fixture.operator);
+  await cdp.waitHome("/dashboard", fixture.personalWorkspace.name);
+  await openSellerMenu(width);
+  assert.ok(await cdp.run((nav) => [...document.querySelectorAll(`${nav} a`)].some((link) => link.getAttribute("href")?.endsWith("/orders")), sellerNav(width)), "Personal workspace exposes owner destinations");
+  await closeSellerMenu(width);
+  const selector = '[data-seller-header] select[aria-label="Switch workspace"]';
+  await target(selector, "Switch to assigned workspace");
+  await axControl(selector, "Switch workspace", width);
+  const order = await cdp.run((selector, workspaceId) => [...document.querySelector(selector).options].findIndex((option) => option.value === workspaceId), selector, fixture.workspace.id);
+  assert.ok(order === 0 || order === 1, "The switcher offers only the two authorised fixture workspaces");
+  await cdp.press(order === 0 ? "Home" : "End");
+  await cdp.waitHome(`/workspaces/${fixture.workspace.id}`, fixture.workspace.name);
+  await openSellerMenu(width);
+  assert.ok(await cdp.run((nav, workspaceId) => {
+    const menu = document.querySelector(nav), links = [...menu.querySelectorAll("a")];
+    return links.some((link) => link.getAttribute("href") === `/workspaces/${workspaceId}/artwork`) && !links.some((link) => link.getAttribute("href") === `/workspaces/${workspaceId}/orders` || link.getAttribute("href") === `/workspaces/${workspaceId}/connections`) && Boolean(menu.querySelector('[data-navigation-group="work"]'));
+  }, sellerNav(width), fixture.workspace.id), "Switching to an operator workspace updates URL context, removes owner-only destinations and promotes Work");
+  await closeSellerMenu(width);
+  await target(selector, "Return to personal workspace");
+  await cdp.press(order === 0 ? "End" : "Home");
+  await cdp.waitHome("/dashboard", fixture.personalWorkspace.name);
+  await installFixtureSession(fixture.stranger);
+  await shellChecks(width, fixture.foreignWorkspace.name);
+  assert.equal(await cdp.run(() => document.querySelectorAll('[data-seller-header] select[aria-label="Switch workspace"]').length), 0, "A single-workspace seller has no redundant shell switcher");
+  passed(`Keyboard workspace switching refreshes role visibility and preserves personal/shared Home routes at ${width} CSS pixels`);
+}
+async function assertEmptyWorkspace(workspaceId, width) {
+  currentStep = "Genuinely empty seller fixture";
+  const [listings, shops, tasks, connections, orders, approvals] = await Promise.all([
+    database.prisma.listing.count({ where: { workspaceId } }),
+    database.prisma.shop.count({ where: { workspaceId } }),
+    database.prisma.workspaceTask.count({ where: { workspaceId } }),
+    database.prisma.marketplaceConnection.count({ where: { workspaceId } }),
+    database.prisma.order.count({ where: { workspaceId } }),
+    database.prisma.approvalRequest.count({ where: { workspaceId } }),
+  ]);
+  assert.deepEqual({ listings, shops, tasks, connections, orders, approvals }, { listings: 0, shops: 0, tasks: 0, connections: 0, orders: 0, approvals: 0 }, "First-run seller starts with no seeded work, shop, order or approval history");
+  passed(`First-run seller has zero listings, shops, tasks, connections, orders and approvals before sign-in at ${width} CSS pixels`);
+}
+async function draftVisibleOnHome(workspaceId, title, width) {
+  const listing = await until(() => database.prisma.listing.findFirst({ where: { workspaceId, title }, select: { id: true, title: true, workspaceId: true, ownerId: true } }), "Home draft saved in the selected workspace");
+  await until(() => cdp.run((id, title) => {
+    const item = document.querySelector(`[data-draft-id="${id}"]`);
+    return document.querySelector("#in-progress-heading")?.textContent.trim() === "In progress" && item?.querySelector("h3")?.textContent.trim() === title && item.querySelector("a")?.textContent.includes("Continue editing");
+  }, listing.id, title), "new draft immediately visible in In progress without refresh");
+  assert.equal(await database.prisma.listing.count({ where: { workspaceId, title } }), 1, "One submission creates one draft");
+  assert.ok(await cdp.run((id, title) => {
+    const main = document.querySelector("main"), item = main.querySelector(`[data-draft-id="${id}"]`);
+    return main.querySelectorAll(`[data-draft-id="${id}"]`).length === 1 && item.querySelectorAll("h3").length === 1 && [...main.querySelectorAll("h2")].every((heading) => heading.textContent !== "Create your first listing") && item.textContent.split(title).length === 2;
+  }, listing.id, title), "Returning Home renders the draft once and replaces the first-run message");
+  await cdp.noOverflow(`Home draft saved ${width}`);
+  return listing;
+}
+async function firstRunHomeChecks(fixture, width) {
+  const { identity, workspace } = fixture.firstRun;
+  await assertEmptyWorkspace(workspace.id, width);
+  await cdp.send("Network.clearBrowserCookies");
+  await cdp.navigate(publicBaseURL + "/sign-in");
+  await rendered("Log in");
+  await text("#email", identity.email, "First-run seller email");
+  await text("#password", fixture.password, "First-run seller password");
+  await enter('main button[type="submit"]', "First-run seller signs in");
+  await cdp.waitHome("/dashboard", workspace.name);
+  await rendered("Create your first listing");
+  currentStep = "Focused first-run Home";
+  assert.ok(await cdp.run(() => {
+    const main = document.querySelector("main"), form = main.querySelector("#create-draft form");
+    return main.querySelectorAll("#create-draft form").length === 1 && form?.querySelectorAll('input:not([type="hidden"])').length === 1 && form.querySelector('button[type="submit"]')?.textContent === "Create my first draft" && !main.querySelector("#in-progress-heading,#attention-heading,#summary-heading,#milestone-heading");
+  }), "An empty seller gets one title-only first step without empty operational panels");
+  await snapshot(`home-first-run-${width}`, '#create-draft input[name="title"]');
+  await text('#create-draft input[name="title"]', "   ", "Reject a whitespace-only first listing title");
+  await enter('#create-draft button[type="submit"]', "Validate the first draft title on the server");
+  await until(() => cdp.run(() => {
+    const input = document.querySelector('#create-draft input[name="title"]'), error = document.getElementById("create-listing-error");
+    return input?.getAttribute("aria-invalid") === "true" && input.getAttribute("aria-describedby") === error?.id && error?.getAttribute("role") === "alert";
+  }), "first-run server validation associated with the title field");
+  assert.equal(await database.prisma.listing.count({ where: { workspaceId: workspace.id } }), 0, "Whitespace validation cannot create an empty listing");
+  const title = `First Home draft ${width}`;
+  await installAnnouncements();
+  await text('#create-draft input[name="title"]', title, "First listing title only");
+  const postsBefore = report.postRequests.filter(({ path }) => path === "/dashboard").length;
+  await enter('#create-draft button[type="submit"]', "Create my first draft once");
+  const listing = await draftVisibleOnHome(workspace.id, title, width), editorPath = `/workspaces/${workspace.id}/listings/${listing.id}`;
+  assert.equal(report.postRequests.filter(({ path }) => path === "/dashboard").length - postsBefore, 1, "The first draft uses one normal form submission");
+  await until(() => cdp.run(() => [...document.querySelectorAll('[role="status"]')].some((element) => element.textContent.trim() === "Your draft listing has been created.")), "first draft success announcement survives Home update");
+  assert.ok((await announcements(width)).some((item) => item.role === "status" && item.text === "Your draft listing has been created."), "First draft creation announces success politely");
+  await snapshot(`home-post-save-${width}`, `[data-draft-id="${listing.id}"] a[href="${editorPath}"]`);
+  await cdp.press("Enter");
+  await pagePath(editorPath);
+  await until(() => cdp.run((title) => document.querySelector("#listing-title")?.value === title, title), "Continue editing opens the existing saved editor");
+  await enter('main a[href="/dashboard"]', "Return to personal Home after first draft");
+  await pagePath("/dashboard");
+  await refresh();
+  await draftVisibleOnHome(workspace.id, title, width);
+  assert.equal(await database.prisma.listing.count({ where: { workspaceId: workspace.id } }), 1, "One refresh retains exactly the original first draft");
+  passed(`Title-only first-run save updates Home immediately, opens the existing editor and survives one refresh without duplication at ${width} CSS pixels`, { workspaceId: workspace.id, listingId: listing.id });
+
+  await installFixtureSession(fixture.unrelated.identity);
+  await rendered("Create your first listing");
+  assert.ok(await cdp.run((title, id) => !document.querySelector("main")?.textContent.includes(title) && !document.querySelector(`[data-draft-id="${id}"]`), title, listing.id), "An unrelated seller sees no other seller's Home draft");
+  await cdp.run(() => { window.__journeyNavigationMarker = true; });
+  await cdp.send("Page.navigate", { url: publicBaseURL + editorPath });
+  await until(() => cdp.run((path, title) => window.__journeyNavigationMarker === undefined && location.pathname === path && document.readyState === "complete" && !document.querySelector("#listing-title") && !document.body.textContent.includes(title) && document.body.textContent.includes("404"), editorPath, title), "unrelated seller direct draft URL denied");
+  passed(`Unrelated seller Home and direct editor URL remain isolated at ${width} CSS pixels`);
+}
+async function shopFirstHomeChecks(fixture, width) {
+  const { identity, workspace } = fixture.shopFirst;
+  await assertEmptyWorkspace(workspace.id, width);
+  await installFixtureSession(identity);
+  await rendered("Create your first listing");
+  await enter(`main a[href="/workspaces/${workspace.id}/shops/setup"]`, "Choose shop setup before a draft");
+  await pagePath(`/workspaces/${workspace.id}/shops/setup`);
+  const shopName = `First local shop ${width}`;
+  await text("#local-shop-name", shopName, "Shop-first local shop name");
+  await enter('main form:has(#local-shop-name) button[type="submit"]', "Save the first local shop");
+  const shop = await until(() => database.prisma.shop.findFirst({ where: { workspaceId: workspace.id, name: shopName }, select: { id: true } }), "first local shop persisted");
+  await pagePath(`/workspaces/${workspace.id}/shops/${shop.id}/setup`);
+  await enter('main a[href="/dashboard"]', "Return Home after shop-first setup");
+  await pagePath("/dashboard");
+  await until(() => cdp.run((shopName) => Boolean(document.querySelector('#create-draft input[name="title"]')) && document.querySelector("main").textContent.includes(shopName), shopName), "shop-first Home still offers the next listing draft");
+  assert.equal(await database.prisma.listing.count({ where: { workspaceId: workspace.id } }), 0, "Shop-first setup does not create a listing draft");
+  assert.ok(await cdp.run(() => !document.querySelector("#in-progress-heading") && ![...document.querySelectorAll("main h2")].some((heading) => heading.textContent === "Create your first listing")), "Persisted shop state removes first-run messaging without an empty In progress panel");
+  await cdp.noOverflow(`shop-first Home ${width}`);
+  const title = `Shop-first Home draft ${width}`;
+  await text('#create-draft input[name="title"]', title, "Create a listing after shop-first setup");
+  const postsBefore = report.postRequests.filter(({ path }) => path === "/dashboard").length;
+  await enter('#create-draft button[type="submit"]', "Save the shop-first seller's draft once");
+  const listing = await draftVisibleOnHome(workspace.id, title, width);
+  assert.equal(report.postRequests.filter(({ path }) => path === "/dashboard").length - postsBefore, 1);
+  assert.equal(listing.ownerId, identity.id);
+  passed(`Shop-first onboarding returns Home and creates its next draft immediately at ${width} CSS pixels`, { workspaceId: workspace.id, listingId: listing.id });
+}
+async function sharedHomeChecks(fixture, width) {
+  const base = `/workspaces/${fixture.workspace.id}`;
+  await installFixtureSession(fixture.operator);
+  await cdp.navigate(publicBaseURL + base);
+  const title = `Shared Home draft ${width}`;
+  await text('#create-draft input[name="title"]', title, "Create a shared workspace draft");
+  const postsBefore = report.postRequests.filter(({ path }) => path === base).length;
+  await enter('#create-draft button[type="submit"]', "Save the shared Home draft once");
+  const listing = await draftVisibleOnHome(fixture.workspace.id, title, width);
+  assert.equal(report.postRequests.filter(({ path }) => path === base).length - postsBefore, 1);
+  assert.equal(listing.ownerId, fixture.owner.id, "A shared draft belongs to the selected workspace owner");
+  assert.equal(await database.prisma.listing.count({ where: { workspaceId: fixture.personalWorkspace.id, title } }), 0, "A shared draft does not enter the operator's personal workspace");
+  await enter(`[data-draft-id="${listing.id}"] a[href="${base}/listings/${listing.id}"]`, "Continue editing the shared workspace draft");
+  await pagePath(`${base}/listings/${listing.id}`);
+  await until(() => cdp.run((title) => document.querySelector("#listing-title")?.value === title, title), "shared continuation uses the existing listing editor");
+  await installFixtureSession(fixture.reviewer);
+  await cdp.navigate(publicBaseURL + base);
+  await rendered("Needs your attention");
+  assert.ok(await cdp.run((href, id) => {
+    const attention = document.getElementById("attention-heading")?.closest("section"), progress = document.getElementById("your-listings"), view = document.querySelector(`[data-draft-id="${id}"] a`);
+    return !document.querySelector("#create-draft form") && Boolean(document.querySelector(`main a[href="${href}"]`)) && Boolean(attention?.compareDocumentPosition(progress) & Node.DOCUMENT_POSITION_FOLLOWING) && view?.textContent.trim() === "View draft";
+  }, `${base}/approvals/${fixture.reviewerApproval.id}`, listing.id), "Reviewer Home puts its pending approval before read-only drafts");
+  await enter(`[data-draft-id="${listing.id}"] a[href="${base}/listings/${listing.id}"]`, "Reviewer opens the saved read-only draft");
+  await pagePath(`${base}/listings/${listing.id}`);
+  await rendered("Your Reviewer access allows you to inspect this saved draft");
+  assert.ok(await cdp.run(() => !document.querySelector("#listing-title")), "Reviewer draft view exposes no editable title field");
+  await enter(`main a[href="${base}"]`, "Reviewer returns to workspace Home");
+  await pagePath(base);
+  await enter(`main a[href="${base}/approvals/${fixture.reviewerApproval.id}"]`, "Open the reviewer's pending title approval");
+  await pagePath(`${base}/approvals/${fixture.reviewerApproval.id}`);
+  await rendered("Decide this version");
+  passed(`Shared Home drafts retain workspace ownership and Reviewer Home retains its pending approval at ${width} CSS pixels`, { workspaceId: fixture.workspace.id, listingId: listing.id, approvalId: fixture.reviewerApproval.id });
 }
 async function selectByValue(selector, value, label) {
   await target(selector, label); await cdp.press("Home");
@@ -247,6 +495,9 @@ try {
     const appPort = await port(), assetPort = await port(), secret = randomBytes(48).toString("hex");
     publicBaseURL = `http://127.0.0.1:${appPort}`; database = await createTestDatabase();
     const fixture = await accessibilityFixtures(database, publicBaseURL, secret), wid = fixture.workspace.id, base = `/workspaces/${wid}`;
+    for (const workspace of [fixture.workspace, fixture.personalWorkspace, fixture.foreignWorkspace]) {
+      workspace.name = (await database.prisma.workspace.findUniqueOrThrow({ where: { id: workspace.id }, select: { name: true } })).name;
+    }
     profile = join(artifacts, `profile-${width}`); await mkdir(profile);
     assetServer = createHttpServer((request, response) => {
       const parts = new URL(request.url, "http://fixture.invalid").pathname.split("/").filter(Boolean), bucket = parts.shift(), key = parts.map(decodeURIComponent).join("/"), bytes = fixture.store.objects.get(key);
@@ -267,6 +518,7 @@ try {
     currentStep = "Sign-in progress announcement";
     assert.ok((await announcements(width)).some((item) => item.role === "status" && item.text === "Signing in..."), "Sign-in progress enters the polite live region");
     passed(`Keyboard sign-in reaches seller Home at ${width} CSS pixels`);
+    await shellChecks(width, fixture.workspace.name);
     await sellerDestination("Your listings", "/listings", width); await pagePath(base + "/listings"); await rendered("Start a listing draft");
     await enter(`main a[href="${base}/listings/new"]`, "Start a listing draft"); await pagePath(base + "/listings/new"); await rendered("Create local listing draft"); await installAnnouncements();
     await target("#listing-product", "Optional source product"); await cdp.press("Tab");
@@ -355,6 +607,22 @@ try {
     }
     await snapshot(`jobs-persisted-${width}`, `main a[href="${base}/jobs/${expectedStates[0].jobId}"]`);
     passed(`Waiting, in progress, completed and failed states survive Jobs refresh at ${width} CSS pixels`, { workspaceId: wid, records: expectedStates });
+    await groupedNavigationChecks(width, base);
+    await workspaceSwitchChecks(fixture, width);
+    await openSellerMenu(width);
+    await target(`${sellerNav(width)} a[href^="/settings/people"]`, "Settings remains easy to reach");
+    await enter(width === 360 ? '[role="dialog"] [data-slot="sheet-footer"] button' : '[data-seller-sidebar] button', "Sign out from seller navigation");
+    await pagePath("/sign-in");
+    await rendered("Log in");
+    passed(`Settings and Sign out remain reachable from the keyboard at ${width} CSS pixels`);
+    await cdp.navigate(publicBaseURL + "/");
+    currentStep = "Public site shell remains separate";
+    assert.ok(await cdp.run(() => Boolean(document.querySelector("header.public-header")) && !document.querySelector("[data-seller-header],[data-seller-sidebar]")), "The public site retains its own header and navigation");
+    await target('header.public-header a[aria-label="PeppyPress home"]', "Public PeppyPress home link");
+    passed(`Public header remains available from the keyboard at ${width} CSS pixels`);
+    await firstRunHomeChecks(fixture, width);
+    await shopFirstHomeChecks(fixture, width);
+    await sharedHomeChecks(fixture, width);
     await cleanup();
   }
   assert.deepEqual(report.browserErrors, []); assert.deepEqual(report.externalRequests, []);
