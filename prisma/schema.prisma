@@ -119,6 +119,9 @@ model AdminRoleAudit {
 // The unique owner key preserves PP-002 personal workspace provisioning.
 // Delegated grants belong to a workspace, never to the platform role.
 model Workspace {
+  supplierFallbackAssessments SupplierFallbackAssessment[]
+  supplierFallbackPlans SupplierFallbackPlan[]
+  supplierFallbackDisruptions SupplierFallbackDisruption[]
   storefrontPilots StorefrontPilot[]
   ebayPilots EbayPilot[]
 
@@ -531,6 +534,8 @@ model ApprovalNotification {
 }
 
 model Shop {
+  supplierFallbackPlans SupplierFallbackPlan[]
+  supplierFallbackDisruptions SupplierFallbackDisruption[]
   storefrontPilot StorefrontPilot?
   ebayPilot EbayPilot?
 
@@ -585,6 +590,8 @@ model Shop {
 }
 
 model Order {
+  supplierFallbackRoutes SupplierFallbackRoute[]
+  supplierFallbackOutcomes SupplierFallbackOriginalOutcome[]
   storefrontVerifiedOrder StorefrontVerifiedOrder?
   ebayPilotOrder EbayPilotOrder?
 
@@ -1663,6 +1670,7 @@ model PrintVisualReview {
 }
 
 model PrintApproval {
+  fallbackRevisions SupplierFallbackPlanRevision[]
   digitalFilePackItems DigitalFilePackItem[]
   id String @id @default(uuid()) @db.Uuid
   revisionId String @unique @map("revision_id") @db.Uuid
@@ -2259,6 +2267,7 @@ model Product {
 }
 
 model ProductVariant {
+  supplierFallbackPlans SupplierFallbackPlan[]
   storefrontVerifiedLines StorefrontVerifiedLine[]
   ebayPilotLines EbayPilotLine[]
 
@@ -2356,6 +2365,7 @@ model Supplier {
 }
 
 model SupplierOption {
+  fallbackRevisions SupplierFallbackPlanRevision[]
   id String @id @default(uuid()) @db.Uuid
   supplierId String @map("supplier_id") @db.Uuid
   workspaceId String @map("workspace_id")
@@ -3694,6 +3704,8 @@ model EtsyOrderReceipt {
 }
 
 model EtsyOrderTransaction {
+  supplierFallbackRoutes SupplierFallbackRoute[]
+  supplierFallbackOutcomes SupplierFallbackOriginalOutcome[]
   digitalFileBinding DigitalOrderFileBinding?
   proofViewGrants BuyerProofViewGrant[]
   pilotJourneys PilotJourney[]
@@ -4036,6 +4048,8 @@ model SupplierFulfilmentGrant {
   @@map("supplier_fulfilment_grants")
 }
 model SupplierSubmissionIntent {
+  fallbackRoutes SupplierFallbackRoute[]
+  fallbackOutcomes SupplierFallbackOriginalOutcome[]
   id String @id @default(uuid()) @db.Uuid
   workspaceId String @map("workspace_id")
   orderId String @unique @map("order_id")
@@ -7782,4 +7796,246 @@ model StorefrontConfirmation {
  order StorefrontVerifiedOrder @relation(fields:[storefrontOrderId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
  @@unique([storefrontOrderId,reference],map:"storefront_confirmations_reference_key")
  @@map("storefront_confirmations")
+}
+
+model SupplierFallbackAssessment {
+id String @id @default(uuid()) @db.Uuid
+workspaceId String @map("workspace_id")
+kind String @db.VarChar(20)
+title String @db.VarChar(200)
+currentRevision Int @default(1) @map("current_revision")
+creatorId String @map("creator_id")
+creatorName String @map("creator_name")
+createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+workspace Workspace @relation(fields:[workspaceId],references:[id],onDelete:NoAction,onUpdate:NoAction)
+revisions SupplierFallbackAssessmentRevision[]
+@@unique([id,workspaceId],map:"supplier_fallback_assessments_scope_key")
+@@map("supplier_fallback_assessments")
+}
+
+model SupplierFallbackAssessmentRevision {
+id String @id @default(uuid()) @db.Uuid
+workspaceId String @map("workspace_id")
+assessmentId String @map("assessment_id") @db.Uuid
+number Int
+content Json @db.JsonB
+fingerprint String @db.VarChar(64)
+actorId String @map("actor_id")
+actorName String @map("actor_name")
+createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+assessment SupplierFallbackAssessment @relation(fields:[assessmentId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+checks SupplierFallbackCapabilityCheck[]
+plans SupplierFallbackPlanRevision[]
+@@unique([id,workspaceId],map:"supplier_fallback_assessment_revisions_scope_key")
+@@unique([assessmentId,number],map:"supplier_fallback_assessment_revisions_number_key")
+@@map("supplier_fallback_assessment_revisions")
+}
+
+model SupplierFallbackCapabilityCheck {
+id String @id @default(uuid()) @db.Uuid
+workspaceId String @map("workspace_id")
+sequence Int @default(autoincrement())
+revisionId String @map("revision_id") @db.Uuid
+capability String @db.VarChar(200)
+status String @db.VarChar(16)
+evidence String @db.VarChar(4000)
+actorId String @map("actor_id")
+actorName String @map("actor_name")
+createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+revision SupplierFallbackAssessmentRevision @relation(fields:[revisionId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+@@map("supplier_fallback_capability_checks")
+}
+
+model SupplierFallbackPlan {
+id String @id @default(uuid()) @db.Uuid
+workspaceId String @map("workspace_id")
+shopId String @map("shop_id")
+variantId String @map("variant_id") @db.Uuid
+market String @db.VarChar(2)
+currentRevision Int @default(1) @map("current_revision")
+creatorId String @map("creator_id")
+creatorName String @map("creator_name")
+createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+workspace Workspace @relation(fields:[workspaceId],references:[id],onDelete:NoAction,onUpdate:NoAction)
+shop Shop @relation(fields:[shopId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+variant ProductVariant @relation(fields:[variantId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+revisions SupplierFallbackPlanRevision[]
+trials SupplierFallbackTrial[]
+@@unique([id,workspaceId],map:"supplier_fallback_plans_scope_key")
+@@map("supplier_fallback_plans")
+}
+
+model SupplierFallbackPlanRevision {
+id String @id @default(uuid()) @db.Uuid
+workspaceId String @map("workspace_id")
+planId String @map("plan_id") @db.Uuid
+assessmentRevisionId String @map("assessment_revision_id") @db.Uuid
+optionId String @map("option_id") @db.Uuid
+printApprovalId String @map("print_approval_id") @db.Uuid
+number Int
+content Json @db.JsonB
+snapshot Json @db.JsonB
+fingerprint String @db.VarChar(64)
+actorId String @map("actor_id")
+actorName String @map("actor_name")
+createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+plan SupplierFallbackPlan @relation(fields:[planId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+assessment SupplierFallbackAssessmentRevision @relation(fields:[assessmentRevisionId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+option SupplierOption @relation(fields:[optionId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+printApproval PrintApproval @relation(fields:[printApprovalId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+termsAcceptance SupplierFallbackTermsAcceptance?
+approval SupplierFallbackApproval?
+trials SupplierFallbackTrial[]
+routes SupplierFallbackRoute[]
+@@unique([id,workspaceId],map:"supplier_fallback_plan_revisions_scope_key")
+@@unique([planId,number],map:"supplier_fallback_plan_revisions_number_key")
+@@map("supplier_fallback_plan_revisions")
+}
+
+model SupplierFallbackTermsAcceptance {
+id String @id @default(uuid()) @db.Uuid
+workspaceId String @map("workspace_id")
+revisionId String @unique @map("revision_id") @db.Uuid
+snapshot Json @db.JsonB
+fingerprint String @db.VarChar(64)
+reason String @db.VarChar(4000)
+actorId String @map("actor_id")
+actorName String @map("actor_name")
+createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+revision SupplierFallbackPlanRevision @relation(fields:[revisionId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+approvals SupplierFallbackApproval[]
+@@unique([id,workspaceId],map:"supplier_fallback_terms_acceptances_scope_key")
+@@unique([revisionId,workspaceId],map:"supplier_fallback_terms_acceptances_revision_key")
+@@map("supplier_fallback_terms_acceptances")
+}
+
+model SupplierFallbackApproval {
+id String @id @default(uuid()) @db.Uuid
+workspaceId String @map("workspace_id")
+revisionId String @unique @map("revision_id") @db.Uuid
+termsAcceptanceId String @map("terms_acceptance_id") @db.Uuid
+snapshot Json @db.JsonB
+fingerprint String @db.VarChar(64)
+reason String @db.VarChar(4000)
+actorId String @map("actor_id")
+actorName String @map("actor_name")
+createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+revision SupplierFallbackPlanRevision @relation(fields:[revisionId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+termsAcceptance SupplierFallbackTermsAcceptance @relation(fields:[termsAcceptanceId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+routes SupplierFallbackRoute[]
+@@unique([id,workspaceId],map:"supplier_fallback_approvals_scope_key")
+@@unique([revisionId,workspaceId],map:"supplier_fallback_approvals_revision_key")
+@@map("supplier_fallback_approvals")
+}
+
+model SupplierFallbackTrial {
+id String @id @default(uuid()) @db.Uuid
+workspaceId String @map("workspace_id")
+sequence Int @default(autoincrement())
+planId String @map("plan_id") @db.Uuid
+revisionId String @map("revision_id") @db.Uuid
+outcome String @db.VarChar(16)
+reference String @db.VarChar(500)
+evidence String @db.VarChar(4000)
+ownerId String @map("owner_id")
+ownerName String @map("owner_name")
+nextAction String @map("next_action") @db.VarChar(2000)
+actorId String @map("actor_id")
+actorName String @map("actor_name")
+createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+plan SupplierFallbackPlan @relation(fields:[planId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+revision SupplierFallbackPlanRevision @relation(fields:[revisionId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+@@map("supplier_fallback_trials")
+}
+
+model SupplierFallbackDisruption {
+id String @id @default(uuid()) @db.Uuid
+workspaceId String @map("workspace_id")
+shopId String @map("shop_id")
+variantIds Json @map("variant_ids") @db.JsonB
+markets Json @db.JsonB
+reason String @db.VarChar(4000)
+ownerId String @map("owner_id")
+ownerName String @map("owner_name")
+nextAction String @map("next_action") @db.VarChar(2000)
+checks Json @db.JsonB
+trialFailureAction String @map("trial_failure_action") @db.VarChar(2000)
+fingerprint String @db.VarChar(64)
+resolvedAt DateTime? @map("resolved_at") @db.Timestamptz(6)
+resolutionReason String? @map("resolution_reason") @db.VarChar(4000)
+resolvedById String? @map("resolved_by_id")
+resolvedByName String? @map("resolved_by_name")
+actorId String @map("actor_id")
+actorName String @map("actor_name")
+createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+workspace Workspace @relation(fields:[workspaceId],references:[id],onDelete:NoAction,onUpdate:NoAction)
+shop Shop @relation(fields:[shopId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+routes SupplierFallbackRoute[]
+@@unique([id,workspaceId],map:"supplier_fallback_disruptions_scope_key")
+@@map("supplier_fallback_disruptions")
+}
+
+model SupplierFallbackRoute {
+id String @id @default(uuid()) @db.Uuid
+workspaceId String @map("workspace_id")
+orderId String @map("order_id")
+lineId String @map("line_id") @db.Uuid
+number Int
+revisionId String @map("revision_id") @db.Uuid
+approvalId String @map("approval_id") @db.Uuid
+disruptionId String @map("disruption_id") @db.Uuid
+originalIntentId String? @map("original_intent_id") @db.Uuid
+snapshot Json @db.JsonB
+fingerprint String @db.VarChar(64)
+actorId String @map("actor_id")
+actorName String @map("actor_name")
+createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+order Order @relation(fields:[orderId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+line EtsyOrderTransaction @relation(fields:[lineId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+revision SupplierFallbackPlanRevision @relation(fields:[revisionId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+approval SupplierFallbackApproval @relation(fields:[approvalId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+disruption SupplierFallbackDisruption @relation(fields:[disruptionId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+originalIntent SupplierSubmissionIntent? @relation(fields:[originalIntentId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+@@unique([lineId,number],map:"supplier_fallback_routes_revision_key")
+@@unique([id,workspaceId],map:"supplier_fallback_routes_scope_key")
+@@map("supplier_fallback_routes")
+}
+
+model SupplierFallbackOriginalOutcome {
+id String @id @default(uuid()) @db.Uuid
+workspaceId String @map("workspace_id")
+orderId String @map("order_id")
+intentId String @map("intent_id") @db.Uuid
+lineId String @map("line_id") @db.Uuid
+quantity Int
+outcome String @db.VarChar(32)
+externalReference String @map("external_reference") @db.VarChar(80)
+reference String @db.VarChar(500)
+evidence String @db.VarChar(4000)
+snapshot Json @db.JsonB
+fingerprint String @db.VarChar(64)
+actorId String @map("actor_id")
+actorName String @map("actor_name")
+createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+order Order @relation(fields:[orderId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+intent SupplierSubmissionIntent @relation(fields:[intentId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+line EtsyOrderTransaction @relation(fields:[lineId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+@@unique([intentId,lineId,reference],map:"supplier_fallback_original_outcomes_reference_key")
+@@map("supplier_fallback_original_outcomes")
+}
+
+model SupplierFallbackEvent {
+id String @id @default(uuid()) @db.Uuid
+workspaceId String @map("workspace_id")
+action String @db.VarChar(40)
+subjectId String @map("subject_id") @db.VarChar(200)
+requestKey String @map("request_key") @db.Uuid
+fingerprint String @db.VarChar(64)
+actorId String @map("actor_id")
+actorName String @map("actor_name")
+createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+@@unique([workspaceId,requestKey],map:"supplier_fallback_events_request_key")
+@@map("supplier_fallback_events")
 }

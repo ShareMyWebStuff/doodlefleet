@@ -1,0 +1,288 @@
+{
+  "checks": [
+    {
+      "name": "Merchant separately accepts exact terms and approves the scoped fallback without placing an order"
+    },
+    {
+      "name": "Preview and confirmation persist exactly one A3 route, leave A4 and the primary mapping unchanged, and make zero automatic supplier calls"
+    },
+    {
+      "name": "The retained original intent sends only A4 through an explicit fixture worker run and preserves its original two-line consent"
+    },
+    {
+      "name": "A failed trial visibly holds the selected fallback while retaining the original sibling submission and decision history"
+    },
+    {
+      "name": "Cross-workspace reads and a revoked open form are denied while independent personal access remains"
+    }
+  ],
+  "focus": [
+    {
+      "label": "Review and accept exact merchant terms",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Accept the exact fallback terms",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Record merchant acceptance without routing an order",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Explain the merchant's routing authority",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Limit approval to the exact shop, SKU and market",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Approve the exact fallback plan",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Choose the exact approved A3 plan",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Record the reason for this one-line change",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Preview the exact supplier, quantity and costs before routing",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Confirm only the reviewed line and cost",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Authorise this exact one-line manual fallback",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Record a failed candidate trial honestly",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Record the trial evidence reference",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Describe the failed trial",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Assign the safe next action",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": false
+    },
+    {
+      "label": "Save the failed trial without changing the sibling submission",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Leave a candidate form open before access is revoked",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Reject the already-open form after revocation",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    }
+  ],
+  "accessibility": [
+    {
+      "name": "Reason for changing this line",
+      "role": "textbox",
+      "required": true
+    }
+  ],
+  "viewports": [
+    {
+      "stage": "1280px exact fallback plan",
+      "width": 1280,
+      "document": 1265,
+      "body": 1265
+    },
+    {
+      "stage": "360px affected order and sibling line",
+      "width": 360,
+      "document": 345,
+      "body": 345
+    },
+    {
+      "stage": "360px retained route and untouched sibling",
+      "width": 360,
+      "document": 345,
+      "body": 345
+    },
+    {
+      "stage": "360px failed trial and owner action",
+      "width": 360,
+      "document": 345,
+      "body": 345
+    }
+  ],
+  "screenshots": [
+    "pp060-merchant-approved-scoped-plan.png",
+    "pp060-operator-360-exact-preview.png",
+    "pp060-operator-360-retained-route.png",
+    "pp060-operator-360-failed-trial.png"
+  ],
+  "announcements": [
+    {
+      "stage": "Merchant terms and routing approval",
+      "saving": true,
+      "status": true,
+      "alert": false
+    },
+    {
+      "stage": "Access revocation rejects stale form"
+    }
+  ],
+  "requests": [
+    {
+      "method": "POST",
+      "path": "/api/workspaces/9717ba1e-e633-4bf0-82f9-57920042192b/supplier-fallback/plans/1ae74f50-18e3-462c-b412-9cc644a9a48b/terms"
+    },
+    {
+      "method": "POST",
+      "path": "/api/workspaces/9717ba1e-e633-4bf0-82f9-57920042192b/supplier-fallback/plans/1ae74f50-18e3-462c-b412-9cc644a9a48b/approval"
+    },
+    {
+      "method": "POST",
+      "path": "/api/workspaces/9717ba1e-e633-4bf0-82f9-57920042192b/orders/42b970a0-2b20-4071-a7ff-41242c9543ae/supplier-fallback/preview"
+    },
+    {
+      "method": "POST",
+      "path": "/api/workspaces/9717ba1e-e633-4bf0-82f9-57920042192b/orders/42b970a0-2b20-4071-a7ff-41242c9543ae/supplier-fallback/route"
+    },
+    {
+      "method": "POST",
+      "path": "/api/workspaces/9717ba1e-e633-4bf0-82f9-57920042192b/supplier-fallback/plans/1ae74f50-18e3-462c-b412-9cc644a9a48b/trials"
+    },
+    {
+      "method": "POST",
+      "path": "/api/workspaces/9717ba1e-e633-4bf0-82f9-57920042192b/supplier-fallback/plans/1ae74f50-18e3-462c-b412-9cc644a9a48b/trials"
+    }
+  ],
+  "browserErrors": [],
+  "blockedExternalRequests": 0,
+  "manualChecks": [
+    "NVDA/JAWS or VoiceOver spoken output and reading order",
+    "High-contrast/forced-colours, zoom and magnification",
+    "Touch interaction"
+  ],
+  "currentRoute": "/workspaces/:id/supplier-fallback/plans/:id#trials",
+  "preview": {
+    "count": 1,
+    "showsOriginal": true,
+    "showsProposed": true,
+    "showsCostDifference": true,
+    "confirmsNoOrder": true
+  },
+  "screenshotRegions": [
+    {
+      "name": "operator-360-exact-preview",
+      "width": 360,
+      "height": 1308,
+      "source": "Document-region camera framing after the keyboard journey; viewport width unchanged."
+    },
+    {
+      "name": "operator-360-retained-route",
+      "width": 360,
+      "height": 902,
+      "source": "Document-region camera framing after the keyboard journey; viewport width unchanged."
+    },
+    {
+      "name": "operator-360-failed-trial",
+      "width": 360,
+      "height": 958,
+      "source": "Document-region camera framing after the keyboard journey; viewport width unchanged."
+    }
+  ],
+  "routeDom": {
+    "a3PanelCount": 1,
+    "a4PanelCount": 1,
+    "a3RouteCount": 1,
+    "a4RouteCount": 0,
+    "manualA3": true,
+    "unchangedA4": true,
+    "a4FalseHoldMessage": false,
+    "a4FalseMissingPlanMessage": false,
+    "a3StaleConfirmationMessage": false,
+    "a4StaleConfirmationMessage": false
+  },
+  "primary": {
+    "originalSnapshotHashRetained": true,
+    "originalLineCount": 2,
+    "sentLineIds": [
+      "60162711-b9c3-4414-af38-0d89dc0d7d35"
+    ],
+    "status": "submitted",
+    "externalReference": "PP-3abf06db-cc4d-48b1-a53d-ee7b75c1c4aa",
+    "createdOrders": 1,
+    "submittedLineIds": [
+      "60162711-b9c3-4414-af38-0d89dc0d7d35"
+    ],
+    "excludedLineIds": [
+      "4949e774-5b57-44e2-a856-5cabbc59639c"
+    ]
+  },
+  "result": "passed",
+  "scope": "Production Next merchant/operator fallback routes using actual approved files, PP021 samples and PP005 evidence. Gelato is an operator-recorded candidate; no Gelato API or production order is enabled. The only supplier create is an explicitly confirmed original PrintShrimp sibling over a local fixture transport."
+}

@@ -245,13 +245,13 @@ function checkedPrint(row: StoredPrint) {
     settings, geometry, widthMm: printInches(settings.size.width, settings.size.unit) * 25.4, heightMm: printInches(settings.size.height, settings.size.unit) * 25.4, format: settings.format
   };
 }
-export async function productionEligibilityInTransaction(transaction: Prisma.TransactionClient, access: WorkspaceAccess, productId: string, variantId: string, input: {
+async function evaluateProductionEligibilityInTransaction(transaction: Prisma.TransactionClient, access: WorkspaceAccess, productId: string, variantId: string, input: {
   market: string;
   candidate?: {
     optionId: string;
     printApprovalId: string;
   };
-}): Promise<ProductionEligibility> {
+}, requirePrimaryMapping: boolean): Promise<ProductionEligibility> {
   const row = await variant(transaction, access.id, productId, variantId);
   const market = normalizeMarket(input.market);
   const current = await transaction.supplierVariantMapping.findFirst({
@@ -269,7 +269,7 @@ export async function productionEligibilityInTransaction(transaction: Prisma.Tra
     return {
       access, productId, variantId, market, digital: true, productionReady: !blockers.length, blockers, mapping: current ? mappingRecord(current) : null
     };
-  if (!current)
+  if (requirePrimaryMapping && !current)
     add("missing_mapping", `No supplier mapping is recorded for ${market}. Select an option and approved print for this exact market.`);
   const chosen = input.candidate ?? (current ? { optionId: current.optionId, printApprovalId: current.printApprovalId } : null);
   if (chosen) {
@@ -317,6 +317,20 @@ export async function productionEligibilityInTransaction(transaction: Prisma.Tra
   return {
     access, productId, variantId, market, digital: false, productionReady: !blockers.length, blockers, mapping: current ? mappingRecord(current) : null, ...(input.candidate ? { candidate: input.candidate } : {})
   };
+}
+export function productionEligibilityInTransaction(transaction: Prisma.TransactionClient, access: WorkspaceAccess, productId: string, variantId: string, input: {
+  market: string;
+  candidate?: { optionId: string; printApprovalId: string };
+}): Promise<ProductionEligibility> {
+  return evaluateProductionEligibilityInTransaction(transaction, access, productId, variantId, input, true);
+}
+/** Evaluate a proposed option without changing or requiring the primary mapping. */
+export function candidateProductionEligibilityInTransaction(transaction: Prisma.TransactionClient, access: WorkspaceAccess, productId: string, variantId: string, input: {
+  market: string;
+  optionId: string;
+  printApprovalId: string;
+}): Promise<ProductionEligibility> {
+  return evaluateProductionEligibilityInTransaction(transaction, access, productId, variantId, { market: input.market, candidate: { optionId: input.optionId, printApprovalId: input.printApprovalId } }, false);
 }
 async function mappingDetail(transaction: Prisma.TransactionClient, access: WorkspaceAccess, productId: string, variantId: string, market: string) {
   const checked = await productionEligibilityInTransaction(transaction, access, productId, variantId, { market });

@@ -85,7 +85,9 @@
     "demo:storefront-pilot": "node --conditions=react-server --import tsx scripts/demo-storefront-pilot.mjs",
     "verify:storefront-pilot": "node --conditions=react-server --import tsx scripts/verify-storefront-pilot.mjs",
     "demo:ebay-pilot": "node --conditions=react-server --import tsx scripts/demo-ebay-pilot.mjs",
-    "verify:ebay-pilot": "node --conditions=react-server --import tsx scripts/verify-ebay-pilot.mjs"
+    "verify:ebay-pilot": "node --conditions=react-server --import tsx scripts/verify-ebay-pilot.mjs",
+    "demo:supplier-fallback": "node --conditions=react-server --import tsx scripts/demo-supplier-fallback.mjs",
+    "verify:supplier-fallback": "node --conditions=react-server --import tsx scripts/verify-supplier-fallback.mjs"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "3.1183.0",
