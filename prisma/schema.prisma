@@ -119,6 +119,7 @@ model AdminRoleAudit {
 // The unique owner key preserves PP-002 personal workspace provisioning.
 // Delegated grants belong to a workspace, never to the platform role.
 model Workspace {
+  storefrontPilots StorefrontPilot[]
   ebayPilots EbayPilot[]
 
   workloadEffort ServiceEffort[]
@@ -288,6 +289,7 @@ model WorkspaceAccessAudit {
 // Tasks retain the workspace, draft and creating actor independently. A grant
 // being revoked must not remove an assignment or its completion/history facts.
 model WorkspaceTask {
+  storefrontIssue StorefrontIssue?
   workloadEffort ServiceEffort[]
   qualitySubjects ServiceQualityReview[] @relation("QualitySubjectTask")
   qualityFollowUps ServiceQualityReview[] @relation("QualityFollowUpTask")
@@ -529,6 +531,7 @@ model ApprovalNotification {
 }
 
 model Shop {
+  storefrontPilot StorefrontPilot?
   ebayPilot EbayPilot?
 
   paidCampaigns PaidCampaign[]
@@ -582,6 +585,7 @@ model Shop {
 }
 
 model Order {
+  storefrontVerifiedOrder StorefrontVerifiedOrder?
   ebayPilotOrder EbayPilotOrder?
 
   digitalFileBindings DigitalOrderFileBinding[]
@@ -2255,6 +2259,7 @@ model Product {
 }
 
 model ProductVariant {
+  storefrontVerifiedLines StorefrontVerifiedLine[]
   ebayPilotLines EbayPilotLine[]
 
   productFeedBindings ProductFeedItemBinding[]
@@ -7445,4 +7450,336 @@ model EbayPilotRemoteObservation {
  preview EbayPilotListingPreview @relation(fields:[previewId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
  @@index([previewId,sequence],map:"ebay_pilot_remote_observations_latest_idx")
  @@map("ebay_pilot_remote_observations")
+}
+
+model StorefrontPilot {
+ id String @id @default(uuid()) @db.Uuid
+ workspaceId String @map("workspace_id")
+ shopId String @unique @map("shop_id")
+ responsibleId String @map("responsible_id")
+ currentRevision Int @default(0) @map("current_revision")
+ agreedRevisionId String? @unique @map("agreed_revision_id") @db.Uuid
+ creatorId String @map("creator_id")
+ creatorName String @map("creator_name")
+ createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+ updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+ workspace Workspace @relation(fields:[workspaceId],references:[id],onDelete:NoAction,onUpdate:NoAction)
+ shop Shop @relation(fields:[shopId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+ agreedRevision StorefrontScopeRevision? @relation("StorefrontAgreed",fields:[agreedRevisionId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+ revisions StorefrontScopeRevision[] @relation("StorefrontRevisions")
+ checks StorefrontCheck[]
+ issues StorefrontIssue[]
+ authorisations StorefrontActionAuthorisation[]
+ actions StorefrontExternalAction[]
+ handovers StorefrontHandover[]
+ events StorefrontEvent[]
+ credential StorefrontCredential?
+ verifications StorefrontVerification[]
+ orders StorefrontVerifiedOrder[]
+ @@unique([id,workspaceId],map:"storefront_pilots_scope_key")
+ @@unique([shopId,workspaceId],map:"storefront_pilots_shop_scope_key")
+ @@map("storefront_pilots")
+}
+model StorefrontScopeRevision {
+ id String @id @default(uuid()) @db.Uuid
+ workspaceId String @map("workspace_id")
+ pilotId String @map("pilot_id") @db.Uuid
+ number Int
+ content Json @db.JsonB
+ sources Json @db.JsonB
+ fingerprint String @db.VarChar(64)
+ actorId String @map("actor_id")
+ actorName String @map("actor_name")
+ createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+ pilot StorefrontPilot @relation("StorefrontRevisions",fields:[pilotId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+ agreedBy StorefrontPilot[] @relation("StorefrontAgreed")
+ decision StorefrontScopeDecision?
+ checks StorefrontCheck[]
+ issues StorefrontIssue[]
+ authorisations StorefrontActionAuthorisation[]
+ handovers StorefrontHandover[]
+ orders StorefrontVerifiedOrder[]
+ @@unique([id,workspaceId],map:"storefront_scope_revisions_scope_key")
+ @@unique([pilotId,number],map:"storefront_scope_revisions_number_key")
+ @@map("storefront_scope_revisions")
+}
+model StorefrontScopeDecision {
+ id String @id @default(uuid()) @db.Uuid
+ workspaceId String @map("workspace_id")
+ revisionId String @unique @map("revision_id") @db.Uuid
+ decision String @db.VarChar(24)
+ reason String @db.VarChar(4000)
+ actorId String @map("actor_id")
+ actorName String @map("actor_name")
+ createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+ revision StorefrontScopeRevision @relation(fields:[revisionId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+ @@unique([revisionId,workspaceId],map:"storefront_scope_decisions_scope_key")
+ @@map("storefront_scope_decisions")
+}
+model StorefrontCheck {
+ id String @id @default(uuid()) @db.Uuid
+ sequence Int @default(autoincrement())
+ workspaceId String @map("workspace_id")
+ pilotId String @map("pilot_id") @db.Uuid
+ revisionId String @map("revision_id") @db.Uuid
+ kind String @db.VarChar(24)
+ status String @db.VarChar(24)
+ reference String @db.VarChar(500)
+ findings String @db.VarChar(4000)
+ nextAction String @map("next_action") @db.VarChar(2000)
+ ownerId String @map("owner_id")
+ ownerName String @map("owner_name")
+ observedStoreUrl String? @map("observed_store_url") @db.VarChar(2000)
+ observedCheckoutUrl String? @map("observed_checkout_url") @db.VarChar(2000)
+ orderId String? @map("order_id") @db.Uuid
+ durationMs Int? @map("duration_ms")
+ commerce Json? @db.JsonB
+ failureStage String? @map("failure_stage") @db.VarChar(80)
+ actorId String @map("actor_id")
+ actorName String @map("actor_name")
+ checkedAt DateTime @map("checked_at") @db.Timestamptz(6)
+ pilot StorefrontPilot @relation(fields:[pilotId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+ revision StorefrontScopeRevision @relation(fields:[revisionId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+ @@index([pilotId,revisionId,kind,sequence],map:"storefront_checks_latest_idx")
+ @@map("storefront_checks")
+}
+model StorefrontIssue {
+ id String @id @default(uuid()) @db.Uuid
+ workspaceId String @map("workspace_id")
+ pilotId String @map("pilot_id") @db.Uuid
+ revisionId String @map("revision_id") @db.Uuid
+ key String @db.VarChar(64)
+ status String @db.VarChar(16)
+ reason String @db.VarChar(2000)
+ nextAction String @map("next_action") @db.VarChar(2000)
+ ownerId String @map("owner_id")
+ taskId String @unique @map("task_id")
+ openedAt DateTime @map("opened_at") @db.Timestamptz(6)
+ lastObservedAt DateTime @map("last_observed_at") @db.Timestamptz(6)
+ resolvedAt DateTime? @map("resolved_at") @db.Timestamptz(6)
+ pilot StorefrontPilot @relation(fields:[pilotId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+ revision StorefrontScopeRevision @relation(fields:[revisionId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+ task WorkspaceTask @relation(fields:[taskId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+ @@unique([pilotId,revisionId,key],map:"storefront_issues_occurrence_key")
+ @@unique([taskId,workspaceId],map:"storefront_issues_task_scope_key")
+ @@map("storefront_issues")
+}
+model StorefrontActionAuthorisation {
+ id String @id @default(uuid()) @db.Uuid
+ workspaceId String @map("workspace_id")
+ pilotId String @map("pilot_id") @db.Uuid
+ revisionId String @map("revision_id") @db.Uuid
+ kind String @db.VarChar(32)
+ target String @db.VarChar(2000)
+ variantIds Json @map("variant_ids") @db.JsonB
+ quantity Int
+ currency String @db.VarChar(3)
+ spendLimitMinor Int @map("spend_limit_minor")
+ expiresAt DateTime @map("expires_at") @db.Timestamptz(6)
+ evidence String @db.VarChar(4000)
+ fingerprint String @db.VarChar(64)
+ actorId String @map("actor_id")
+ actorName String @map("actor_name")
+ createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+ pilot StorefrontPilot @relation(fields:[pilotId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+ revision StorefrontScopeRevision @relation(fields:[revisionId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+ actions StorefrontExternalAction[]
+ order StorefrontVerifiedOrder?
+ @@unique([id,workspaceId],map:"storefront_action_authorisations_scope_key")
+ @@map("storefront_action_authorisations")
+}
+model StorefrontExternalAction {
+ id String @id @default(uuid()) @db.Uuid
+ workspaceId String @map("workspace_id")
+ pilotId String @map("pilot_id") @db.Uuid
+ authorisationId String @map("authorisation_id") @db.Uuid
+ reference String @db.VarChar(200)
+ outcome String @db.VarChar(24)
+ evidence String @db.VarChar(4000)
+ occurredAt DateTime @map("occurred_at") @db.Timestamptz(6)
+ actorId String @map("actor_id")
+ actorName String @map("actor_name")
+ createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+ pilot StorefrontPilot @relation(fields:[pilotId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+ authorisation StorefrontActionAuthorisation @relation(fields:[authorisationId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+ @@unique([pilotId,reference],map:"storefront_external_actions_reference_key")
+ @@map("storefront_external_actions")
+}
+model StorefrontHandover {
+ id String @id @default(uuid()) @db.Uuid
+ workspaceId String @map("workspace_id")
+ pilotId String @map("pilot_id") @db.Uuid
+ revisionId String @map("revision_id") @db.Uuid
+ kind String @db.VarChar(16)
+ evidenceFingerprint String @map("evidence_fingerprint") @db.VarChar(64)
+ snapshot Json @db.JsonB
+ evidence String @db.VarChar(4000)
+ actorId String @map("actor_id")
+ actorName String @map("actor_name")
+ acceptedAt DateTime @map("accepted_at") @db.Timestamptz(6)
+ pilot StorefrontPilot @relation(fields:[pilotId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+ revision StorefrontScopeRevision @relation(fields:[revisionId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+ @@unique([pilotId,revisionId,kind,evidenceFingerprint],map:"storefront_handovers_snapshot_key")
+ @@map("storefront_handovers")
+}
+model StorefrontEvent {
+ id String @id @default(uuid()) @db.Uuid
+ workspaceId String @map("workspace_id")
+ pilotId String @map("pilot_id") @db.Uuid
+ action String @db.VarChar(40)
+ subjectId String @map("subject_id") @db.VarChar(200)
+ requestKey String @map("request_key") @db.Uuid
+ fingerprint String @db.VarChar(64)
+ actorId String @map("actor_id")
+ actorName String @map("actor_name")
+ outcome String @db.VarChar(24)
+ details Json @db.JsonB
+ createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+ pilot StorefrontPilot @relation(fields:[pilotId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+ @@unique([workspaceId,requestKey],map:"storefront_events_request_key")
+ @@map("storefront_events")
+}
+model StorefrontCredential {
+ id String @id @default(uuid()) @db.Uuid
+ workspaceId String @map("workspace_id")
+ pilotId String @unique @map("pilot_id") @db.Uuid
+ domain String @db.VarChar(253)
+ tokenCiphertext String? @map("token_ciphertext")
+ shopifyShopId String? @map("shopify_shop_id")
+ proof Json @db.JsonB
+ generation Int @default(1)
+ revokedAt DateTime? @map("revoked_at") @db.Timestamptz(6)
+ lastCheckedAt DateTime? @map("last_checked_at") @db.Timestamptz(6)
+ lastSuccessfulAt DateTime? @map("last_successful_at") @db.Timestamptz(6)
+ failureCode String? @map("failure_code") @db.VarChar(80)
+ nextAction String? @map("next_action") @db.VarChar(2000)
+ creatorId String @map("creator_id")
+ creatorName String @map("creator_name")
+ createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+ updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+ pilot StorefrontPilot @relation(fields:[pilotId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+ orders StorefrontVerifiedOrder[]
+ @@unique([id,workspaceId],map:"storefront_credentials_scope_key")
+ @@unique([pilotId,workspaceId],map:"storefront_credentials_pilot_scope_key")
+ @@map("storefront_credentials")
+}
+model StorefrontVerification {
+ id String @id @default(uuid()) @db.Uuid
+ workspaceId String @map("workspace_id")
+ pilotId String @map("pilot_id") @db.Uuid
+ revisionId String? @map("revision_id") @db.Uuid
+ kind String @db.VarChar(16)
+ status String @db.VarChar(16)
+ origin String @db.VarChar(16)
+ providerKey String @map("provider_key") @db.VarChar(80)
+ reference String @db.VarChar(200)
+ proof Json @db.JsonB
+ actorId String @map("actor_id")
+ actorName String @map("actor_name")
+ createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+ pilot StorefrontPilot @relation(fields:[pilotId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+ order StorefrontVerifiedOrder?
+ fulfilments StorefrontFulfilment[]
+ @@unique([id,workspaceId],map:"storefront_verifications_scope_key")
+ @@map("storefront_verifications")
+}
+model StorefrontVerifiedOrder {
+ id String @id @default(uuid()) @db.Uuid
+ workspaceId String @map("workspace_id")
+ pilotId String @map("pilot_id") @db.Uuid
+ revisionId String @map("revision_id") @db.Uuid
+ shopId String @map("shop_id")
+ orderId String @unique @map("order_id")
+ credentialId String @map("credential_id") @db.Uuid
+ verificationId String @unique @map("verification_id") @db.Uuid
+ authorisationId String? @unique @map("authorisation_id") @db.Uuid
+ origin String @db.VarChar(16)
+ providerKey String @map("provider_key") @db.VarChar(80)
+ externalOrderId String @map("external_order_id") @db.VarChar(200)
+ orderReference String @map("order_reference") @db.VarChar(200)
+ purchaseAt DateTime @map("purchase_at") @db.Timestamptz(6)
+ sourceUpdatedAt DateTime @map("source_updated_at") @db.Timestamptz(6)
+ paymentStatus String @map("payment_status") @db.VarChar(16)
+ cancelledAt DateTime? @map("cancelled_at") @db.Timestamptz(6)
+ currency String @db.VarChar(3)
+ subtotalMinor Int @map("subtotal_minor")
+ deliveryMinor Int @map("delivery_minor")
+ taxMinor Int @map("tax_minor")
+ discountMinor Int @map("discount_minor")
+ totalMinor Int @map("total_minor")
+ source Json @db.JsonB
+ createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+ updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+ pilot StorefrontPilot @relation(fields:[pilotId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+ revision StorefrontScopeRevision @relation(fields:[revisionId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+ credential StorefrontCredential @relation(fields:[credentialId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+ verification StorefrontVerification @relation(fields:[verificationId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+ authorisation StorefrontActionAuthorisation? @relation(fields:[authorisationId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+ order Order @relation(fields:[orderId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+ lines StorefrontVerifiedLine[]
+ fulfilments StorefrontFulfilment[]
+ confirmations StorefrontConfirmation[]
+ @@unique([id,workspaceId],map:"storefront_verified_orders_scope_key")
+ @@unique([verificationId,workspaceId],map:"storefront_verified_orders_verification_scope_key")
+ @@unique([authorisationId,workspaceId],map:"storefront_verified_orders_authorisation_scope_key")
+ @@unique([orderId,workspaceId],map:"storefront_verified_orders_order_scope_key")
+ @@unique([pilotId,externalOrderId],map:"storefront_verified_orders_external_key")
+ @@map("storefront_verified_orders")
+}
+model StorefrontVerifiedLine {
+ id String @id @default(uuid()) @db.Uuid
+ workspaceId String @map("workspace_id")
+ storefrontOrderId String @map("storefront_order_id") @db.Uuid
+ externalLineId String @map("external_line_id") @db.VarChar(200)
+ externalVariantId String? @map("external_variant_id") @db.VarChar(200)
+ variantId String @map("variant_id") @db.Uuid
+ sku String @db.VarChar(64)
+ quantity Int
+ unitPriceMinor Int @map("unit_price_minor")
+ currency String @db.VarChar(3)
+ source Json @db.JsonB
+ createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+ order StorefrontVerifiedOrder @relation(fields:[storefrontOrderId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+ variant ProductVariant @relation(fields:[variantId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+ @@unique([storefrontOrderId,externalLineId],map:"storefront_verified_lines_external_key")
+ @@map("storefront_verified_lines")
+}
+model StorefrontFulfilment {
+ id String @id @default(uuid()) @db.Uuid
+ workspaceId String @map("workspace_id")
+ storefrontOrderId String @map("storefront_order_id") @db.Uuid
+ verificationId String @map("verification_id") @db.Uuid
+ externalFulfilmentId String @map("external_fulfilment_id") @db.VarChar(200)
+ origin String @db.VarChar(16)
+ stage String @db.VarChar(24)
+ carrier String? @db.VarChar(100)
+ trackingReference String? @map("tracking_reference") @db.VarChar(200)
+ dispatchedAt DateTime? @map("dispatched_at") @db.Timestamptz(6)
+ deliveredAt DateTime? @map("delivered_at") @db.Timestamptz(6)
+ sourceUpdatedAt DateTime @map("source_updated_at") @db.Timestamptz(6)
+ source Json @db.JsonB
+ createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+ updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+ order StorefrontVerifiedOrder @relation(fields:[storefrontOrderId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+ verification StorefrontVerification @relation(fields:[verificationId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+ @@unique([storefrontOrderId,externalFulfilmentId],map:"storefront_fulfilments_external_key")
+ @@map("storefront_fulfilments")
+}
+model StorefrontConfirmation {
+ id String @id @default(uuid()) @db.Uuid
+ workspaceId String @map("workspace_id")
+ storefrontOrderId String @map("storefront_order_id") @db.Uuid
+ reference String @db.VarChar(200)
+ status String @db.VarChar(16)
+ origin String @db.VarChar(24)
+ actorId String @map("actor_id")
+ actorName String @map("actor_name")
+ confirmedAt DateTime? @map("confirmed_at") @db.Timestamptz(6)
+ evidence String @db.VarChar(4000)
+ messageHash String? @map("message_hash") @db.VarChar(64)
+ source Json @default("{}") @db.JsonB
+ createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+ order StorefrontVerifiedOrder @relation(fields:[storefrontOrderId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+ @@unique([storefrontOrderId,reference],map:"storefront_confirmations_reference_key")
+ @@map("storefront_confirmations")
 }

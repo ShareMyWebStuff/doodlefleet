@@ -115,6 +115,14 @@ export function readEbayPilotWorkContext(value: unknown, workspaceId: string): E
   if (![row.pilotId, row.shopId, row.discrepancyId].every(id => typeof id === "string" && /^[A-Za-z0-9_-]{1,200}$/u.test(id))) return null;
   return { pilotId: row.pilotId as string, shopId: row.shopId as string, discrepancyId: row.discrepancyId as string, href: `/workspaces/${encodeURIComponent(workspaceId)}/shops/${encodeURIComponent(row.shopId as string)}/connections/ebay-pilot` };
 }
+export const STOREFRONT_PILOT_TASK_KIND = "storefront_pilot";
+export type StorefrontPilotWorkContext = { pilotId: string; shopId: string; issueId: string; href: string };
+export function readStorefrontPilotWorkContext(value: unknown, workspaceId: string): StorefrontPilotWorkContext | null {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const row = value as Record<string, unknown>;
+  if (![row.pilotId, row.shopId, row.issueId].every(id => typeof id === "string" && /^[A-Za-z0-9_-]{1,200}$/u.test(id))) return null;
+  return { pilotId: row.pilotId as string, shopId: row.shopId as string, issueId: row.issueId as string, href: `/workspaces/${encodeURIComponent(workspaceId)}/shops/${encodeURIComponent(row.shopId as string)}/storefront-pilot` };
+}
 export const SERVICE_QUALITY_TASK_KIND = "service_quality";
 export type ServiceQualityWorkContext = { engagementId: string; reviewId: string; procedureVersionId: string | null; href: string };
 export function readServiceQualityWorkContext(value: unknown): ServiceQualityWorkContext | null {

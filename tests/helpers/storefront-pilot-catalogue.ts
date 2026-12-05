@@ -1,0 +1,35 @@
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { createApprovalRepository } from "../../lib/workspaces/approvals";
+import { approvedSupplierPrint, supplierSamplePhoto } from "./supplier-fixtures";
+import { listingProfileSaveFields } from "./listing-profile-fixtures";
+import type { SceneFixtureContext } from "./scene-fixtures";
+import type { readyEbayPilotCatalogue } from "./ebay-pilot-catalogue";
+
+/** Reuse the approved source chain without treating its Etsy consent as
+ * permission for an owned storefront. Both sold sizes have real print files,
+ * prices and separately signed sample quality records. */
+export async function extendStorefrontPilotCatalogue(context: SceneFixtureContext, shopId: string, source: Awaited<ReturnType<typeof readyEbayPilotCatalogue>>) {
+  const { database, actor, workspaceId, now } = context, approvals = createApprovalRepository(database, { now });
+  const product = await source.products.addVariant(actor, workspaceId, source.product.product.id, { sku: "KINGFISHER-A3-UNFRAMED", size: "A3", frame: "Unframed", finish: "Matt", status: "active" }), a3 = product.variants.find(row => row.sku === "KINGFISHER-A3-UNFRAMED")!;
+  const print = await approvedSupplierPrint(context, "A3", source.print.source);
+  const price = await source.pricing.create(actor, workspaceId, { variantId: a3.id, market: "GB", costMode: "assumption", sourceReference: "PP059 illustrative A3 price and costs; actual checkout and charges are retained separately.", requestKey: randomUUID(), inputs: { currency: "GBP", itemPriceMinor: 5500, discountMinor: 0, buyerDeliveryMinor: 300, productionCostMinor: 1000, shippingCostMinor: 400, transactionFeeBps: 0, paymentFeeBps: 0, paymentFixedMinor: 0, listingFeeMinor: 0, otherCostMinor: 0, targetContributionMinor: 4400, minNetItemPriceMinor: 5500, maxDiscountBps: 0, feeBasis: "net_item" } });
+  const priceReview = await source.pricing.requestApproval(actor, workspaceId, price.profile.id, { revision: 1, dueDate: "2026-12-10", changeSummary: "Review the exact A3 GBP55 source price and recorded assumptions." });
+  await approvals.decide(actor, workspaceId, priceReview.id, { titleVersion: priceReview.titleVersion, pricingRevision: 1, decision: "approved", reason: "Owner approves these exact catalogue price facts; this is not permission to charge a buyer." });
+  const priceVersion = (await source.pricing.get(actor, workspaceId, price.profile.id)).versions[0];
+  const option = await source.supplier.createOption(actor, workspaceId, { supplierName: "PrintShrimp", name: "Kingfisher A3 unframed matte storefront fixture", reference: "PP059-PS-A3-UNFRAMED", variant: { size: "A3", frame: "Unframed", finish: "Matt" }, requirements: { widthMm: 297, heightMm: 420, minPpi: 300, maxBytes: 20 * 1024 * 1024, formats: ["png"] }, costs: { unitCostMinor: 1000, shippingCostMinor: 400, sampleCostMinor: 1400, currency: "GBP" }, markets: ["GB"], terms: "Recorded local fixture capability. No paid sample or supplier order is placed.", provenance: { kind: "manual", reference: "PP059 fixture supplier facts and private sample evidence, not a live supplier capability claim." } });
+  const sample = await source.supplier.createSample(actor, workspaceId, option.option.id, { variantId: a3.id, printApprovalId: print.approvalId, market: "GB", plannedCostMinor: 1400, currency: "GBP" }), spend = await source.supplier.requestSpendApproval(actor, workspaceId, option.option.id, sample.sample.id, { dueDate: "2026-12-10", changeSummary: "Approve the local sample-spend record only." });
+  await approvals.decide(actor, workspaceId, spend.id, { titleVersion: spend.titleVersion, supplierRevision: spend.supplier!.revision, decision: "approved" });
+  const photo = await source.photos.upload(actor, workspaceId, option.option.id, sample.sample.id, { filename: "Kingfisher A3 sample fixture.png", contentType: "image/png", bytes: await supplierSamplePhoto(), requestKey: randomUUID() });
+  const inspection = await source.supplier.recordInspection(actor, workspaceId, option.option.id, sample.sample.id, { sampleReference: "PP059-SAMPLE-A3", findings: { printQuality: "pass", paper: "pass", frame: "not_applicable", packaging: "pass", delivery: "pass", notes: "Private fixture sample and exact A3 production-file preflight inspected." }, photoIds: [photo.id] }), quality = await source.supplier.requestQualityApproval(actor, workspaceId, option.option.id, sample.sample.id, { inspectionRevision: inspection.sample.inspections[0].number, dueDate: "2026-12-10", changeSummary: "Sign off exact A3 sample quality separately from spend authority." });
+  await approvals.decide(actor, workspaceId, quality.id, { titleVersion: quality.titleVersion, supplierRevision: quality.supplier!.revision, decision: "approved" });
+  const mapping = await source.supplier.mapVariant(actor, workspaceId, product.product.id, a3.id, { market: "GB", optionId: option.option.id, printApprovalId: print.approvalId }); assert.equal(mapping.eligibility.productionReady, true);
+  let pack = await source.packs.get(actor, workspaceId, source.pack.pack.id);
+  pack = await source.packs.save(actor, workspaceId, pack.pack.id, { revision: pack.current.number, heroId: pack.current.heroId, requirements: pack.current.requirements, items: pack.current.items.map(item => ({ id: item.id, kind: item.kind, altText: "Kingfisher artwork shown in a room. Choose A4 or A3 unframed paper before checkout; frames are not supplied.", source: item.source.kind === "scene" ? { kind: "scene", sceneRevisionId: item.source.sceneRevisionId } : { kind: "asset", assetId: item.source.assetId } })) });
+  pack = await source.packs.approve(actor, workspaceId, pack.pack.id, { revision: pack.current.number, inspectedGallery: true });
+  let draft = await source.library.get(actor, workspaceId, source.draft.listing.id);
+  draft = await source.library.save(actor, workspaceId, draft.listing.id, listingProfileSaveFields(draft, { description: "Original Kingfisher botanical artwork, supplied as an A4 or A3 unframed matte print. Select the paper size before checkout. Frame is not included.", mediaPackVersionId: pack.versions[0].id, variants: [{ variantId: source.variant.id, enabled: true, pricingVersionId: source.priceVersion.id, priceOverrideMinor: null }, { variantId: a3.id, enabled: true, pricingVersionId: priceVersion.id, priceOverrideMinor: null }, { variantId: source.excludedVariant.id, enabled: false, pricingVersionId: null, priceOverrideMinor: null }] }));
+  const review = await source.publication.get(actor, workspaceId, draft.listing.id); assert.deepEqual(review.validation.blocking, []);
+  const approved = await source.publication.signoff(actor, workspaceId, draft.listing.id, { fingerprint: review.fingerprint, requestKey: randomUUID(), note: "Owner approves exact A4 and A3 source facts. The owned storefront still needs separate domain, checkout and pilot authority." }); assert.ok(approved.currentApproval);
+  return { ...source, product, draft, approved, pack, a4: source.variant, a3, a3Print: print, a3Price: priceVersion, a3Option: option, a3Sample: sample, a3Mapping: mapping, shopId };
+}

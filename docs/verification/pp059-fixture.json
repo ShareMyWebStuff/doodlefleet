@@ -1,0 +1,37 @@
+{
+  "verification": "Isolated buyer HTTP fixture with read-only Shopify-shaped provider; no live commerce operations",
+  "command": "npm run demo:storefront-pilot",
+  "focusedTests": {
+    "passed": 12,
+    "failed": 0,
+    "includesAdditiveMigration": true,
+    "finalDeviceCheckClosesAutomaticWorkBeforeHandover": true,
+    "agreedScopeSupersedesPriorAutomaticWork": true,
+    "olderPaidReplayPreservesRefundHold": true
+  },
+  "origin": "fixture",
+  "offeredSizes": [
+    "A4",
+    "A3"
+  ],
+  "chosenSku": "KINGFISHER-A3-UNFRAMED",
+  "quantity": 2,
+  "unitPriceMinor": 5500,
+  "subtotalMinor": 11000,
+  "deliveryMinor": 300,
+  "taxMinor": 0,
+  "totalMinor": 11300,
+  "currency": "GBP",
+  "localConfirmationCount": 1,
+  "confirmationHashMatchesActualCapturedText": true,
+  "dispatchConfirmed": true,
+  "tracking": "PP059FIXTURETRACKING",
+  "rehearsalComplete": true,
+  "liveEvidenceOutstanding": true,
+  "deviceTimingSource": "Local HTTP round trips; browser viewport checks reported separately",
+  "desktopDurationMs": 16,
+  "mobileDurationMs": 15,
+  "liveExternalRequests": 0,
+  "failedCheckoutCreatesNoPaidOrderOrSupplierSubmission": true,
+  "checkoutReplayCreatesOnePaidOrderAndConfirmation": true
+}

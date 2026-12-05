@@ -1,0 +1,555 @@
+{
+  "checks": [
+    {
+      "name": "Merchant-agreed exact scope and read-only fixture identity open without exposing credentials"
+    },
+    {
+      "name": "Actual failed checkout creates no paid order, captured message or supplier submission"
+    },
+    {
+      "name": "Normal checkout, captured confirmation and read-only fulfilment preserve the exact A3 SKU, two copies and GBP113"
+    },
+    {
+      "name": "Measured desktop and 360px journeys bind to one native order and keep live launch outstanding",
+      "desktopDurationMs": 1692,
+      "mobileDurationMs": 666,
+      "sameOrder": true
+    },
+    {
+      "name": "Direct cross-shop and cross-workspace reads and a revoked stale save are denied; independent personal access survives"
+    }
+  ],
+  "focus": [
+    {
+      "label": "Select the actual A3 variant",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Choose two copies",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Add the selected A3 print to basket",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Enter a fixture confirmation email",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Exercise a failed checkout",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Choose the observed journey",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Record its actual outcome",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Record measured journey time",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Identify the failed checkout stage",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Assign the next safe action",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Record a non-sensitive browser evidence reference",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Describe the observed buyer experience",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": false
+    },
+    {
+      "label": "Save the measured browser check",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Confirm the fixture checkout email",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Complete the actual fixture checkout",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Review the same basket at 360px",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Review the original confirmation without another purchase",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Choose the observed journey",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Record its actual outcome",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Bind the observation to the exact paid order",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Record measured journey time",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Record the exact purchased SKU",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Record observed quantity",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Record observed unitPriceMinor",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Record observed deliveryMinor",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Record observed taxMinor",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Record observed totalMinor",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Record a non-sensitive browser evidence reference",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Describe the observed buyer experience",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Save the measured browser check",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Choose the observed journey",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Record its actual outcome",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Bind the observation to the exact paid order",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Record measured journey time",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Record the exact purchased SKU",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Record observed quantity",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Record observed unitPriceMinor",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Record observed deliveryMinor",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Record observed taxMinor",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Record observed totalMinor",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Record a non-sensitive browser evidence reference",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Describe the observed buyer experience",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": false
+    },
+    {
+      "label": "Save the measured browser check",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Record the merchant's exact rehearsal acceptance",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Accept the rehearsal without claiming live launch",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Review the saved merchant handover and its retained history",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Leave a form open before revocation",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Complete the stale form before access is revoked",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    },
+    {
+      "label": "Attempt a stale write after revocation",
+      "focusVisible": true,
+      "indicator": true,
+      "inViewport": true,
+      "fullyInViewport": true
+    }
+  ],
+  "accessibility": [
+    {
+      "name": "Paper size",
+      "role": "combobox",
+      "required": false
+    },
+    {
+      "name": "Quantity",
+      "role": "spinbutton",
+      "required": true
+    }
+  ],
+  "viewports": [
+    {
+      "stage": "1280px merchant-agreed storefront scope",
+      "width": 1280,
+      "document": 1265,
+      "body": 1265
+    },
+    {
+      "stage": "1280px actual buyer basket and server totals",
+      "width": 1280,
+      "document": 1280,
+      "body": 800
+    },
+    {
+      "stage": "checkout seller evidence form",
+      "width": 1280,
+      "document": 1265,
+      "body": 1265
+    },
+    {
+      "stage": "360px actual buyer basket",
+      "width": 360,
+      "document": 360,
+      "body": 360
+    },
+    {
+      "stage": "360px buyer confirmation",
+      "width": 360,
+      "document": 360,
+      "body": 360
+    },
+    {
+      "stage": "desktop seller evidence form",
+      "width": 1280,
+      "document": 1265,
+      "body": 1265
+    },
+    {
+      "stage": "mobile seller evidence form",
+      "width": 360,
+      "document": 345,
+      "body": 345
+    },
+    {
+      "stage": "1280px merchant handover",
+      "width": 1280,
+      "document": 1265,
+      "body": 1265
+    }
+  ],
+  "screenshots": [
+    "pp059-buyer-desktop-confirmation.png",
+    "pp059-buyer-360-confirmation.png",
+    "pp059-operator-360-buyer-evidence.png",
+    "pp059-merchant-handover.png"
+  ],
+  "announcements": [
+    {
+      "stage": "checkout failed check",
+      "saving": true,
+      "status": true,
+      "alert": false
+    },
+    {
+      "stage": "desktop passed check",
+      "saving": true,
+      "status": true,
+      "alert": false
+    },
+    {
+      "stage": "mobile passed check",
+      "saving": true,
+      "status": true,
+      "alert": false
+    }
+  ],
+  "requests": [
+    {
+      "method": "POST",
+      "path": "/api/workspaces/caa9f626-574d-40c4-a5cb-2ef67811e75d/shops/5b3698c0-02ce-4d3f-81c5-f0b0610f5b75/storefront-pilot/checks"
+    },
+    {
+      "method": "POST",
+      "path": "/api/workspaces/caa9f626-574d-40c4-a5cb-2ef67811e75d/shops/5b3698c0-02ce-4d3f-81c5-f0b0610f5b75/storefront-pilot/checks"
+    },
+    {
+      "method": "POST",
+      "path": "/api/workspaces/caa9f626-574d-40c4-a5cb-2ef67811e75d/shops/5b3698c0-02ce-4d3f-81c5-f0b0610f5b75/storefront-pilot/checks"
+    },
+    {
+      "method": "POST",
+      "path": "/api/workspaces/caa9f626-574d-40c4-a5cb-2ef67811e75d/shops/5b3698c0-02ce-4d3f-81c5-f0b0610f5b75/storefront-pilot/handover"
+    },
+    {
+      "method": "POST",
+      "path": "/api/workspaces/caa9f626-574d-40c4-a5cb-2ef67811e75d/shops/5b3698c0-02ce-4d3f-81c5-f0b0610f5b75/storefront-pilot/checks"
+    }
+  ],
+  "browserErrors": [],
+  "blockedExternalRequests": 0,
+  "manualChecks": [
+    "NVDA/JAWS or VoiceOver spoken output and reading order",
+    "High-contrast/forced-colours, zoom and magnification",
+    "Touch interaction"
+  ],
+  "currentRoute": "/workspaces/:id/shops/:id/storefront-pilot#buyer-checks",
+  "uiReadiness": {
+    "dom": {
+      "checkPanelCount": 1,
+      "authorityPanelCount": 1,
+      "checkFormCount": 1,
+      "noOutstandingChecks": true,
+      "staleMobileIssue": false,
+      "staleBuyerJourneyIssue": false,
+      "openIssueCount": 0,
+      "openTaskLinks": 0,
+      "recordedMobile": true,
+      "notice": "Buyer check recorded. Unresolved work keeps its owner and next action."
+    },
+    "server": {
+      "rehearsalComplete": true,
+      "blockerFields": [],
+      "openIssues": [],
+      "deviceChecks": [
+        {
+          "id": "3b28aeab-ecb8-42cd-8407-aea9b0085088",
+          "revisionId": "b124bcaf-e7f7-4577-8d0a-af709d4aa6bd",
+          "kind": "mobile",
+          "status": "passed",
+          "reference": "PP059-BROWSER-mobile-passed",
+          "orderId": "43a44f52-847a-4102-909c-83c7ace9c5a4"
+        },
+        {
+          "id": "e91c8bf1-9850-4eff-93c2-5d1fd65311dc",
+          "revisionId": "b124bcaf-e7f7-4577-8d0a-af709d4aa6bd",
+          "kind": "desktop",
+          "status": "passed",
+          "reference": "PP059-BROWSER-desktop-passed",
+          "orderId": "43a44f52-847a-4102-909c-83c7ace9c5a4"
+        }
+      ]
+    },
+    "browser": {
+      "status": 200,
+      "rehearsalComplete": true,
+      "blockerFields": [],
+      "openIssues": [],
+      "deviceChecks": [
+        {
+          "id": "3b28aeab-ecb8-42cd-8407-aea9b0085088",
+          "revisionId": "b124bcaf-e7f7-4577-8d0a-af709d4aa6bd",
+          "kind": "mobile",
+          "status": "passed",
+          "reference": "PP059-BROWSER-mobile-passed",
+          "orderId": "43a44f52-847a-4102-909c-83c7ace9c5a4"
+        },
+        {
+          "id": "e91c8bf1-9850-4eff-93c2-5d1fd65311dc",
+          "revisionId": "b124bcaf-e7f7-4577-8d0a-af709d4aa6bd",
+          "kind": "desktop",
+          "status": "passed",
+          "reference": "PP059-BROWSER-desktop-passed",
+          "orderId": "43a44f52-847a-4102-909c-83c7ace9c5a4"
+        }
+      ]
+    }
+  },
+  "result": "passed",
+  "scope": "Production Next seller routes plus a real local buyer HTTP product/cart/checkout. Server-priced A3 x2 and delivery total GBP113; failed payment creates no paid order; same-cart replay at360px reviews one original order. Imported/captured evidence uses sealed injected Shopify query transport. No real Shopify, PrintShrimp, email or payment operation.",
+  "timings": {
+    "desktopDurationMs": 1692,
+    "mobileDurationMs": 666,
+    "failedDurationMs": 1670,
+    "cartPreparationDurationMs": 1051,
+    "source": "Actual CDP keyboard elapsed times. Desktop sums measured product/cart preparation and the successful checkout retry; the failed attempt is recorded separately. Mobile is an idempotent review of the same completed buyer basket, not a second purchase."
+  }
+}
