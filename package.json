@@ -16,6 +16,7 @@
     "db:logs": "node scripts/local-db.mjs logs",
     "db:generate": "prisma generate --config prisma7.config.ts",
     "db:migrate": "node scripts/prisma-local.mjs",
+    "db:reset": "node scripts/prisma-reset-local.mjs",
     "db:migrate:deploy": "prisma migrate deploy --config prisma7.config.ts",
     "auth:promote": "node --import tsx scripts/promote-admin.mjs",
     "intake:grant": "node --import tsx scripts/intake-access.mjs grant",

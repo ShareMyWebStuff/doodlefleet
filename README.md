@@ -24,7 +24,7 @@ npm run db:up      # start/reuse it and wait until pg_isready reports healthy
 npm run db:logs    # follow PostgreSQL logs; Ctrl+C stops log following
 ```
 
-Compose uses `peppypress-local_postgres_data`, mounted at `/var/lib/postgresql` as required by PostgreSQL 18's versioned data layout. No app container, database reset, or volume-deletion command is part of the workflow.
+Compose uses `peppypress-local_postgres_data`, mounted at `/var/lib/postgresql` as required by PostgreSQL 18's versioned data layout. Normal startup preserves existing data and the named volume. The optional development reset is documented below; no volume-deletion command is needed.
 
 ## Public navigation and brand theme
 
@@ -79,6 +79,14 @@ npm run db:generate
 ```
 
 `db:migrate` wraps actual `prisma migrate dev`, restricted to the configured localhost Compose database; `--name` and `--create-only` are supported. It does not use `db push`, reset the database, or apply migrations during app startup. Commit schema changes and new files under `prisma/migrations` together. Never modify an already-applied migration.
+
+To start again with an empty local development database, stop the app and workers, ensure PostgreSQL is running, then run:
+
+```bash
+npm run db:reset
+```
+
+This **deletes all local application data** and reapplies every checked-in Prisma migration, using `prisma7.config.ts` and the existing localhost settings guard. Prisma asks for confirmation. For an intentional noninteractive reset, use `npm run db:reset -- --force`. Remote targets and configuration/schema overrides are rejected. [Prisma 7 reset documentation](https://www.prisma.io/docs/cli/v7/migrate/reset) describes the reset and migration replay; seeds are not run automatically.
 
 The initial migration is `20261130222008_initial_auth_and_seller`. The earlier `migrations/001_auth.sql`, `migrations/002_seller_resources.sql`, and their historical runner are preserved; new development/deployment uses **Prisma's migration history only**. No existing persistent users or app tables were found in the new local Compose database.
 
