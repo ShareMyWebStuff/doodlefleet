@@ -8,7 +8,7 @@ import { getDatabase } from "@/lib/db";
 import { getBuyerProofService } from "@/lib/buyer-proofs/runtime";
 import { listAccessibleWorkspaces, WorkspaceAccessError } from "@/lib/workspaces/access";
 import { requireWorkspacePageSession } from "@/lib/workspaces/pages";
-export const metadata = { title: "Proof queue | PeppyPress", robots: { index: false, follow: false } };
+export const metadata = { title: "Proof queue | DoodleFleet", robots: { index: false, follow: false } };
 type Props = { params: Promise<{ workspaceId: string }> };
 async function Proofs({ params }: Props) {
   const { user } = await requireWorkspacePageSession(); const { workspaceId } = await params;

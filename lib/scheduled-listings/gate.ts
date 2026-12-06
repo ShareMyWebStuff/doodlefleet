@@ -51,7 +51,7 @@ export async function assertScheduledSyncWrite(
   if (unresolved) throw new ScheduledSyncGuardError("Another sync outcome or conflict needs review before this scheduled update can publish. Check Etsy outcome in Sync conflicts.", "sync_conflict");
   if (remote) {
     const fields = await syncFieldValues(tx, access, link, remote, at);
-    if (fields.some((field) => field.classification === "conflict")) throw new ScheduledSyncGuardError("The current Etsy and PeppyPress values contain an unresolved sync conflict. Resolve it before publishing the scheduled revision.", "sync_conflict");
+    if (fields.some((field) => field.classification === "conflict")) throw new ScheduledSyncGuardError("The current Etsy and DoodleFleet values contain an unresolved sync conflict. Resolve it before publishing the scheduled revision.", "sync_conflict");
   }
   if (mode === "resume") {
     await tx.scheduledListingUpdate.update({ where: { id: scheduled.id }, data: { status: scheduled.outboundStartedAt ? "executing" : "pending", lastError: null, errorKind: null, updatedAt: at } });

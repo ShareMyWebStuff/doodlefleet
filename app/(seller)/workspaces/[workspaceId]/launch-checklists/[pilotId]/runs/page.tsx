@@ -7,7 +7,7 @@ import { getPilotRunService } from "@/lib/pilot-runs/runtime";
 import { WorkspaceAccessError } from "@/lib/workspaces/access";
 import { requireWorkspacePageSession } from "@/lib/workspaces/pages";
 
-export const metadata = { title: "Pilot journeys | PeppyPress", robots: { index: false, follow: false } };
+export const metadata = { title: "Pilot journeys | DoodleFleet", robots: { index: false, follow: false } };
 type Props = { params: Promise<{ workspaceId: string; pilotId: string }> };
 async function Runs({ params }: Props) {
   const { user } = await requireWorkspacePageSession();

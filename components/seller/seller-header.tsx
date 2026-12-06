@@ -32,7 +32,7 @@ export function SellerHeader({ children, ...access }: Props) {
   return <>
     <header data-seller-header className="seller-workspace-chrome relative z-30 shrink-0 border-b">
       <div className="flex h-16 items-center gap-3 px-4 sm:gap-6 sm:px-6">
-        <Brand className="gap-1 [&>img]:size-8 [&>span]:text-lg sm:[&>span]:text-2xl" />
+        <Brand className="px-2 [&>img]:w-[100px] sm:[&>img]:w-[150px]" />
         <div className="ml-auto min-w-0 max-w-xs flex-1 md:ml-0">
           {navigation.workspaceChoices.length > 1 ? <>
             <label htmlFor="seller-workspace" className="sr-only">Switch workspace</label>

@@ -9,7 +9,8 @@ const nextConfig: NextConfig = {
   // static public assets may use /_next/image; protected images are unoptimized.
   images: {
     localPatterns: [
-      { pathname: "/peppypress-icon.png", search: "" },
+      { pathname: "/doodlefleet-icon.png", search: "" },
+      { pathname: "/doodlefleet-logo.png", search: "" },
       { pathname: "/images/**", search: "" },
       { pathname: "/_next/static/media/**", search: "" },
       { pathname: "/*.svg", search: "" },

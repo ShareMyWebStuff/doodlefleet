@@ -17,7 +17,7 @@ test("PP041 additive migration preserves genuine merchant work, protects export 
   const owner = await database.prisma.user.create({ data: { id: randomUUID(), name: "CosyHousePrints merchant", email: `desk-owner-${randomUUID()}@example.test`, emailVerified: true, role: "seller", banned: false } });
   const operator = await database.prisma.user.create({ data: { id: randomUUID(), name: "Assigned operator", email: `desk-operator-${randomUUID()}@example.test`, emailVerified: true, role: "seller", banned: false } });
   const workspace = await resolvePersonalWorkspace(database.prisma, owner), mail: string[] = [];
-  const invitations = createInvitationService({ database: database.prisma, baseURL: "https://peppypress.example.test", sendEmail: async (message) => { mail.push(message.text); } });
+  const invitations = createInvitationService({ database: database.prisma, baseURL: "https://doodlefleet.example.test", sendEmail: async (message) => { mail.push(message.text); } });
   await invitations.invite(owner, workspace.id, operator.email, "operator");
   const link = mail[0].match(/https:\/\/\S+/u)?.[0]; assert.ok(link);
   await invitations.accept(operator, new URL(link).pathname.split("/").at(-1)!);

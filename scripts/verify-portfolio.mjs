@@ -13,7 +13,7 @@ const args = process.argv.slice(2);
 if (args.length) throw new Error("Usage: npm run verify:portfolio");
 const root = process.cwd();
 await access(join(root, ".next", "BUILD_ID"));
-const artifacts = await mkdtemp(join(tmpdir(), "peppypress-portfolio-browser-"));
+const artifacts = await mkdtemp(join(tmpdir(), "doodlefleet-portfolio-browser-"));
 const report = { checks: [], focus: [], accessibility: [], viewports: [], screenshots: [], announcements: [], requests: [], browserErrors: [], blockedExternalRequests: 0, manualChecks: ["NVDA/JAWS or VoiceOver spoken output and reading order", "High-contrast/forced-colours, zoom and magnification", "Touch interaction"] };
 const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
 const originalFetch = globalThis.fetch;
@@ -127,7 +127,7 @@ try {
   passed("Keyboard private preparation pins an approved scene, while the unapproved example remains absent publicly");
   const ownerTab = await cdp.profile(fixture.owner); await cdp.select(ownerTab); await cdp.viewport(360); await cdp.navigate(path); await visible("Merchant consent and public-use rights");
   await cdp.fill('[name="rightsReference"]', "Merchant-owned Kingfisher master and explicit room-photo and overlay public-use permission, fixture reference PP061.", "Record the rights basis for every composite element");
-  await cdp.fill('[name="consentScope"]', "I permit this exact display image, title, caption and accessible description on PeppyPress's product design section for Etsy. No buyer details or private downloads are included.", "Record the merchant's exact public-use consent");
+  await cdp.fill('[name="consentScope"]', "I permit this exact display image, title, caption and accessible description on DoodleFleet's product design section for Etsy. No buyer details or private downloads are included.", "Record the merchant's exact public-use consent");
   await cdp.checkbox('[name="publicUseConfirmed"]', true, "Attest to the exact public image and copy"); await cdp.enter('[data-testid="portfolio-consent"] button[type="submit"]', "Record merchant consent"); await visible("Merchant consent recorded");
   await cdp.enter('[data-testid="portfolio-approval"] button[type="submit"]', "Approve the exact saved image and wording"); await visible("Decision saved against this exact image and wording");
   await cdp.select(operatorTab); await cdp.reload(); await visible("Publish the approved example"); await cdp.checkbox('[data-testid="portfolio-publish"] input[type="checkbox"]', true, "Confirm publication after merchant review"); await cdp.enter('[data-testid="portfolio-publish"] button[type="submit"]', "Publish the approved portfolio version"); await visible("Approved example published");

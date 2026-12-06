@@ -5,7 +5,7 @@ import { getDatabase } from "@/lib/db";
 import { getHandoverService } from "@/lib/handover/runtime";
 import { listAccessibleWorkspaces } from "@/lib/workspaces/access";
 import { requireWorkspacePageSession } from "@/lib/workspaces/pages";
-export const metadata = { title: "Exports and handover | PeppyPress", robots: { index: false, follow: false } };
+export const metadata = { title: "Exports and handover | DoodleFleet", robots: { index: false, follow: false } };
 async function Entry() {
   const { user } = await requireWorkspacePageSession(), permitted = await getHandoverService().navigation(user);
   const workspaces = (await listAccessibleWorkspaces(getDatabase(), user)).filter((row) => permitted.includes(row.id));

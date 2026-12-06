@@ -6,7 +6,7 @@ import { AssignedWorkError } from "@/lib/assigned-client-work/policy";
 import { WorkspaceAccessError } from "@/lib/workspaces/access";
 import { requireWorkspacePageSession } from "@/lib/workspaces/pages";
 
-export const metadata = { title: "Assigned client work | PeppyPress", robots: { index: false, follow: false } };
+export const metadata = { title: "Assigned client work | DoodleFleet", robots: { index: false, follow: false } };
 type Props = { searchParams: Promise<Record<string, string | string[] | undefined>> };
 async function AssignedWork({ searchParams }: Props) {
   const { user } = await requireWorkspacePageSession();

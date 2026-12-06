@@ -17,7 +17,7 @@ import { readinessFixtureIds } from "./helpers/order-readiness-fixtures";
 import { setFixtureBuyerProofService } from "./helpers/buyer-proofs-runtime";
 
 register(new URL("./helpers/buyer-proofs-runtime-loader.mjs", import.meta.url));
-const baseURL = "https://peppypress.example.test", sha = (bytes: Buffer) => createHash("sha256").update(bytes).digest("hex"), denied = (error: unknown) => Boolean(error && typeof error === "object" && "status" in error && [400, 403, 404, 409, 410].includes(Number(error.status)));
+const baseURL = "https://doodlefleet.example.test", sha = (bytes: Buffer) => createHash("sha256").update(bytes).digest("hex"), denied = (error: unknown) => Boolean(error && typeof error === "object" && "status" in error && [400, 403, 404, 409, 410].includes(Number(error.status)));
 
 test("PP033 buyer proofs bind real immutable production bytes to current buyer decisions and independent readiness holds", async (t) => {
   const database = await createTestDatabase(), environmentKeys = ["DATABASE_URL", "BETTER_AUTH_SECRET", "BETTER_AUTH_URL", "AUTH_TRUST_RAILWAY_PROXY"], previous = Object.fromEntries(environmentKeys.map((key) => [key, process.env[key]])), originalFetch = globalThis.fetch, secret = randomBytes(48).toString("hex");

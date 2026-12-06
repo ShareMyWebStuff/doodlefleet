@@ -6,7 +6,7 @@ import { getCollectionService } from "@/lib/collections/runtime";
 import { collectionPageData } from "@/lib/collections/pages";
 import { requireWorkspacePageSession } from "@/lib/workspaces/pages";
 
-export const metadata = { title: "Collection products | PeppyPress", robots: { index: false, follow: false } };
+export const metadata = { title: "Collection products | DoodleFleet", robots: { index: false, follow: false } };
 type Props = { params: Promise<{ workspaceId: string; collectionId: string }> };
 async function Collection({ params }: Props) {
   const { user } = await requireWorkspacePageSession(); const { workspaceId, collectionId } = await params;

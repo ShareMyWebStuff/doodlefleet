@@ -10,7 +10,7 @@ import { approvedScenePrint, savedSceneTemplate, sceneOpenings } from "./scene-f
 import type { PortfolioPilotFixture } from "./portfolio-pilot-fixtures";
 import { renderFixtureStorage } from "./render-storage";
 
-export const PORTFOLIO_FIXTURE_ORIGIN = "https://peppypress.example.test";
+export const PORTFOLIO_FIXTURE_ORIGIN = "https://doodlefleet.example.test";
 export const portfolioFileHash = (bytes: Buffer) => createHash("sha256").update(bytes).digest("hex");
 export const PORTFOLIO_PRIVATE_MARKERS = ["PRIVATE_BUYER_061_JAMIE", "PRIVATE_ADDRESS_061", "PRIVATE_PERSONALISATION_061", "fixture-private-capability", "X-Amz-Signature", "artwork-masters/", "artwork-staging/", "scene-images/", "mockup-assets/", "private-render-fixture"];
 

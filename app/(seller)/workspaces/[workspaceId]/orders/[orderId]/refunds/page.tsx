@@ -4,7 +4,7 @@ import { RefundsView } from "@/components/order-refunds/presentation";
 import { getOrderRefundService } from "@/lib/order-refunds/runtime";
 import { WorkspaceAccessError } from "@/lib/workspaces/access";
 import { requireWorkspacePageSession } from "@/lib/workspaces/pages";
-export const metadata = { title: "Buyer refunds | PeppyPress", robots: { index: false, follow: false } };
+export const metadata = { title: "Buyer refunds | DoodleFleet", robots: { index: false, follow: false } };
 type Props = { params: Promise<{ workspaceId: string; orderId: string; }>; searchParams: Promise<{ caseId?: string }> };
 async function Refunds({ params, searchParams }: Props) {
   const { user } = await requireWorkspacePageSession(), p = await params, query = await searchParams;

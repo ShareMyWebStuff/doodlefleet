@@ -16,7 +16,7 @@ register(new URL("./helpers/etsy-receipt-runtime-loader.mjs", import.meta.url));
 
 test("PP031 worker restarts, changing verification windows and bounded scheduling retain durable progress", async (t) => {
   const { etsyReceiptApiError } = await import("../lib/etsy-receipts/http");
-  const database = await createTestDatabase(), keys = ["DATABASE_URL", "BETTER_AUTH_SECRET", "BETTER_AUTH_URL", "AUTH_TRUST_RAILWAY_PROXY"], saved = Object.fromEntries(keys.map((key) => [key, process.env[key]])), originalFetch = globalThis.fetch, baseURL = "https://peppypress.example.test", secret = randomBytes(48).toString("hex");
+  const database = await createTestDatabase(), keys = ["DATABASE_URL", "BETTER_AUTH_SECRET", "BETTER_AUTH_URL", "AUTH_TRUST_RAILWAY_PROXY"], saved = Object.fromEntries(keys.map((key) => [key, process.env[key]])), originalFetch = globalThis.fetch, baseURL = "https://doodlefleet.example.test", secret = randomBytes(48).toString("hex");
   Object.assign(process.env, { DATABASE_URL: database.connectionString, BETTER_AUTH_SECRET: secret, BETTER_AUTH_URL: baseURL, AUTH_TRUST_RAILWAY_PROXY: "false" });
   t.after(async () => { globalThis.fetch = originalFetch; await database.close(); for (const [key, value] of Object.entries(saved)) { if (value === undefined) delete process.env[key]; else process.env[key] = value; } });
   const { owner, workspace, shopA } = await listingEditorActors(database, baseURL, secret);

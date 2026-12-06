@@ -13,7 +13,7 @@ const args = process.argv.slice(2);
 if (args.length > 1 || args.some((arg) => arg !== "--smoke")) throw new Error("Usage: node --conditions=react-server --import tsx scripts/verify-digital-file-packs.mjs [--smoke]");
 const root = process.cwd();
 await access(join(root, ".next", "BUILD_ID"));
-const artifacts = await mkdtemp(join(tmpdir(), "peppypress-digital-file-packs-browser-"));
+const artifacts = await mkdtemp(join(tmpdir(), "doodlefleet-digital-file-packs-browser-"));
 const report = { checks: [], focus: [], accessibility: [], viewports: [], screenshots: [], announcements: [], requests: [], browserErrors: [], blockedExternalRequests: 0, manualChecks: ["NVDA/JAWS or VoiceOver spoken output and reading order", "High-contrast/forced-colours, zoom and magnification", "Touch interaction"] };
 const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
 const originalFetch = globalThis.fetch;

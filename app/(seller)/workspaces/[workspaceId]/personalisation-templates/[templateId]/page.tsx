@@ -9,7 +9,7 @@ import { getPersonalisationService } from "@/lib/personalisation/runtime";
 import { WorkspaceAccessError } from "@/lib/workspaces/access";
 import { requireWorkspacePageSession } from "@/lib/workspaces/pages";
 
-export const metadata = { title: "Configure personalisation | PeppyPress", robots: { index: false, follow: false } };
+export const metadata = { title: "Configure personalisation | DoodleFleet", robots: { index: false, follow: false } };
 type Props = { params: Promise<{ workspaceId: string; templateId: string }> };
 async function Template({ params }: Props) {
   const { user } = await requireWorkspacePageSession(); const { workspaceId, templateId } = await params;

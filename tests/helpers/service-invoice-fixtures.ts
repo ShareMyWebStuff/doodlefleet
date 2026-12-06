@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
-import { createPeppyPressAuth, type AuthEmail } from "../../lib/auth/config";
+import { createDoodleFleetAuth, type AuthEmail } from "../../lib/auth/config";
 import { getDatabase } from "../../lib/db";
 import { resolvePersonalWorkspace } from "../../lib/data/workspaces";
 import { createServiceDeskService } from "../../lib/service-desk/service";
@@ -13,7 +13,7 @@ import { setIntakePermission } from "../../scripts/intake-access.mjs";
 import { setServicePlanRepresentative } from "../../scripts/service-plan-access.mjs";
 import { createTestDatabase } from "./database";
 
-export const SERVICE_INVOICE_FIXTURE_ORIGIN = "https://peppypress.example.test";
+export const SERVICE_INVOICE_FIXTURE_ORIGIN = "https://doodlefleet.example.test";
 export type ServiceInvoiceFixtureIdentity = WorkspaceActor & { email: string; cookie: string };
 export const serviceInvoiceFixtureTerms: ServicePlanTerms = {
   package: "manage", currency: "GBP", feeAmount: "60.00", feeBasis: "Monthly service package for December 2026; two revisions per listing included. Additional revisions require merchant approval at GBP15 each.",
@@ -45,7 +45,7 @@ export async function createServiceInvoiceFixtureBase(baseURL = SERVICE_INVOICE_
     const emails: AuthEmail[] = [], invitations: AuthEmail[] = [];
     // Each simulated browser has its own trusted-edge address; the real rate
     // limiter stays enabled instead of treating all fixture accounts as one IP.
-    const auth = createPeppyPressAuth({ database: database.prisma, baseURL: baseURL, secret, trustRailwayProxy: true, sendEmail: async (message) => { emails.push(message); } });
+    const auth = createDoodleFleetAuth({ database: database.prisma, baseURL: baseURL, secret, trustRailwayProxy: true, sendEmail: async (message) => { emails.push(message); } });
     let account = 0;
     async function identity(name: string): Promise<ServiceInvoiceFixtureIdentity> {
       const email = `${name}@example.test`, ip = `192.0.2.${++account}`;

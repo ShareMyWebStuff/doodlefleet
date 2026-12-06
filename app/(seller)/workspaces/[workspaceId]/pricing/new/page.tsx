@@ -12,7 +12,7 @@ import { requireWorkspacePageSession } from "@/lib/workspaces/pages";
 
 const supplierField = "mt-2 min-h-11 w-full min-w-0 rounded-lg border bg-background px-3 py-2 text-base focus-visible:outline-2 focus-visible:outline-offset-2";
 const supplierButton = "min-h-11 rounded-lg border px-4 py-2 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-2";
-export const metadata = { title: "Price a SKU | PeppyPress", robots: { index: false, follow: false } };
+export const metadata = { title: "Price a SKU | DoodleFleet", robots: { index: false, follow: false } };
 type Props = { params: Promise<{ workspaceId: string }>; searchParams: Promise<{ variantId?: string | string[]; market?: string | string[]; currency?: string | string[] }> };
 async function NewPricing({ params, searchParams }: Props) {
   const { user } = await requireWorkspacePageSession(); const { workspaceId } = await params; const query = await searchParams;

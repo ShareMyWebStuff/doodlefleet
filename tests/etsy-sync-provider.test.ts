@@ -6,7 +6,7 @@ import { createEtsyProvider } from "../lib/etsy/provider";
 import { EtsyPublishError, type EtsyPublishContext } from "../lib/etsy/publish-provider";
 import { createEtsySyncProvider, EtsySyncConflictError, type EtsySyncVariantPatch } from "../lib/etsy/sync-provider";
 
-function configuration(): EtsyConfiguration { return { clientId: "fixture-sync-key", sharedSecret: "fixture-sync-secret", encryptionKey: randomBytes(32).toString("base64"), redirectUri: "https://peppypress.example.test/api/etsy/callback", deployment: { accessLevel: "commercial", approvalReference: "PP029 local fixture only", approvedAt: "2026-11-20", approvedScopes: ["shops_r", "listings_r", "listings_w"], allowedUserIds: [], allowedEtsyUserIds: [] } }; }
+function configuration(): EtsyConfiguration { return { clientId: "fixture-sync-key", sharedSecret: "fixture-sync-secret", encryptionKey: randomBytes(32).toString("base64"), redirectUri: "https://doodlefleet.example.test/api/etsy/callback", deployment: { accessLevel: "commercial", approvalReference: "PP029 local fixture only", approvedAt: "2026-11-20", approvedScopes: ["shops_r", "listings_r", "listings_w"], allowedUserIds: [], allowedEtsyUserIds: [] } }; }
 function context(): EtsyPublishContext { return { shopId: "local-shop", shopName: "CosyHousePrints", externalShopId: "10101", externalShopName: "CosyHousePrints", connectionId: randomUUID(), generation: 1 }; }
 const scopes = ["shops_r", "listings_r", "listings_w"], token = "424242.private-sync-access";
 const patch: EtsySyncVariantPatch = { productId: "7001", offeringId: "8001", sku: "KING-A4", field: "priceMinor", expected: 2400, value: 2500, currency: "GBP" };

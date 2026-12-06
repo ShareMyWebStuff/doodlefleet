@@ -22,7 +22,7 @@ export const impactFileHash = (bytes: Buffer) => createHash("sha256").update(byt
 
 /** Genuine retained masters, approved print/scene/media versions and a fixture
  * Etsy publication. No catalogue or consent evidence is fabricated. */
-export async function createCatalogueImpactFixture(baseURL = "https://peppypress.example.test") {
+export async function createCatalogueImpactFixture(baseURL = "https://doodlefleet.example.test") {
   const database = await createTestDatabase(), secret = randomBytes(48).toString("hex"), originalFetch = globalThis.fetch;
   const keys = ["DATABASE_URL", "BETTER_AUTH_SECRET", "BETTER_AUTH_URL", "AUTH_TRUST_RAILWAY_PROXY"], previous = Object.fromEntries(keys.map((key) => [key, process.env[key]]));
   Object.assign(process.env, { DATABASE_URL: database.connectionString, BETTER_AUTH_SECRET: secret, BETTER_AUTH_URL: baseURL, AUTH_TRUST_RAILWAY_PROXY: "false" });

@@ -3,7 +3,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { register } from "node:module";
 import test from "node:test";
 
-import { createPeppyPressAuth, type AuthEmail } from "../lib/auth/config";
+import { createDoodleFleetAuth, type AuthEmail } from "../lib/auth/config";
 import { getDatabase } from "../lib/db";
 import { createResourceRepository } from "../lib/data/resources";
 import { resolvePersonalWorkspace } from "../lib/data/workspaces";
@@ -42,7 +42,7 @@ test("PP-003 invitations, scoped draft access and revocation use disposable Post
 
   const verificationEmails: AuthEmail[] = [];
   const invitationEmails: AuthEmail[] = [];
-  const auth = createPeppyPressAuth({
+  const auth = createDoodleFleetAuth({
     database: database.prisma, baseURL, secret,
     sendEmail: async (message) => { verificationEmails.push(message); },
   });

@@ -25,10 +25,10 @@ async function availableLocalPort() {
 
 /** Always creates its own local cluster; never reads DATABASE_URL or touches Railway. */
 export async function createTestDatabase(options: { migrateThrough?: string } = {}) {
-  const directory = await mkdtemp(join(tmpdir(), "peppypress-test-"));
+  const directory = await mkdtemp(join(tmpdir(), "doodlefleet-test-"));
   const port = await availableLocalPort();
   const password = randomBytes(24).toString("hex");
-  const databaseName = "peppypress_test";
+  const databaseName = "doodlefleet_test";
   const connectionString = `postgresql://postgres:${password}@127.0.0.1:${port}/${databaseName}`;
   const cluster = new EmbeddedPostgres({
     databaseDir: directory,
@@ -97,7 +97,7 @@ export async function createTestDatabase(options: { migrateThrough?: string } = 
     await stopped;
     const actual = await realpath(directory);
     // Check the resolved cleanup target before recursively deleting on Windows.
-    if (dirname(resolve(actual)) !== resolve(tmpdir()) || !basename(actual).startsWith("peppypress-test-")) {
+    if (dirname(resolve(actual)) !== resolve(tmpdir()) || !basename(actual).startsWith("doodlefleet-test-")) {
       throw new Error("Refusing to remove an unexpected test database directory.");
     }
     await rm(actual, { recursive: true, force: true });

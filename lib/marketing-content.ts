@@ -177,7 +177,7 @@ export const promotionScopeNote = "A product listing, an organic post, a shoppin
 
 export const workspaceSummary = {
   title: "Creative support. A practical workspace.",
-  description: "Your private PeppyPress workspace can hold draft listings. Design, shop setup, promotional support and ongoing operations are agreed individually in your service plan.",
+  description: "Your private DoodleFleet workspace can hold draft listings. Design, shop setup, promotional support and ongoing operations are agreed individually in your service plan.",
   note: "Creating an account does not book the full service or connect your sales channels. Tell us about your shop to agree the support you need.",
 };
 
@@ -208,7 +208,7 @@ export const faqs: MarketingFaq[] = [
   },
   {
     question: "Are advertising spend and marketplace fees included?",
-    answer: "Advertising spend and marketplace, payment or other external platform fees are identified separately from PeppyPress service fees. The budget and responsibilities are agreed before work begins.",
+    answer: "Advertising spend and marketplace, payment or other external platform fees are identified separately from DoodleFleet service fees. The budget and responsibilities are agreed before work begins.",
   },
   {
     question: "How much does the service cost?",

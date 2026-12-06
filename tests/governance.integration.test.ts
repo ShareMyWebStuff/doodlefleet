@@ -12,7 +12,7 @@ import { setFixtureGovernanceService } from "./helpers/governance-runtime";
 import { setFixtureArtworkService } from "./helpers/artwork-runtime";
 
 register(new URL("./helpers/governance-runtime-loader.mjs", import.meta.url));
-const baseURL = "https://peppypress.example.test";
+const baseURL = "https://doodlefleet.example.test";
 const denied = (error: unknown) => error instanceof Error && "status" in error && [403, 404].includes(Number(error.status));
 
 test("PP042 current authority, safe activity and held retention remain independent of private buyer evidence", { timeout: 300_000 }, async (t) => {

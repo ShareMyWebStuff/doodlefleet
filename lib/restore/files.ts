@@ -52,7 +52,7 @@ export async function loadBackup(directory: string) {
   const root = await existingPrivateDirectory(directory), bytes = await privateRead(root, "manifest.json", 8 * 1024 * 1024);
   let manifest: RestoreManifest;
   try { manifest = JSON.parse(bytes.toString("utf8")) as RestoreManifest; } catch { throw new WorkspaceAccessError(400, "The private backup manifest is invalid."); }
-  if (manifest.format !== "peppypress-private-backup-v1" || !/^[0-9a-f-]{36}$/u.test(manifest.backupId) || !/^[0-9a-f]{64}$/u.test(manifest.dataSha256) || !/^[0-9a-f]{64}$/u.test(manifest.schemaSha256) || !Array.isArray(manifest.files) || !Array.isArray(manifest.tables) || !Array.isArray(manifest.relationships)) throw new WorkspaceAccessError(400, "The private backup manifest has an unsupported format.");
+  if (!["doodlefleet-private-backup-v1", "peppypress-private-backup-v1"].includes(manifest.format) || !/^[0-9a-f-]{36}$/u.test(manifest.backupId) || !/^[0-9a-f]{64}$/u.test(manifest.dataSha256) || !/^[0-9a-f]{64}$/u.test(manifest.schemaSha256) || !Array.isArray(manifest.files) || !Array.isArray(manifest.tables) || !Array.isArray(manifest.relationships)) throw new WorkspaceAccessError(400, "The private backup manifest has an unsupported format.");
   const snapshot = await privateRead(root, "database.json", 512 * 1024 * 1024);
   if (restoreHash(snapshot) !== manifest.dataSha256) throw new WorkspaceAccessError(409, "The saved database snapshot does not match its manifest checksum.");
   let data: { schema: unknown; tables: { name: string; rows: string[] }[] };

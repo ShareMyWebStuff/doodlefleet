@@ -24,7 +24,7 @@ export type GoogleFeedRuleItem = {
 
 /** This parses only. No merchant-controlled URL is fetched by this module,
  * the feed worker or its default provider registry. HTTPS, public hostnames
- * and absence of signed credentials are PeppyPress security conventions. */
+ * and absence of signed credentials are DoodleFleet security conventions. */
 export function publicFeedUrl(value: unknown): URL | null {
   if (typeof value !== "string" || !value || value.length > 2000 || /[\u0000-\u0020\u007f]/u.test(value)) return null;
   try {

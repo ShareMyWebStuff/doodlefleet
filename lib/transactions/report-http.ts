@@ -23,7 +23,7 @@ export async function transactionExport(request: Request, context: { params: Pro
     const { workspaceId } = await context.params;
     const report = await getTransactionService().report(user, workspaceId, transactionReportQuery(request), { allRows: true });
     const csv = reportCsv(report);
-    const filename = `peppypress-transactions-${report.range.startDate}-${report.range.endDate}.csv`;
+    const filename = `doodlefleet-transactions-${report.range.startDate}-${report.range.endDate}.csv`;
     return new Response(csv, { headers: {
       "Content-Type": "text/csv; charset=utf-8",
       "Content-Disposition": `attachment; filename="${filename}"`,

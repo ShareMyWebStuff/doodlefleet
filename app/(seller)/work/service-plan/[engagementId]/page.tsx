@@ -10,7 +10,7 @@ import { TERM_FIELDS, type ServicePlanTerms } from "@/lib/service-plans/policy";
 import { requireServicePlanPage } from "@/lib/service-plans/pages";
 import { getServicePlanService } from "@/lib/service-plans/runtime";
 
-export const metadata = { title: "Service plan | PeppyPress", robots: { index: false, follow: false } };
+export const metadata = { title: "Service plan | DoodleFleet", robots: { index: false, follow: false } };
 type Search = Record<string, string | string[] | undefined>;
 type Props = { params: Promise<{ engagementId: string }>; searchParams: Promise<Search> };
 const card = "min-w-0 rounded-xl border bg-card p-5 text-card-foreground sm:p-6";

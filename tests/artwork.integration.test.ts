@@ -7,7 +7,7 @@ import test from "node:test";
 import { promisify } from "node:util";
 import sharp from "sharp";
 
-import { createPeppyPressAuth, type AuthEmail } from "../lib/auth/config";
+import { createDoodleFleetAuth, type AuthEmail } from "../lib/auth/config";
 import { getDatabase } from "../lib/db";
 import { createResourceRepository } from "../lib/data/resources";
 import { resolvePersonalWorkspace } from "../lib/data/workspaces";
@@ -20,7 +20,7 @@ import { createTestDatabase } from "./helpers/database";
 import { setFixtureArtworkService } from "./helpers/artwork-runtime";
 
 register(new URL("./helpers/artwork-runtime-loader.mjs", import.meta.url));
-const baseURL = "https://peppypress.example.test";
+const baseURL = "https://doodlefleet.example.test";
 type Identity = WorkspaceActor & { email: string; cookie: string };
 const statusError = (status: number) => (error: unknown) => Boolean(error && typeof error === "object" && "status" in error && error.status === status);
 const sha = (bytes: Buffer) => createHash("sha256").update(bytes).digest("hex");
@@ -105,7 +105,7 @@ test("PP-013 private masters retain exact version bytes and rights while every o
     for (const [key, value] of Object.entries(previousEnvironment)) { if (value === undefined) delete process.env[key]; else process.env[key] = value; }
   });
   const verificationEmails: AuthEmail[] = []; const invitationEmails: AuthEmail[] = [];
-  const auth = createPeppyPressAuth({ database: database.prisma, baseURL, secret, trustRailwayProxy: true, sendEmail: async (message) => { verificationEmails.push(message); } });
+  const auth = createDoodleFleetAuth({ database: database.prisma, baseURL, secret, trustRailwayProxy: true, sendEmail: async (message) => { verificationEmails.push(message); } });
   const invitations = createInvitationService({ database: database.prisma, baseURL, sendEmail: async (message) => { invitationEmails.push(message); } });
   let accountNumber = 0;
   async function identity(name: string): Promise<Identity> {

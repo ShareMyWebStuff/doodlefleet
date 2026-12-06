@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { PublicEmailSignup } from "@/components/marketing-email/public-forms";
 import { getMarketingEmailService } from "@/lib/marketing-email/runtime";
 import { WorkspaceAccessError } from "@/lib/workspaces/access";
-export const metadata = { title: "Choose merchant emails | PeppyPress", robots: { index: false, follow: false }, referrer: "no-referrer" as const };
+export const metadata = { title: "Choose merchant emails | DoodleFleet", robots: { index: false, follow: false }, referrer: "no-referrer" as const };
 type Props = { params: Promise<{ audienceId: string }> };
 async function Content({ params }: Props) {
   const { audienceId } = await params;

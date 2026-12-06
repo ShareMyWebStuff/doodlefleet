@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
-import { createPeppyPressAuth, type AuthEmail } from "../../lib/auth/config";
+import { createDoodleFleetAuth, type AuthEmail } from "../../lib/auth/config";
 import { getDatabase } from "../../lib/db";
 import { resolvePersonalWorkspace } from "../../lib/data/workspaces";
 import type { WorkspaceActor } from "../../lib/workspaces/access";
@@ -13,7 +13,7 @@ import { readyBuyerProofCatalogue, currentBuyerProof } from "./buyer-proof-fixtu
 import { renderFixtureStorage } from "./render-storage";
 import { createTestDatabase } from "./database";
 
-export const ASSIGNED_WORK_FIXTURE_ORIGIN = "https://peppypress.example.test";
+export const ASSIGNED_WORK_FIXTURE_ORIGIN = "https://doodlefleet.example.test";
 export type AssignedWorkIdentity = WorkspaceActor & { email: string; cookie: string };
 
 /** Genuine verified accounts and single-use PP003 invitation acceptance. Every
@@ -32,7 +32,7 @@ export async function createAssignedWorkFixtureBase(baseURL = ASSIGNED_WORK_FIXT
   }
   try {
     const emails: AuthEmail[] = [], invitationEmails: AuthEmail[] = [];
-    const auth = createPeppyPressAuth({ database: database.prisma, baseURL, secret, trustRailwayProxy: true, sendEmail: async (message) => { emails.push(message); } });
+    const auth = createDoodleFleetAuth({ database: database.prisma, baseURL, secret, trustRailwayProxy: true, sendEmail: async (message) => { emails.push(message); } });
     let serial = 0;
     async function identity(key: string, name = key): Promise<AssignedWorkIdentity> {
       const email = `${key}@example.test`, ip = `192.0.2.${++serial}`;

@@ -16,7 +16,7 @@ import { setFixtureListingLibraryService } from "./helpers/listing-editor-runtim
 import { renderFixtureStorage } from "./helpers/render-storage";
 
 register(new URL("./helpers/etsy-sync-runtime-loader.mjs", import.meta.url));
-const baseURL = "https://peppypress.example.test";
+const baseURL = "https://doodlefleet.example.test";
 const money = (minor: number) => ({ minor, currency: "GBP" });
 
 test("PP029 three-way decisions preserve reviewed local content, independent Etsy fields and confirmed per-field history", async (t) => {

@@ -4,7 +4,7 @@ import { OrderTransactionsView } from "@/components/transactions/presentation";
 import { getTransactionService } from "@/lib/transactions/runtime";
 import { WorkspaceAccessError } from "@/lib/workspaces/access";
 import { requireWorkspacePageSession } from "@/lib/workspaces/pages";
-export const metadata = { title: "Order income, charges and contribution | PeppyPress", robots: { index: false, follow: false } };
+export const metadata = { title: "Order income, charges and contribution | DoodleFleet", robots: { index: false, follow: false } };
 type Props = { params: Promise<{ workspaceId: string; orderId: string }> };
 async function Transactions({ params }: Props) {
   const { user } = await requireWorkspacePageSession(), { workspaceId, orderId } = await params;

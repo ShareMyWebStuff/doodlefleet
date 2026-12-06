@@ -4,7 +4,7 @@ import { ScheduleListingView } from "@/components/scheduled-listings/presentatio
 import { getScheduledListingService } from "@/lib/scheduled-listings/runtime";
 import { WorkspaceAccessError } from "@/lib/workspaces/access";
 import { requireWorkspacePageSession } from "@/lib/workspaces/pages";
-export const metadata = { title: "Scheduled listing update | PeppyPress", robots: { index: false, follow: false } };
+export const metadata = { title: "Scheduled listing update | DoodleFleet", robots: { index: false, follow: false } };
 type Props = { params: Promise<{ workspaceId: string; listingId: string }> };
 async function Scheduled({ params }: Props) {
   const { user } = await requireWorkspacePageSession(); const { workspaceId, listingId } = await params;

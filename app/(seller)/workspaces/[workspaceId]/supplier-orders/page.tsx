@@ -8,7 +8,7 @@ import { getDatabase } from "@/lib/db";
 import { getSupplierOrderService } from "@/lib/supplier-orders/runtime";
 import { listAccessibleWorkspaces, WorkspaceAccessError } from "@/lib/workspaces/access";
 import { requireWorkspacePageSession } from "@/lib/workspaces/pages";
-export const metadata = { title: "Supplier submissions | PeppyPress", robots: { index: false, follow: false } };
+export const metadata = { title: "Supplier submissions | DoodleFleet", robots: { index: false, follow: false } };
 type Props = { params: Promise<{ workspaceId: string }> };
 async function Submissions({ params }: Props) {
   const { user } = await requireWorkspacePageSession(); const { workspaceId } = await params;

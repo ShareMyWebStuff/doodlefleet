@@ -62,7 +62,7 @@ export async function readySupplierOrderCatalogue(context: SceneFixtureContext, 
     assert.equal(readiness.ready, true, JSON.stringify(readiness.lines.map((item) => ({ sku: item.sku, blockers: item.blockers }))));
     return { order, orderId: order.order.id, lineId: line.id, transactionId, receiptId, digitalLineId: order.lines.find((item) => item.transactionId === digitalTransactionId)?.id ?? null, production, version, raw };
   }
-  const current = await newOrder(initialOrder), delivery = createSupplierArtworkDelivery({ database, storage: context.store.storage, baseURL: "https://peppypress.example.test", now: context.now }), delivered: { url: string; lineId: string; checksum: string; byteSize: number }[] = [];
+  const current = await newOrder(initialOrder), delivery = createSupplierArtworkDelivery({ database, storage: context.store.storage, baseURL: "https://doodlefleet.example.test", now: context.now }), delivered: { url: string; lineId: string; checksum: string; byteSize: number }[] = [];
   const transport = supplierOrderTransport({ now: context.now, checkArtwork: async (value) => {
     const uri = new URL(value), parts = uri.pathname.split("/"); assert.equal(parts.slice(0, 3).join("/"), "/api/supplier-order-artwork");
     const lineId = parts[4], file = await delivery.file(parts[3], lineId, uri.searchParams.get("token")); assert.equal(createHash("sha256").update(file.bytes).digest("hex"), file.sha256);

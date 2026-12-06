@@ -15,7 +15,7 @@ export type ArtworkConfiguration = {
 };
 
 export class ArtworkConfigurationError extends Error {
-  constructor() { super("Private artwork storage is not configured. Contact PeppyPress before uploading a master."); this.name = "ArtworkConfigurationError"; }
+  constructor() { super("Private artwork storage is not configured. Contact DoodleFleet before uploading a master."); this.name = "ArtworkConfigurationError"; }
 }
 
 export function artworkConfigurationIssue(configuration: ArtworkConfiguration): string | null {

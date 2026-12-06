@@ -13,7 +13,7 @@ import { setFixtureSupplierOrders } from "./helpers/supplier-orders-runtime";
 import { renderFixtureStorage } from "./helpers/render-storage";
 
 register(new URL("./helpers/supplier-orders-runtime-loader.mjs", import.meta.url));
-const baseURL = "https://peppypress.example.test", sha = (bytes: Buffer) => createHash("sha256").update(bytes).digest("hex");
+const baseURL = "https://doodlefleet.example.test", sha = (bytes: Buffer) => createHash("sha256").update(bytes).digest("hex");
 const denied = (error: unknown) => Boolean(error && typeof error === "object" && "status" in error && [400, 403, 404, 409, 410, 503].includes(Number(error.status)));
 
 test("PP034 submits exact approved physical copies once, reconciles uncertainty and preserves independent payment/dispatch state", async (t) => {
@@ -105,11 +105,11 @@ test("PP034 submits exact approved physical copies once, reconciles uncertainty 
     }
   });
 
-  await t.test("direct Etsy routing blocks already-queued PeppyPress work and restoring one shop setting cannot bypass other holds", async () => {
+  await t.test("direct Etsy routing blocks already-queued DoodleFleet work and restoring one shop setting cannot bypass other holds", async () => {
     const target = await fixture.newOrder({ corrected: false }); await confirm(target.orderId); const before = creates().length, settings = await fixture.supplierConnections.get(owner, workspace.id, shopA.id);
     let changed = await fixture.supplierConnections.saveShop(owner, workspace.id, shopA.id, { expectedVersion: settings.configuration.version, connectionId: settings.configuration.connectionId, submissionOwner: "Etsy direct forwarding", paymentOwner: "Merchant owner", paymentMode: "wallet", fallbackOwnerId: owner.id, submissionRoute: "etsy_direct", directForwarding: "active" });
     await fixture.worker().runOnce(); const held = await review(target.orderId); assert.equal(held.intent!.status, "held"); assert.ok(held.blockers.some((blocker) => /forward|routing|owner/iu.test(blocker.message))); assert.equal(creates().length, before);
-    changed = await fixture.supplierConnections.saveShop(owner, workspace.id, shopA.id, { expectedVersion: changed.configuration.version, connectionId: settings.configuration.connectionId, submissionOwner: "PeppyPress", paymentOwner: "Merchant owner", paymentMode: "wallet", fallbackOwnerId: owner.id, submissionRoute: "peppypress", directForwarding: "inactive" }); changed = await fixture.supplierConnections.confirmRouting(owner, workspace.id, shopA.id, { expectedVersion: changed.configuration.version, checkedAt: now().toISOString(), reference: "Owner rechecked both integrations and confirmed only PeppyPress submits this fixture shop." }); await fixture.supplierConnections.recordFunding(owner, workspace.id, shopA.id, { expectedVersion: changed.configuration.version, status: "confirmed", autoPayment: "on", checkedAt: now().toISOString(), expiresAt: new Date(now().getTime() + 23 * 60 * 60_000).toISOString(), reference: "Owner reconfirmed external wallet funding and auto-payment after restoring the fixture route." });
+    changed = await fixture.supplierConnections.saveShop(owner, workspace.id, shopA.id, { expectedVersion: changed.configuration.version, connectionId: settings.configuration.connectionId, submissionOwner: "DoodleFleet", paymentOwner: "Merchant owner", paymentMode: "wallet", fallbackOwnerId: owner.id, submissionRoute: "peppypress", directForwarding: "inactive" }); changed = await fixture.supplierConnections.confirmRouting(owner, workspace.id, shopA.id, { expectedVersion: changed.configuration.version, checkedAt: now().toISOString(), reference: "Owner rechecked both integrations and confirmed only DoodleFleet submits this fixture shop." }); await fixture.supplierConnections.recordFunding(owner, workspace.id, shopA.id, { expectedVersion: changed.configuration.version, status: "confirmed", autoPayment: "on", checkedAt: now().toISOString(), expiresAt: new Date(now().getTime() + 23 * 60 * 60_000).toISOString(), reference: "Owner reconfirmed external wallet funding and auto-payment after restoring the fixture route." });
   });
 
   await t.test("an unsent preflight file slot can follow a fresh approved correction without replacing the intent or reusing its old hash", async () => {

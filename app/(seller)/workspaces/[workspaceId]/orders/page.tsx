@@ -10,7 +10,7 @@ import { getEtsyReceiptService } from "@/lib/etsy-receipts/runtime";
 import { listAccessibleWorkspaces, WorkspaceAccessError } from "@/lib/workspaces/access";
 import { requireWorkspacePageSession } from "@/lib/workspaces/pages";
 
-export const metadata = { title: "All orders | PeppyPress", robots: { index: false, follow: false } };
+export const metadata = { title: "All orders | DoodleFleet", robots: { index: false, follow: false } };
 type Props = { params: Promise<{ workspaceId: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> };
 async function Orders({ params, searchParams }: Props) {
   const { user } = await requireWorkspacePageSession();

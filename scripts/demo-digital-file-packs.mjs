@@ -3,7 +3,7 @@ import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 register(new URL("../tests/helpers/digital-file-pack-runtime-loader.mjs", import.meta.url));
 export async function main(args = process.argv.slice(2)) {
-  if (args.length || resolve(process.cwd()) !== resolve(fileURLToPath(new URL("..", import.meta.url)))) { console.error("Run npm run demo:digital-file-packs from the PeppyPress repository root."); process.exitCode = 1; return; }
+  if (args.length || resolve(process.cwd()) !== resolve(fileURLToPath(new URL("..", import.meta.url)))) { console.error("Run npm run demo:digital-file-packs from the DoodleFleet repository root."); process.exitCode = 1; return; }
   let fixture;
   try {
     const { digitalPackJourneyFixture, executeDigitalPackJourney } = await import("../tests/helpers/digital-file-pack-journey.ts");

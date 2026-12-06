@@ -61,7 +61,7 @@ export function createServiceInvoiceService(configuration: { database: PrismaCli
     },
     create(actor: ServicePlanActor, engagementId: string, value: unknown) {
       const input = invoiceFields(value, ["source", "reference", "issueDate", "periodStart", "periodEnd", "currency", "requestKey"]), requestKey = invoiceUuid(input.requestKey, "requestKey"), source = input.source, reference = invoiceText(input.reference, "reference", 160), referenceKey = invoiceReference(reference), issueDate = invoiceDate(input.issueDate, "issueDate"), periodStart = invoiceDate(input.periodStart, "periodStart"), periodEnd = invoiceDate(input.periodEnd, "periodEnd"), currency = invoiceCurrency(input.currency);
-      if (!["peppypress", "external"].includes(String(source))) throw new ServiceInvoiceError("source", "Create a PeppyPress invoice or record an externally issued invoice.");
+      if (!["peppypress", "external"].includes(String(source))) throw new ServiceInvoiceError("source", "Create a DoodleFleet invoice or record an externally issued invoice.");
       if (periodEnd < periodStart) throw new ServiceInvoiceError("periodEnd", "The service period ends on or after its start date.");
       const creationFingerprint = invoiceHash({ engagementId, source, referenceKey, issueDate, periodStart, periodEnd, currency });
       return withInvoiceAccess(database, actor, engagementId, async (tx, access) => {

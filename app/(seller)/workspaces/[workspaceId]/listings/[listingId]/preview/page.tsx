@@ -8,7 +8,7 @@ import { safeListingReturnTo } from "@/lib/listings/links";
 import { WorkspaceAccessError } from "@/lib/workspaces/access";
 import { requireWorkspacePageSession } from "@/lib/workspaces/pages";
 
-export const metadata = { title: "Saved listing preview | PeppyPress", robots: { index: false, follow: false } };
+export const metadata = { title: "Saved listing preview | DoodleFleet", robots: { index: false, follow: false } };
 type Props = { params: Promise<{ workspaceId: string; listingId: string }>; searchParams: Promise<{ returnTo?: string | string[] }> };
 async function Preview({ params, searchParams }: Props) {
   const { user } = await requireWorkspacePageSession(); const { workspaceId, listingId } = await params;

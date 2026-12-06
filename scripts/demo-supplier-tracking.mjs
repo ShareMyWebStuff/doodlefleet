@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
  * is local; no real parcel, order, payment or buyer notification is created. */
 export async function main(args = process.argv.slice(2)) {
   if (args.length > 1 || args.some((argument) => argument !== "--smoke")) { console.error("Usage: npm run demo:supplier-tracking -- [--smoke]"); process.exitCode = 1; return; }
-  if (resolve(process.cwd()) !== resolve(fileURLToPath(new URL("..", import.meta.url)))) { console.error("Run this fixture from the PeppyPress repository root."); process.exitCode = 1; return; }
+  if (resolve(process.cwd()) !== resolve(fileURLToPath(new URL("..", import.meta.url)))) { console.error("Run this fixture from the DoodleFleet repository root."); process.exitCode = 1; return; }
   let database; const originalFetch = globalThis.fetch;
   try {
     globalThis.fetch = async () => { throw new Error("Live network calls are disabled in the supplier-tracking fixture."); };
@@ -15,7 +15,7 @@ export async function main(args = process.argv.slice(2)) {
       import("../tests/helpers/database.ts"), import("../tests/helpers/listing-editor-fixtures.ts"), import("../tests/helpers/render-storage.ts"), import("../tests/helpers/supplier-tracking-fixtures.ts"), import("../lib/supplier-tracking/worker.ts"),
     ]);
     console.log("Preparing disposable supplier-tracking fixtures. Live PrintShrimp, Etsy, payment and buyer-notification calls are disabled.");
-    database = await createTestDatabase(); const { owner, workspace, shopA } = await listingEditorActors(database, "https://peppypress.example.test", randomBytes(36).toString("base64url"));
+    database = await createTestDatabase(); const { owner, workspace, shopA } = await listingEditorActors(database, "https://doodlefleet.example.test", randomBytes(36).toString("base64url"));
     let instant = new Date("2026-12-03T12:00:00Z"); const now = () => new Date(instant), fixture = await readySupplierTrackingCatalogue({ database: database.prisma, actor: owner, workspaceId: workspace.id, store: renderFixtureStorage(), now }, shopA.id), service = fixture.tracking;
     const detail = (target) => service.detail(owner, workspace.id, target.orderId), writes = (target) => fixture.etsy.calls.filter((call) => call.method === "POST" && call.receiptId === target.receiptId);
     async function poll(target, progress) { fixture.transport.observe(target.reference, progress); const requested = await service.refresh(owner, workspace.id, target.orderId, { requestKey: randomUUID() }); if (requested.tracking.nextPollAt > instant) instant = new Date(requested.tracking.nextPollAt); for (let pass = 0; pass < 8; pass++) { await fixture.trackingWorker().runOnce(); instant = new Date(instant.getTime() + 1001); const current = await detail(target); if (["idle", "needs_attention"].includes(current.tracking.pollStatus)) return current; } throw new Error("Supplier fixture polling did not settle."); }

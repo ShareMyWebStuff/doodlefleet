@@ -58,7 +58,7 @@ export function createInvitationService(config: InvitationConfiguration) {
       const url = new URL(`/invitations/${issued.token}`, config.baseURL).href;
       await sendEmail({
         to: issued.email,
-        subject: `You're invited to ${issued.workspaceName} on PeppyPress`,
+        subject: `You're invited to ${issued.workspaceName} on DoodleFleet`,
         text: [
           `You've been invited to ${issued.workspaceName} as ${issued.role === "operator" ? "an Operator" : "a Reviewer"}.`,
           "",

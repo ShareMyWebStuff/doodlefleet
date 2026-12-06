@@ -28,9 +28,9 @@ export const platformRoles = {
   seller: accessControl.newRole({ user: [], session: [] }),
 };
 
-export function createPeppyPressAuth(config: AuthConfiguration) {
+export function createDoodleFleetAuth(config: AuthConfiguration) {
   return betterAuth({
-    appName: "PeppyPress",
+    appName: "DoodleFleet",
     database: prismaAdapter(config.database, { provider: "postgresql" }),
     baseURL: config.baseURL,
     secret: config.secret,
@@ -66,7 +66,7 @@ export function createPeppyPressAuth(config: AuthConfiguration) {
       sendResetPassword: async ({ user, url }) => {
         await config.sendEmail({
           to: user.email,
-          subject: "Reset your PeppyPress password",
+          subject: "Reset your DoodleFleet password",
           text: `Reset your password using this link:\n\n${url}\n\nThis link expires in one hour. If you did not request it, you can ignore this email.`,
         });
       },
@@ -87,8 +87,8 @@ export function createPeppyPressAuth(config: AuthConfiguration) {
       sendVerificationEmail: async ({ user, url }) => {
         await config.sendEmail({
           to: user.email,
-          subject: "Verify your PeppyPress email",
-          text: `Verify your email to finish setting up PeppyPress:\n\n${url}\n\nThis link expires in one hour. If you did not create an account, you can ignore this email.`,
+          subject: "Verify your DoodleFleet email",
+          text: `Verify your email to finish setting up DoodleFleet:\n\n${url}\n\nThis link expires in one hour. If you did not create an account, you can ignore this email.`,
         });
       },
     },
@@ -138,4 +138,4 @@ export function createPeppyPressAuth(config: AuthConfiguration) {
   });
 }
 
-export type PeppyPressAuth = ReturnType<typeof createPeppyPressAuth>;
+export type DoodleFleetAuth = ReturnType<typeof createDoodleFleetAuth>;

@@ -8,7 +8,7 @@ import { getPrintService } from "@/lib/prints/runtime";
 import { WorkspaceAccessError } from "@/lib/workspaces/access";
 import { requireWorkspacePageSession } from "@/lib/workspaces/pages";
 
-export const metadata = { title: "Prepare print file | PeppyPress", robots: { index: false, follow: false } };
+export const metadata = { title: "Prepare print file | DoodleFleet", robots: { index: false, follow: false } };
 type Props = { params: Promise<{ workspaceId: string; artworkId: string; planId: string }> };
 async function Print({ params }: Props) {
   const { user } = await requireWorkspacePageSession(); const { workspaceId, artworkId, planId } = await params;

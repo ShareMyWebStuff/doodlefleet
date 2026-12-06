@@ -3,7 +3,7 @@ import { randomBytes } from "node:crypto";
 import { inspect } from "node:util";
 import test from "node:test";
 import type { PrismaClient } from "../generated/prisma/client";
-import { createPeppyPressAuth } from "../lib/auth/config";
+import { createDoodleFleetAuth } from "../lib/auth/config";
 
 test("PP042 authentication diagnostics cannot write provider secrets or buyer values to application logs", async () => {
   const messages: string[] = [];
@@ -12,9 +12,9 @@ test("PP042 authentication diagnostics cannot write provider secrets or buyer va
   console.log = capture; console.warn = capture; console.error = capture;
   try {
     // Creating the auth context does not need a network or a database query.
-    const auth = createPeppyPressAuth({
+    const auth = createDoodleFleetAuth({
       database: {} as PrismaClient,
-      baseURL: "https://peppypress.example.test",
+      baseURL: "https://doodlefleet.example.test",
       secret: randomBytes(48).toString("hex"),
       sendEmail: async () => { throw new Error("A logger test cannot deliver email."); },
     });

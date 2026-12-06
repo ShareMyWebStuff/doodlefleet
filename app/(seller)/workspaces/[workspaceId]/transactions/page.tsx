@@ -4,7 +4,7 @@ import { TransactionListView } from "@/components/transactions/presentation";
 import { getTransactionService } from "@/lib/transactions/runtime";
 import { WorkspaceAccessError } from "@/lib/workspaces/access";
 import { requireWorkspacePageSession } from "@/lib/workspaces/pages";
-export const metadata = { title: "Transactions and reconciliation | PeppyPress", robots: { index: false, follow: false } };
+export const metadata = { title: "Transactions and reconciliation | DoodleFleet", robots: { index: false, follow: false } };
 type Props = { params: Promise<{ workspaceId: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> };
 async function Transactions({ params, searchParams }: Props) {
   const { user } = await requireWorkspacePageSession(), { workspaceId } = await params, filters = await searchParams;

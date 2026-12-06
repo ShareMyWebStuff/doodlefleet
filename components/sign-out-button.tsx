@@ -23,7 +23,7 @@ export function SignOutButton() {
         return;
       }
     } catch {
-      setError("We could not reach PeppyPress. Please try again.");
+      setError("We could not reach DoodleFleet. Please try again.");
     }
     setBusy(false);
   }

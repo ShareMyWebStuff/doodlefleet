@@ -13,7 +13,7 @@ const args = process.argv.slice(2);
 if (args.length) throw new Error("Usage: npm run verify:service-workload");
 const root = process.cwd();
 await access(join(root, ".next", "BUILD_ID"));
-const artifacts = await mkdtemp(join(tmpdir(), "peppypress-service-workload-browser-"));
+const artifacts = await mkdtemp(join(tmpdir(), "doodlefleet-service-workload-browser-"));
 const report = { checks: [], focus: [], accessibility: [], viewports: [], screenshots: [], announcements: [], requests: [], browserErrors: [], blockedExternalRequests: 0, manualChecks: ["NVDA/JAWS or VoiceOver spoken output and reading order", "High-contrast/forced-colours, zoom and magnification", "Touch interaction"] };
 const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
 const originalFetch = globalThis.fetch;

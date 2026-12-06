@@ -5,7 +5,7 @@ import { getDatabase } from "@/lib/db";
 import { listAccessibleWorkspaces } from "@/lib/workspaces/access";
 import { requireWorkspacePageSession } from "@/lib/workspaces/pages";
 
-export const metadata = { title: "My work | PeppyPress", robots: { index: false, follow: false } };
+export const metadata = { title: "My work | DoodleFleet", robots: { index: false, follow: false } };
 
 async function WorkDestination(): Promise<never> {
   const { user } = await requireWorkspacePageSession();

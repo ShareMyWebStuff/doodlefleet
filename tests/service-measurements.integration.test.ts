@@ -59,7 +59,7 @@ test("PP063 real worker boundaries, current states and private operational basel
     assert.equal((await service().get(owner, workspace.id)).access.role, "owner");
   });
   await t.test("merchant sync freshness uses confirmed reconciliation and actual sync-pass outcomes, not connection checks", async () => {
-    const actual = await operationalAlertFixtures(database, "https://peppypress.example.test", randomBytes(48).toString("hex"));
+    const actual = await operationalAlertFixtures(database, "https://doodlefleet.example.test", randomBytes(48).toString("hex"));
     const measured = () => createServiceMeasurementsService({ database: database.prisma, now: actual.now }).get(actual.owner, actual.workspace.id, { hours: 1 });
     actual.advance(1000); const before = await measured(); assert.ok(before.sync?.lastSuccessfulAt, "The fixture published a confirmed Etsy listing.");
     const failed = await actual.unknownSync(); actual.advance(1); const pending = await measured(); assert.equal(pending.sync?.passes.failed, 1);

@@ -15,7 +15,7 @@ import { approvedScenePrint } from "./scene-fixtures";
 import { createTestDatabase } from "./database";
 import { setFixtureListingLibraryService } from "./listing-editor-runtime";
 
-export const SEO_REVIEW_FIXTURE_ORIGIN = "https://peppypress.example.test";
+export const SEO_REVIEW_FIXTURE_ORIGIN = "https://doodlefleet.example.test";
 export const SEO_FIXTURE_TITLE = "Kingfisher botanical wall print";
 export const SEO_FIXTURE_EDITED_TITLE = "Kingfisher bird print for a calm botanical home";
 export const SEO_FIXTURE_SOURCE = "Etsy autocomplete, checked 3 December 2026";

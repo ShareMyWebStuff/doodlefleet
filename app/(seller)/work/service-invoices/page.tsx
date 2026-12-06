@@ -7,7 +7,7 @@ import { ServicePlanError } from "@/lib/service-plans/access";
 import { requireServicePlanPage } from "@/lib/service-plans/pages";
 import { getServiceInvoiceService } from "@/lib/service-invoices/runtime";
 
-export const metadata = { title: "Service invoices | PeppyPress", robots: { index: false, follow: false } };
+export const metadata = { title: "Service invoices | DoodleFleet", robots: { index: false, follow: false } };
 type Search = Record<string, string | string[] | undefined>;
 async function ServiceInvoices({ searchParams }: { searchParams: Promise<Search> }) {
   const { user } = await requireServicePlanPage();

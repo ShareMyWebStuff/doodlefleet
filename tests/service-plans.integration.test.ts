@@ -6,7 +6,7 @@ import { resolve } from "node:path";
 import test from "node:test";
 import { promisify } from "node:util";
 
-import { createPeppyPressAuth, type AuthEmail } from "../lib/auth/config";
+import { createDoodleFleetAuth, type AuthEmail } from "../lib/auth/config";
 import { getDatabase } from "../lib/db";
 import { resolvePersonalWorkspace } from "../lib/data/workspaces";
 import type { WorkspaceActor } from "../lib/workspaces/access";
@@ -88,7 +88,7 @@ test("PP-008 service plans require named representatives and explicit consent fr
   });
   const authEmails: AuthEmail[] = [];
   const invitations: AuthEmail[] = [];
-  const auth = createPeppyPressAuth({ database: database.prisma, baseURL, secret, sendEmail: async (email) => { authEmails.push(email); } });
+  const auth = createDoodleFleetAuth({ database: database.prisma, baseURL, secret, sendEmail: async (email) => { authEmails.push(email); } });
   const desk = createServiceDeskService({ database: database.prisma, baseURL, sendEmail: async (email) => { invitations.push(email); } });
   const plans = createServicePlanService({ database: database.prisma });
   async function identity(name: string): Promise<Identity> {

@@ -18,7 +18,7 @@ export async function syncEffects(tx:Prisma.TransactionClient,access:WorkspaceAc
     if(decision.choice!=="merge")value=syncValue(field.field,value,field.field==="price"&&(field.local as {currency?:string}|null)?.currency||undefined);
     const target=decision.choice==="keep_local"?"etsy":decision.choice==="accept_remote"?"local":decision.target??"local",etsyChanges=target==="etsy"&&syncValueHash(value)!==syncValueHash(field.remote),localChanges=(target==="local"||field.field==="stock"&&decision.choice==="merge")&&syncValueHash(value)!==syncValueHash(field.local),requiresApproval=etsyChanges&&field.field!=="stock";
     let error=field.available?null:field.reason??"This exact remote field is unavailable.";
-    if(requiresApproval&&syncValueHash(value)!==syncValueHash(field.local))error="Save this proposed merge locally first, obtain current PP-026 sign-off for the exact material values, then check again and choose Keep PeppyPress.";
+    if(requiresApproval&&syncValueHash(value)!==syncValueHash(field.local))error="Save this proposed merge locally first, obtain current PP-026 sign-off for the exact material values, then check again and choose Keep DoodleFleet.";
     if(requiresApproval&&!approval)error="Prepare the local listing update and obtain current PP-026 sign-off before sending this material field to Etsy.";
     effects.push({fieldKey:field.fieldKey,choice:decision.choice,value,localChanges,etsyChanges,target:localChanges&&etsyChanges?"both":localChanges?"local":target,requiresApproval,approvalId:requiresApproval?approval?.id??null:null,error});
   }

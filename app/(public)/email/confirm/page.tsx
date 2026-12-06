@@ -1,3 +1,3 @@
 import { PublicEmailPreference } from "@/components/marketing-email/public-forms";
-export const metadata = { title: "Confirm merchant email choices | PeppyPress", robots: { index: false, follow: false }, referrer: "no-referrer" as const };
+export const metadata = { title: "Confirm merchant email choices | DoodleFleet", robots: { index: false, follow: false }, referrer: "no-referrer" as const };
 export default function Page() { return <main id="main-content" tabIndex={-1} className="mx-auto w-full max-w-2xl flex-1 px-4 py-10 sm:px-6"><h1 className="text-3xl font-semibold">Confirm your email choices</h1><p className="mt-3 text-sm">Opening this page does not subscribe you. Review the merchant and exact permission, then explicitly confirm.</p><PublicEmailPreference action="confirm" /></main>; }

@@ -12,7 +12,7 @@ export async function main(args = process.argv.slice(2)) {
     globalThis.fetch = async () => { throw new Error("The isolated handover fixture disables live provider calls."); };
     const [{ createTestDatabase }, { handoverFixtures, readHandoverArchive, handoverFileChecksum }, { createHandoverService }] = await Promise.all([import("../tests/helpers/database.ts"), import("../tests/helpers/handover-fixtures.ts"), import("../lib/handover/service.ts")]);
     console.log("Preparing an isolated merchant catalogue, two immutable master versions, a damaged-print case and independent workspace credentials.");
-    database = await createTestDatabase(); const assets = await handoverFixtures(database, "https://peppypress.example.test", randomBytes(48).toString("hex")), { owner, operator, stranger, workspace, foreignWorkspace } = assets;
+    database = await createTestDatabase(); const assets = await handoverFixtures(database, "https://doodlefleet.example.test", randomBytes(48).toString("hex")), { owner, operator, stranger, workspace, foreignWorkspace } = assets;
     const calls = new Map(); let failSupplier = true;
     const service = createHandoverService({ database: database.prisma, storage: assets.store.storage, now: assets.now, beforeClosureStep: async (step) => { const key = `${step.kind}:${step.subjectId}`; calls.set(key, (calls.get(key) ?? 0) + 1); if (step.kind === "supplier" && failSupplier) { failSupplier = false; throw new Error("An isolated supplier revocation failed once."); } } });
     await service.grant(owner, workspace.id, { userId: operator.id, expiresAt: "2026-12-04T12:00:00Z", reason: "Named fixture operator is authorised for this workspace's handover.", confirmed: true, requestKey: randomUUID() });

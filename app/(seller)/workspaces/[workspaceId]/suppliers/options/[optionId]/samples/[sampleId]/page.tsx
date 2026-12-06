@@ -8,7 +8,7 @@ import { supplierPageData } from "@/lib/suppliers/pages";
 import { supplierMarket, supplierMoney } from "@/lib/suppliers/display";
 import { requireWorkspacePageSession } from "@/lib/workspaces/pages";
 
-export const metadata = { title: "Sample evidence and sign-off | PeppyPress", robots: { index: false, follow: false } };
+export const metadata = { title: "Sample evidence and sign-off | DoodleFleet", robots: { index: false, follow: false } };
 type Props = { params: Promise<{ workspaceId: string; optionId: string; sampleId: string }> };
 async function Sample({ params }: Props) {
   const { user } = await requireWorkspacePageSession(); const { workspaceId, optionId, sampleId } = await params;

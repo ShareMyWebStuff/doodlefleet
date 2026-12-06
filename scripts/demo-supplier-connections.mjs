@@ -9,7 +9,7 @@ import { basename, dirname, join, resolve } from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
-const fixturePassword = "PeppyPressDemo123!";
+const fixturePassword = "DoodleFleetDemo123!";
 const fixtureKey = "psk_live_" + "F".repeat(32);
 
 async function reservePort(requested) {
@@ -52,7 +52,7 @@ export async function main(args = process.argv.slice(2)) {
     console.error("Choose a local demo port between 1024 and 65535."); process.exitCode = 1; return;
   }
   const root = resolve(fileURLToPath(new URL("..", import.meta.url)));
-  if (resolve(process.cwd()) !== root) { console.error("Run the supplier demo from the PeppyPress repository root."); process.exitCode = 1; return; }
+  if (resolve(process.cwd()) !== root) { console.error("Run the supplier demo from the DoodleFleet repository root."); process.exitCode = 1; return; }
   try { await access(join(root, ".next", "BUILD_ID")); }
   catch { console.error("Run npm run build before starting this disposable supplier demo."); process.exitCode = 1; return; }
 
@@ -61,7 +61,7 @@ export async function main(args = process.argv.slice(2)) {
   const stopped = new Promise((done) => { stop = () => { stopping = true; consoleInput?.close(); done(); }; });
   process.once("SIGINT", stop); process.once("SIGTERM", stop);
   try {
-    const [{ createTestDatabase }, { createPeppyPressAuth }, { resolvePersonalWorkspace }, { createShopRepository }, { createShopSetupService }, { emptyShopSetupContent }] = await Promise.all([
+    const [{ createTestDatabase }, { createDoodleFleetAuth }, { resolvePersonalWorkspace }, { createShopRepository }, { createShopSetupService }, { emptyShopSetupContent }] = await Promise.all([
       import("../tests/helpers/database.ts"), import("../lib/auth/config.ts"), import("../lib/data/workspaces.ts"), import("../lib/workspaces/shops.ts"),
       import("../lib/workspaces/shop-setup.ts"), import("../lib/workspaces/shop-setup-policy.ts"),
     ]);
@@ -70,7 +70,7 @@ export async function main(args = process.argv.slice(2)) {
     if (stopping) return;
     const appPort = await reservePort(requestedPort), baseURL = "http://127.0.0.1:" + appPort, authSecret = randomBytes(36).toString("base64url"), encryptionKey = randomBytes(32).toString("base64");
     const emails = [];
-    const auth = createPeppyPressAuth({ database: database.prisma, baseURL, secret: authSecret, trustRailwayProxy: true, sendEmail: async (message) => { emails.push(message); } });
+    const auth = createDoodleFleetAuth({ database: database.prisma, baseURL, secret: authSecret, trustRailwayProxy: true, sendEmail: async (message) => { emails.push(message); } });
     async function person(name, email, ip) {
       const headers = { origin: baseURL, "content-type": "application/json", "x-real-ip": ip };
       const created = await auth.handler(new Request(baseURL + "/api/auth/sign-up/email", { method: "POST", headers, body: JSON.stringify({ name, email, password: fixturePassword, callbackURL: "/dashboard" }) }));
@@ -85,15 +85,15 @@ export async function main(args = process.argv.slice(2)) {
     await database.prisma.workspace.update({ where: { id: workspace.id }, data: { name: "CosyHousePrints demo" } });
     await database.prisma.workspaceMembership.create({ data: { workspaceId: workspace.id, userId: fallback.id, role: "operator" } });
     const shops = createShopRepository(database.prisma);
-    const shopA = await shops.create(owner, workspace.id, { name: "Shop A - Etsy direct" }), shopB = await shops.create(owner, workspace.id, { name: "Shop B - PeppyPress" });
+    const shopA = await shops.create(owner, workspace.id, { name: "Shop A - Etsy direct" }), shopB = await shops.create(owner, workspace.id, { name: "Shop B - DoodleFleet" });
     const setup = createShopSetupService({ database: database.prisma });
     for (const shop of [shopA, shopB]) await setup.save(owner, workspace.id, shop.id, { revision: 0, channel: "etsy", content: emptyShopSetupContent() });
-    directory = await mkdtemp(join(tmpdir(), "peppypress-supplier-demo-"));
+    directory = await mkdtemp(join(tmpdir(), "doodlefleet-supplier-demo-"));
     const stateFile = join(directory, "state.json");
-    const setMode = (mode) => writeFile(stateFile, JSON.stringify({ purpose: "peppypress-local-supplier-demo", mode }));
+    const setMode = (mode) => writeFile(stateFile, JSON.stringify({ purpose: "doodlefleet-local-supplier-demo", mode }));
     await setMode("healthy");
     if (stopping) return;
-    const environment = { ...process.env, DATABASE_URL: database.connectionString, BETTER_AUTH_URL: baseURL, BETTER_AUTH_SECRET: authSecret, PRINTSHRIMP_CREDENTIAL_ENCRYPTION_KEY: encryptionKey, AUTH_TRUST_RAILWAY_PROXY: "false", PEPPYPRESS_SUPPLIER_DEMO_STATE_FILE: stateFile, ETSY_APP_ACCESS_LEVEL: "disabled" };
+    const environment = { ...process.env, DATABASE_URL: database.connectionString, BETTER_AUTH_URL: baseURL, BETTER_AUTH_SECRET: authSecret, PRINTSHRIMP_CREDENTIAL_ENCRYPTION_KEY: encryptionKey, AUTH_TRUST_RAILWAY_PROXY: "false", DOODLEFLEET_SUPPLIER_DEMO_STATE_FILE: stateFile, ETSY_APP_ACCESS_LEVEL: "disabled" };
     for (const name of ["RESEND_API_KEY", "RESEND_FROM_EMAIL", "GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "ETSY_CLIENT_ID", "ETSY_SHARED_SECRET", "ETSY_REDIRECT_URI", "ETSY_TOKEN_ENCRYPTION_KEY", "ETSY_APP_APPROVAL_REFERENCE", "ETSY_APP_APPROVED_AT", "ETSY_APP_APPROVED_SCOPES", "ETSY_ALLOWED_USER_IDS", "ETSY_ALLOWED_ETSY_USER_IDS", "R2_ACCOUNT_ID", "R2_BUCKET_NAME", "R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY", "R2_JURISDICTION"]) environment[name] = "";
     child = spawn(process.execPath, ["--import", pathToFileURL(join(root, "scripts/helpers/printshrimp-demo-preload.mjs")).href, join(root, "node_modules/next/dist/bin/next"), "start", "-H", "127.0.0.1", "-p", String(appPort)], { cwd: root, env: environment, windowsHide: true, stdio: ["ignore", "pipe", "pipe"] });
     const childExited = once(child, "exit");
@@ -112,7 +112,7 @@ export async function main(args = process.argv.slice(2)) {
       assert.equal(current.account.status, "connected"); assert.equal(current.account.providerFunding.status, "unverified"); const connectionId = current.account.id;
       for (const shop of [shopA, shopB]) {
         let view = await request(shop);
-        view = await request(shop, { action: "save", expectedVersion: view.configuration.version, connectionId, submissionOwner: shop === shopA ? "Etsy direct integration" : "PeppyPress", paymentOwner: "Demo Merchant", paymentMode: "wallet", fallbackOwnerId: fallback.id, submissionRoute: shop === shopA ? "etsy_direct" : "peppypress", directForwarding: shop === shopA ? "active" : "inactive" });
+        view = await request(shop, { action: "save", expectedVersion: view.configuration.version, connectionId, submissionOwner: shop === shopA ? "Etsy direct integration" : "DoodleFleet", paymentOwner: "Demo Merchant", paymentMode: "wallet", fallbackOwnerId: fallback.id, submissionRoute: shop === shopA ? "etsy_direct" : "peppypress", directForwarding: shop === shopA ? "active" : "inactive" });
         view = await request(shop, { action: "confirm_routing", expectedVersion: view.configuration.version, reference: "Local fixture: merchant checked this exact shop's external routing.", checkedAt: new Date(Date.now() - 1000).toISOString() });
         await request(shop, { action: "record_funding", expectedVersion: view.configuration.version, status: "confirmed", reference: "Local fixture: externally checked wallet and account auto-pay on; no real payment.", autoPayment: "on", checkedAt: new Date(Date.now() - 1000).toISOString(), expiresAt: new Date(Date.now() + 60 * 60_000).toISOString() });
       }
@@ -151,7 +151,7 @@ export async function main(args = process.argv.slice(2)) {
     await stopChild(child); await database?.close();
     if (directory) {
       const actual = await realpath(directory), temporary = await realpath(tmpdir());
-      if (dirname(actual).toLowerCase() !== temporary.toLowerCase() || !basename(actual).startsWith("peppypress-supplier-demo-")) throw new Error("Refusing an unexpected demo cleanup path.");
+      if (dirname(actual).toLowerCase() !== temporary.toLowerCase() || !basename(actual).startsWith("doodlefleet-supplier-demo-")) throw new Error("Refusing an unexpected demo cleanup path.");
       await rm(actual, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
     }
     console.log("Disposable supplier demo stopped and its data removed.");

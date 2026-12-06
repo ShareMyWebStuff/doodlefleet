@@ -8,7 +8,7 @@ import { getListingLibraryService } from "@/lib/listings/runtime";
 import { WorkspaceAccessError } from "@/lib/workspaces/access";
 import { requireWorkspacePageSession } from "@/lib/workspaces/pages";
 
-export const metadata = { title: "Etsy listing and variation mappings | PeppyPress", robots: { index: false, follow: false } };
+export const metadata = { title: "Etsy listing and variation mappings | DoodleFleet", robots: { index: false, follow: false } };
 type Props = { params: Promise<{ workspaceId: string; listingId: string }> };
 async function Mappings({ params }: Props) {
   const { user } = await requireWorkspacePageSession(); const { workspaceId, listingId } = await params;

@@ -5,7 +5,7 @@ import { getSocialPostService } from "@/lib/social-posts/runtime";
 import { getContentCalendarService } from "@/lib/content-calendar/runtime";
 import { WorkspaceAccessError } from "@/lib/workspaces/access";
 import { requireWorkspacePageSession } from "@/lib/workspaces/pages";
-export const metadata = { title: "Posting and responses | PeppyPress", robots: { index: false, follow: false } };
+export const metadata = { title: "Posting and responses | DoodleFleet", robots: { index: false, follow: false } };
 type Props = { params: Promise<{ workspaceId: string; entryId: string }> };
 async function Content({ params }: Props) {
   const { user } = await requireWorkspacePageSession(); const { workspaceId, entryId } = await params;

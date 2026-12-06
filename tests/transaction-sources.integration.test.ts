@@ -16,7 +16,7 @@ test("PP038 source reconciliation preserves purchased forecasts and rejects ambi
   const database = await createTestDatabase(), originalFetch = globalThis.fetch;
   t.after(async () => { globalThis.fetch = originalFetch; await database.close(); });
   globalThis.fetch = async () => { throw new Error("Source reconciliation verification uses only retained records and local fixtures."); };
-  const { owner, workspace, shopA } = await listingEditorActors(database, "https://peppypress.example.test", randomBytes(36).toString("base64url")), fixture = await readyTransactionSources({ database: database.prisma, actor: owner, workspaceId: workspace.id, store: renderFixtureStorage() }, shopA.id), service = createTransactionService({ database: database.prisma, now: fixture.now });
+  const { owner, workspace, shopA } = await listingEditorActors(database, "https://doodlefleet.example.test", randomBytes(36).toString("base64url")), fixture = await readyTransactionSources({ database: database.prisma, actor: owner, workspaceId: workspace.id, store: renderFixtureStorage() }, shopA.id), service = createTransactionService({ database: database.prisma, now: fixture.now });
   const collect = (orderId: string) => database.prisma.$transaction((tx) => collectTransactionSources(tx, workspace.id, shopA.id, orderId, fixture.now()));
   const calculate = (source: Awaited<ReturnType<typeof collect>>) => calculateTransactionContribution(source.entries.map((row, index) => ({ ...row, entryId: `source-${index}`, orderId: row.orderId!, lineId: row.lineId ?? null })) as FinancialContributionPart[], source.issues);
   let next = 38138901;

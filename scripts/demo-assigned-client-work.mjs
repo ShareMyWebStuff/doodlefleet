@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 
 export async function main(args = process.argv.slice(2)) {
   if (args.length > 1 || args.some((argument) => argument !== "--smoke")) { console.error("Usage: npm run demo:assigned-client-work -- [--smoke]"); process.exitCode = 1; return; }
-  if (resolve(process.cwd()) !== resolve(fileURLToPath(new URL("..", import.meta.url)))) { console.error("Run the fixture from the PeppyPress repository root."); process.exitCode = 1; return; }
+  if (resolve(process.cwd()) !== resolve(fileURLToPath(new URL("..", import.meta.url)))) { console.error("Run the fixture from the DoodleFleet repository root."); process.exitCode = 1; return; }
   register(new URL("../tests/helpers/assigned-client-work-runtime-loader.mjs", import.meta.url));
   let fixture;
   try {

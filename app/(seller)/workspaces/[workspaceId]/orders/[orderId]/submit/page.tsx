@@ -8,7 +8,7 @@ import { getSupplierOrderService } from "@/lib/supplier-orders/runtime";
 import { getSupplierTrackingService } from "@/lib/supplier-tracking/runtime";
 import { WorkspaceAccessError } from "@/lib/workspaces/access";
 import { requireWorkspacePageSession } from "@/lib/workspaces/pages";
-export const metadata = { title: "Submit to PrintShrimp | PeppyPress", robots: { index: false, follow: false } };
+export const metadata = { title: "Submit to PrintShrimp | DoodleFleet", robots: { index: false, follow: false } };
 type Props = { params: Promise<{ workspaceId: string; orderId: string }> };
 async function Review({ params }: Props) {
   const { user } = await requireWorkspacePageSession(); const { workspaceId, orderId } = await params;

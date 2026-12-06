@@ -6,13 +6,13 @@ import { fileURLToPath } from "node:url";
 /** Disposable fixture receipts, refund evidence and CSV; never live money. */
 export async function main(args = process.argv.slice(2)) {
   if (args.length > 1 || args.some((argument) => argument !== "--smoke")) { console.error("Usage: npm run demo:transaction-period -- [--smoke]"); process.exitCode = 1; return; }
-  if (resolve(process.cwd()) !== resolve(fileURLToPath(new URL("..", import.meta.url)))) { console.error("Run this fixture from the PeppyPress repository root."); process.exitCode = 1; return; }
+  if (resolve(process.cwd()) !== resolve(fileURLToPath(new URL("..", import.meta.url)))) { console.error("Run this fixture from the DoodleFleet repository root."); process.exitCode = 1; return; }
   let database; const originalFetch = globalThis.fetch;
   try {
     globalThis.fetch = async () => { throw new Error("Live provider calls are disabled in the period reconciliation fixture."); };
     const [{ createTestDatabase }, { listingEditorActors }, { renderFixtureStorage }, { readyTransactionPeriodSources, transactionPeriodActual, transactionCsvRows }, { createTransactionService }, { reportCsv }] = await Promise.all([import("../tests/helpers/database.ts"), import("../tests/helpers/listing-editor-fixtures.ts"), import("../tests/helpers/render-storage.ts"), import("../tests/helpers/transaction-period-fixtures.ts"), import("../lib/transactions/service.ts"), import("../lib/transactions/report-policy.ts")]);
     console.log("Preparing disposable CosyHousePrints reporting evidence. No real orders, charges, refunds, emails or provider writes are created.");
-    database = await createTestDatabase(); const { owner, workspace, shopB } = await listingEditorActors(database, "https://peppypress.example.test", randomBytes(48).toString("hex")), fixture = await readyTransactionPeriodSources({ database: database.prisma, actor: owner, workspaceId: workspace.id, store: renderFixtureStorage() }, shopB.id), service = createTransactionService({ database: database.prisma, now: fixture.now }), orderId = fixture.order.order.id;
+    database = await createTestDatabase(); const { owner, workspace, shopB } = await listingEditorActors(database, "https://doodlefleet.example.test", randomBytes(48).toString("hex")), fixture = await readyTransactionPeriodSources({ database: database.prisma, actor: owner, workspaceId: workspace.id, store: renderFixtureStorage() }, shopB.id), service = createTransactionService({ database: database.prisma, now: fixture.now }), orderId = fixture.order.order.id;
     const december = { startDate: "2026-12-01", endDate: "2026-12-31", shopId: shopB.id, currency: "GBP", orderId };
     async function record(reference, category, amountMinor, extra = {}, target = orderId) { return service.record(owner, workspace.id, transactionPeriodActual(shopB.id, target, reference, category, amountMinor, extra)); }
     async function report(query = {}) { return service.report(owner, workspace.id, { ...december, ...query }, { allRows: true }); }
@@ -26,7 +26,7 @@ export async function main(args = process.argv.slice(2)) {
 
     await record("PERIOD-FIXTURE-PAYOUT-15", "payout_out", 1500, {}, null); await record("PERIOD-FIXTURE-SERVICE-3", "peppypress_service_charge", 300, {}, null); view = await report({ orderId: "" }); exported = transactionCsvRows(reportCsv(view));
     assert.equal(total(view), 2100); assert.equal(total(view, "payout_movements"), -1500); assert.equal(total(view, "service_charges"), -300); assert.equal(exportedTotal(exported, "Merchant trading"), 2100);
-    console.log("2. A GBP15 payout returned to the marketplace and GBP3 PeppyPress charge appear in separate categories. Merchant trading remains GBP21; recording evidence does not initiate either payment.");
+    console.log("2. A GBP15 payout returned to the marketplace and GBP3 DoodleFleet charge appear in separate categories. Merchant trading remains GBP21; recording evidence does not initiate either payment.");
 
     const second = structuredClone(fixture.raw); second.receipt_id = 38139039; second.transactions[0].receipt_id = second.receipt_id; second.transactions[0].transaction_id = 48139039; const later = await fixture.ingest(second);
     await record("PERIOD-SECOND-FEE-2", "marketplace_fee", 200, {}, later.order.id); await record("PERIOD-SECOND-PRODUCTION-12", "supplier_production", 1200, {}, later.order.id); fixture.setTime("2027-01-02T10:00:00Z");

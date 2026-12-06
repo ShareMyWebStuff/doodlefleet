@@ -9,7 +9,7 @@ import { getMockupService } from "@/lib/mockups/runtime";
 import { getDatabase } from "@/lib/db";
 import { listAccessibleWorkspaces, WorkspaceAccessError } from "@/lib/workspaces/access";
 import { requireWorkspacePageSession } from "@/lib/workspaces/pages";
-export const metadata = { title: "Mockup templates | PeppyPress", robots: { index: false, follow: false } };
+export const metadata = { title: "Mockup templates | DoodleFleet", robots: { index: false, follow: false } };
 type Props = { params: Promise<{ workspaceId: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> };
 async function Templates({ params, searchParams }: Props) {
   const { user } = await requireWorkspacePageSession(); const { workspaceId } = await params; const query = await searchParams; if (Array.isArray(query.page) || Array.isArray(query.archived)) notFound(); const page = query.page ?? "1"; const archived = query.archived === "true";

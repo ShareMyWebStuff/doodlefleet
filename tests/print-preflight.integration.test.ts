@@ -6,7 +6,7 @@ import { resolve } from "node:path";
 import test from "node:test";
 import { promisify } from "node:util";
 import sharp from "sharp";
-import { createPeppyPressAuth, type AuthEmail } from "../lib/auth/config";
+import { createDoodleFleetAuth, type AuthEmail } from "../lib/auth/config";
 import { getDatabase } from "../lib/db";
 import { resolvePersonalWorkspace } from "../lib/data/workspaces";
 import { createArtworkService } from "../lib/artwork/service";
@@ -24,7 +24,7 @@ import { setFixturePrintService } from "./helpers/print-runtime";
 import { edgeMarkedMaster, printHash } from "./helpers/print-fixtures";
 
 register(new URL("./helpers/print-runtime-loader.mjs", import.meta.url));
-const baseURL = "https://peppypress.example.test";
+const baseURL = "https://doodlefleet.example.test";
 type Identity = WorkspaceActor & { email: string; cookie: string };
 const statusError = (status: number) => (error: unknown) => Boolean(error && typeof error === "object" && "status" in error && error.status === status);
 const printSettings = (extra: Record<string, unknown> = {}) => normalizePrintSettings({ size: { family: "4:5", width: 8, height: 10, unit: "in", orientation: "portrait" }, mode: "fill", position: { x: 0.5, y: 0.5 }, border: { size: 0, unit: "in", color: "#ffffff" }, ...extra });
@@ -57,7 +57,7 @@ test("PP-015 print preparation keeps preflight, visual review and exact-file app
   const secret = randomBytes(48).toString("hex"); Object.assign(process.env, { DATABASE_URL: database.connectionString, BETTER_AUTH_SECRET: secret, BETTER_AUTH_URL: baseURL, AUTH_TRUST_RAILWAY_PROXY: "false" });
   t.after(async () => { await getDatabase().$disconnect(); await database.close(); for (const [key, value] of Object.entries(saved)) { if (value === undefined) delete process.env[key]; else process.env[key] = value; } });
   const verificationEmails: AuthEmail[] = []; const invitationEmails: AuthEmail[] = [];
-  const auth = createPeppyPressAuth({ database: database.prisma, baseURL, secret, trustRailwayProxy: true, sendEmail: async (message) => { verificationEmails.push(message); } });
+  const auth = createDoodleFleetAuth({ database: database.prisma, baseURL, secret, trustRailwayProxy: true, sendEmail: async (message) => { verificationEmails.push(message); } });
   const invitations = createInvitationService({ database: database.prisma, baseURL, sendEmail: async (message) => { invitationEmails.push(message); } });
   let account = 0;
   async function identity(name: string): Promise<Identity> {

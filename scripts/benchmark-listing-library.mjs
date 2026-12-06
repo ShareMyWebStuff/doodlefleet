@@ -41,7 +41,7 @@ export async function main(args = process.argv.slice(2)) {
     database = await createTestDatabase();
     const appPort = await localPort(), origin = `http://127.0.0.1:${appPort}`, secret = randomBytes(48).toString("hex");
     const fixture = await listingBenchmarkFixtures(database, origin, secret);
-    directory = await mkdtemp(join(tmpdir(), "peppypress-listing-benchmark-"));
+    directory = await mkdtemp(join(tmpdir(), "doodlefleet-listing-benchmark-"));
     const guard = join(directory, "block-external-fetch.mjs");
     await writeFile(guard, `const original = globalThis.fetch; globalThis.fetch = async (input, init) => { const value = new URL(typeof input === 'string' || input instanceof URL ? input : input.url); if (!['127.0.0.1','localhost','[::1]'].includes(value.hostname)) { console.error('External fetch blocked in isolated listing benchmark.'); throw new Error('External traffic is disabled.'); } return original(input, init); };\n`, { mode: 0o600 });
     const environment = { ...process.env, NODE_ENV: "production", DATABASE_URL: database.connectionString, BETTER_AUTH_URL: origin, BETTER_AUTH_SECRET: secret, AUTH_TRUST_RAILWAY_PROXY: "false", GOOGLE_CLIENT_ID: "", GOOGLE_CLIENT_SECRET: "", RESEND_API_KEY: "", RESEND_FROM_EMAIL: "", ETSY_APP_ACCESS_LEVEL: "disabled", ETSY_API_KEY: "", ETSY_SHARED_SECRET: "", R2_ACCOUNT_ID: "", R2_ACCESS_KEY_ID: "", R2_SECRET_ACCESS_KEY: "", NEXT_TELEMETRY_DISABLED: "1", NODE_OPTIONS: "" };
@@ -88,7 +88,7 @@ export async function main(args = process.argv.slice(2)) {
       else { response.statusCode = 404; response.end("{}"); }
     });
     const providerPort = await listen(providerServer), providerOrigin = `http://127.0.0.1:${providerPort}`;
-    const provider = createEtsyProvider({ clientId: "local-fixture-client", sharedSecret: "local-fixture-secret", redirectUri: "https://peppypress.example.test/api/etsy/callback", encryptionKey: randomBytes(32).toString("base64"), deployment: { accessLevel: "commercial", approvalReference: "Local fixture only", approvedAt: "2026-12-01", approvedScopes: ["shops_r"], allowedUserIds: [], allowedEtsyUserIds: [] } }, { fetch: async (input, init) => { const url = new URL(String(input)); assert.equal(url.origin, "https://api.etsy.com"); return fetch(providerOrigin + url.pathname, init); } });
+    const provider = createEtsyProvider({ clientId: "local-fixture-client", sharedSecret: "local-fixture-secret", redirectUri: "https://doodlefleet.example.test/api/etsy/callback", encryptionKey: randomBytes(32).toString("base64"), deployment: { accessLevel: "commercial", approvalReference: "Local fixture only", approvedAt: "2026-12-01", approvedScopes: ["shops_r"], allowedUserIds: [], allowedEtsyUserIds: [] } }, { fetch: async (input, init) => { const url = new URL(String(input)); assert.equal(url.origin, "https://api.etsy.com"); return fetch(providerOrigin + url.pathname, init); } });
     const providerSamples = [], providerObservedFrom = new Date(); let providerErrors = 0;
     for (let index = 0; index < options.samples; index++) { const started = performance.now(); try { await provider.verify("1.fixture-only-access"); providerSamples.push(rounded(performance.now() - started)); } catch { providerErrors++; } }
     const providerObservedUntil = new Date(), version = (await database.pool.query("SHOW server_version")).rows[0].server_version;
@@ -96,7 +96,7 @@ export async function main(args = process.argv.slice(2)) {
     const privateValues = [secret, fixture.email, fixture.password, database.connectionString, new URL(database.connectionString).password, cookie, ...cookie.split("; ").map((part) => part.slice(part.indexOf("=") + 1))].filter((value) => value.length >= 12);
     const leakedPrivateValues = privateValues.filter((value) => output.includes(value)).length;
     report = {
-      format: "peppypress-listing-baseline-v1", label: options.label,
+      format: "doodlefleet-listing-baseline-v1", label: options.label,
       scope: "local production-build baseline; pilot environment not measured",
       observedFrom: observedFrom.toISOString(), observedUntil: observedUntil.toISOString(),
       workspaceId: fixture.workspace.id, fixture: fixture.description,
@@ -147,13 +147,13 @@ export async function main(args = process.argv.slice(2)) {
     if (child && child.exitCode === null) { child.kill(); await Promise.race([new Promise((resolveExit) => child.once("exit", resolveExit)), delay(5000)]); }
     await database?.close();
     if (directory) {
-      const actual = await realpath(directory); if (dirname(resolve(actual)) !== resolve(tmpdir()) || !basename(actual).startsWith("peppypress-listing-benchmark-")) throw new Error("Refusing unexpected benchmark cleanup.");
+      const actual = await realpath(directory); if (dirname(resolve(actual)) !== resolve(tmpdir()) || !basename(actual).startsWith("doodlefleet-listing-benchmark-")) throw new Error("Refusing unexpected benchmark cleanup.");
       await rm(actual, { recursive: true, force: true });
     }
   }
   if (report) {
     report.cleanup = true;
-    const destination = await mkdtemp(join(tmpdir(), "peppypress-listing-baseline-report-")), file = join(destination, `${report.label}.json`);
+    const destination = await mkdtemp(join(tmpdir(), "doodlefleet-listing-baseline-report-")), file = join(destination, `${report.label}.json`);
     await writeFile(file, JSON.stringify(report, null, 2) + "\n", { mode: 0o600 });
     console.log(JSON.stringify({ report: file, samples: report.request.samples, p95AuthenticatedHtmlMs: report.request.authenticatedHtmlComplete.p95Ms, p95TtfbMs: report.request.ttfb.p95Ms, errors: report.request.errors, targetMet: report.request.targetMet, providerFixtureP95Ms: report.separateProviderMeasurement.p95Ms, localBaselineOnly: true, cleanup: true }));
   }

@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 
 register(new URL("../tests/helpers/content-calendar-runtime-loader.mjs", import.meta.url));
 export async function main(args = process.argv.slice(2)) {
-  if (args.length || resolve(process.cwd()) !== resolve(fileURLToPath(new URL("..", import.meta.url)))) { console.error("Run npm run demo:content-calendar from the PeppyPress repository root."); process.exitCode = 1; return; }
+  if (args.length || resolve(process.cwd()) !== resolve(fileURLToPath(new URL("..", import.meta.url)))) { console.error("Run npm run demo:content-calendar from the DoodleFleet repository root."); process.exitCode = 1; return; }
   let fixture;
   try {
     const { contentCalendarJourneyFixture, executeContentCalendarJourney } = await import("../tests/helpers/content-calendar-journey.ts");

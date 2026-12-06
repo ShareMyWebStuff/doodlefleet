@@ -6,7 +6,7 @@ import { WorkspaceAccessError } from "@/lib/workspaces/access";
 import { createHomeRepository } from "@/lib/workspaces/home";
 import { requireWorkspacePageSession } from "@/lib/workspaces/pages";
 
-export const metadata = { title: "Workspace Home | PeppyPress", robots: { index: false, follow: false } };
+export const metadata = { title: "Workspace Home | DoodleFleet", robots: { index: false, follow: false } };
 
 async function SharedHome({ params }: { params: Promise<{ workspaceId: string }> }) {
   const { user } = await requireWorkspacePageSession();

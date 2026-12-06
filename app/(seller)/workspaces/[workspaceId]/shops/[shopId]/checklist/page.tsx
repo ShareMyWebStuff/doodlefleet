@@ -9,7 +9,7 @@ import { requireWorkspacePageSession } from "@/lib/workspaces/pages";
 import { SHOP_CHECKLIST_COMMON_MARKETS } from "@/lib/workspaces/shop-checklist-policy";
 import { getShopChecklistService } from "@/lib/workspaces/shop-checklist-runtime";
 
-export const metadata = { title: "Shop ownership and policy checklist | PeppyPress", robots: { index: false, follow: false } };
+export const metadata = { title: "Shop ownership and policy checklist | DoodleFleet", robots: { index: false, follow: false } };
 type Props = { params: Promise<{ workspaceId: string; shopId: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> };
 async function ShopChecklist({ params, searchParams }: Props) {
   const { user } = await requireWorkspacePageSession();

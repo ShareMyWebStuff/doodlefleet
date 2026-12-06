@@ -12,7 +12,7 @@ import { isTaskOverdue, parseTaskFilters, taskQueryString, TaskPolicyError, TASK
 import { createTaskRepository } from "@/lib/workspaces/tasks";
 import { getServicePlanService } from "@/lib/service-plans/runtime";
 
-export const metadata = { title: "My work | PeppyPress", robots: { index: false, follow: false } };
+export const metadata = { title: "My work | DoodleFleet", robots: { index: false, follow: false } };
 type Props = { params: Promise<{ workspaceId: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> };
 
 async function MyWork({ params, searchParams }: Props) {

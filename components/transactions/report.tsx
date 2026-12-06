@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { artworkCard, artworkLink } from "@/components/artwork/presentation";
 import { SupplierField, supplierButton, supplierField } from "@/components/suppliers/shared";
-import { TRANSACTION_CATEGORY_LABELS } from "@/lib/transactions/source-policy";
+import { TRANSACTION_CATEGORY_LABELS, transactionSourceLabel } from "@/lib/transactions/source-policy";
 import { TRANSACTION_REPORT_GROUP_LABELS as GROUP_LABELS, formatSignedAmount, type TransactionReport } from "@/lib/transactions/report-policy";
 import { SERVICE_INVOICE_CATEGORY_LABELS } from "@/lib/service-invoices/ledger-policy";
 
@@ -88,7 +88,7 @@ export function TransactionReportView({ data }: { data: TransactionReport }) {
         <p className="mt-2 text-sm font-semibold">{row.status === "estimate" ? "Estimate only - excluded" : row.includedInConfirmedTotal ? "Confirmed - included in this category total" : "Confirmed amount - excluded from total"}</p>
         {row.exclusionReason && <p className="mt-2 text-sm [overflow-wrap:anywhere]">{row.exclusionReason}</p>}
         <p className="mt-3 whitespace-pre-wrap text-sm [overflow-wrap:anywhere]">{row.description}</p>
-        <p className="mt-2 text-sm [overflow-wrap:anywhere]">Source: {row.source.replaceAll("_", " ")} · Reference: {row.reference}</p>
+        <p className="mt-2 text-sm [overflow-wrap:anywhere]">Source: {transactionSourceLabel(row.source)} · Reference: {row.reference}</p>
         {row.exceptionReference && <p className="mt-2 text-sm [overflow-wrap:anywhere]">Exception: {row.exceptionReference}</p>}
         <div className="mt-4 flex flex-wrap gap-4"><Link href={row.entryHref} prefetch={false} className={artworkLink}>{row.exceptionReference ? "Open exception and reconcile" : "Open retained entry"}</Link>{row.orderHref && <Link href={row.orderHref} prefetch={false} className={artworkLink}>Order {row.orderReference ?? row.orderId}{row.sku ? ` · ${row.sku}` : ""}</Link>}</div>
       </article>)}</div>

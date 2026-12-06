@@ -8,7 +8,7 @@ import { ServicePlanError } from "@/lib/service-plans/access";
 import { requireServicePlanPage } from "@/lib/service-plans/pages";
 import { getServiceInvoiceService } from "@/lib/service-invoices/runtime";
 
-export const metadata = { title: "Service invoice | PeppyPress", robots: { index: false, follow: false } };
+export const metadata = { title: "Service invoice | DoodleFleet", robots: { index: false, follow: false } };
 type Props = { params: Promise<{ engagementId: string; invoiceId: string }> };
 async function Invoice({ params }: Props) {
   const { user } = await requireServicePlanPage();

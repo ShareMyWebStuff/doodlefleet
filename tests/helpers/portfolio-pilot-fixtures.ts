@@ -22,7 +22,7 @@ export type PortfolioPilotFixture = { rehearsalRunId: string; liveRunId: string;
  * origin seals. No source label supplied through HTTP can perform this step. */
 export async function preparePortfolioPilotEvidence(input: Input): Promise<PortfolioPilotFixture> {
   const location = new URL(input.database.connectionString);
-  assert.equal(location.hostname, "127.0.0.1"); assert.equal(location.pathname, "/peppypress_test", "A trusted saved-live fixture can target only its disposable database.");
+  assert.equal(location.hostname, "127.0.0.1"); assert.equal(location.pathname, "/doodlefleet_test", "A trusted saved-live fixture can target only its disposable database.");
   register(new URL("./pilot-rehearsal-runtime-loader.mjs", import.meta.url));
   const { preparePilotRehearsal } = await import("./pilot-rehearsal-fixtures"), { executePilotRehearsal } = await import("./pilot-rehearsal");
   const { owner, workspace, shopB } = input.people, clock = { advance: (milliseconds = 1001) => input.tick(milliseconds) };

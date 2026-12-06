@@ -16,7 +16,7 @@ import { setFixtureOrderReadinessService } from "./helpers/order-readiness-runti
 import { renderFixtureStorage } from "./helpers/render-storage";
 
 register(new URL("./helpers/order-readiness-runtime-loader.mjs", import.meta.url));
-const baseURL = "https://peppypress.example.test", denied = (error: unknown) => Boolean(error && typeof error === "object" && "status" in error && [403, 404].includes(Number(error.status)));
+const baseURL = "https://doodlefleet.example.test", denied = (error: unknown) => Boolean(error && typeof error === "object" && "status" in error && [403, 404].includes(Number(error.status)));
 const json = (value: unknown) => JSON.stringify(value, (_key, item: unknown) => typeof item === "bigint" ? item.toString() : item);
 
 test("PP032 evaluates paid order lines from current source records and exact purchase-time policies without submitting fulfilment", async (t) => {

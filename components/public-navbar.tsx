@@ -210,8 +210,8 @@ export function NavbarActions() {
                 </Button>
               </SheetClose>
             </div>
-            <SheetTitle className="sr-only">PeppyPress navigation</SheetTitle>
-            <SheetDescription>Find your way around PeppyPress.</SheetDescription>
+            <SheetTitle className="sr-only">DoodleFleet navigation</SheetTitle>
+            <SheetDescription>Find your way around DoodleFleet.</SheetDescription>
           </SheetHeader>
           <nav aria-label="Mobile navigation" className="flex-1 space-y-2 px-5 py-5">
             {navigationLinks.map((link) => (

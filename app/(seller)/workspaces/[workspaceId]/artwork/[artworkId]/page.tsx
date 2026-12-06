@@ -12,7 +12,7 @@ import { getArtworkService } from "@/lib/artwork/runtime";
 import { WorkspaceAccessError, type WorkspaceActor } from "@/lib/workspaces/access";
 import { requireWorkspacePageSession } from "@/lib/workspaces/pages";
 
-export const metadata = { title: "Artwork versions and rights | PeppyPress", robots: { index: false, follow: false } };
+export const metadata = { title: "Artwork versions and rights | DoodleFleet", robots: { index: false, follow: false } };
 type Props = { params: Promise<{ workspaceId: string; artworkId: string }> };
 type Detail = Awaited<ReturnType<ReturnType<typeof getArtworkService>["get"]>>;
 type Rights = NonNullable<Detail["versions"][number]["rights"]>;

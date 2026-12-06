@@ -11,7 +11,7 @@ import { listAccessibleWorkspaces, WorkspaceAccessError } from "@/lib/workspaces
 import { requireWorkspacePageSession } from "@/lib/workspaces/pages";
 import { workspaceHomeHref } from "@/lib/workspaces/home-links";
 
-export const metadata = { title: "Your listings | PeppyPress", robots: { index: false, follow: false } };
+export const metadata = { title: "Your listings | DoodleFleet", robots: { index: false, follow: false } };
 type Props = { params: Promise<{ workspaceId: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> };
 const field = "mt-2 block min-h-11 w-full min-w-0 rounded-lg border bg-background px-3 py-2 text-base focus-visible:outline-2 focus-visible:outline-offset-2";
 async function Library({ params, searchParams }: Props) {

@@ -11,7 +11,7 @@ import { readyEtsyReceiptCatalogue, etsyReceiptConnectionFixture, etsyRawReceipt
 import { createServiceInvoiceFixtureBase } from "./service-invoice-fixtures";
 import { renderFixtureStorage } from "./render-storage";
 
-export const PERFORMANCE_REVIEW_ORIGIN = "https://peppypress.example.test";
+export const PERFORMANCE_REVIEW_ORIGIN = "https://doodlefleet.example.test";
 export const performanceFixtureDates = { pricing: "2026-12-02T10:00:00.000Z", purchase: "2026-12-03T08:00:00.000Z", charge: "2026-12-03T09:00:00.000Z", firstCutoff: "2026-12-03T11:00:00.000Z", secondSaleCutoff: "2026-12-03T11:01:00.000Z", laterCutoff: "2026-12-03T12:00:00.000Z" } as const;
 
 /** Real PP008 agreement, PP023 approval, PP031 ingestion and PP038 entries.

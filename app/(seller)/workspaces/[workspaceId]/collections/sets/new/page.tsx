@@ -7,7 +7,7 @@ import { getCollectionService } from "@/lib/collections/runtime";
 import { collectionPageData } from "@/lib/collections/pages";
 import { requireWorkspacePageSession } from "@/lib/workspaces/pages";
 
-export const metadata = { title: "Create sellable set | PeppyPress", robots: { index: false, follow: false } };
+export const metadata = { title: "Create sellable set | DoodleFleet", robots: { index: false, follow: false } };
 type Props = { params: Promise<{ workspaceId: string }>; searchParams: Promise<{ collectionId?: string | string[] }> };
 async function NewSet({ params, searchParams }: Props) {
   const { user } = await requireWorkspacePageSession(); const { workspaceId } = await params; const { collectionId } = await searchParams; if (Array.isArray(collectionId)) notFound();

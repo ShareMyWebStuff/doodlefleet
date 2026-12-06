@@ -12,7 +12,7 @@ export async function main(args = process.argv.slice(2)) {
     globalThis.fetch = async () => { throw new Error("Live provider requests are disabled in the restore fixture."); };
     const [{ createTestDatabase }, { restoreFixtures }, { createRestoreService }, { assetPath }] = await Promise.all([import("../tests/helpers/database.ts"), import("../tests/helpers/restore-fixtures.ts"), import("../lib/restore/service.ts"), import("../lib/restore/files.ts")]);
     console.log("Preparing two isolated local PostgreSQL databases and private fixture storage. No business database is read or reset.");
-    source = await createTestDatabase(); target = await createTestDatabase(); directory = await mkdtemp(join(tmpdir(), "peppypress-restore-demo-"));
+    source = await createTestDatabase(); target = await createTestDatabase(); directory = await mkdtemp(join(tmpdir(), "doodlefleet-restore-demo-"));
     const fixture = await restoreFixtures(source), service = createRestoreService({ database: source.prisma, storage: fixture.store.storage, sourceDatabaseUrl: source.connectionString });
     const backup = join(directory, "saved-private-backup"), files = join(directory, "restored-private-files"), saved = await service.backup(fixture.owner, fixture.workspace.id, { directory: backup });
     assert.equal(saved.manifest.files.length, 2); console.log("1. Saved a private relational backup plus both immutable T-Rex master versions. The manifest is anchored by its SHA-256 in append-only audit history.");
@@ -29,7 +29,7 @@ export async function main(args = process.argv.slice(2)) {
   } catch { console.error("The isolated restore fixture failed. Run focused restore tests for diagnostics; credentials, database rows and private paths are not printed."); process.exitCode = 1; }
   finally {
     globalThis.fetch = previousFetch; await target?.close(); await source?.close();
-    if (directory) { const actual = await realpath(directory); if (dirname(resolve(actual)) !== resolve(tmpdir()) || !basename(actual).startsWith("peppypress-restore-demo-")) throw new Error("Refusing unexpected restore demo cleanup."); await rm(actual, { recursive: true, force: true }); }
+    if (directory) { const actual = await realpath(directory); if (dirname(resolve(actual)) !== resolve(tmpdir()) || !basename(actual).startsWith("doodlefleet-restore-demo-")) throw new Error("Refusing unexpected restore demo cleanup."); await rm(actual, { recursive: true, force: true }); }
     console.log("Isolated restore databases and private fixture files removed.");
   }
 }

@@ -19,7 +19,7 @@ import { setFixtureListingLibraryService } from "./helpers/listing-editor-runtim
 import { renderFixtureStorage } from "./helpers/render-storage";
 
 register(new URL("./helpers/listing-publication-runtime-loader.mjs", import.meta.url));
-const baseURL = "https://peppypress.example.test";
+const baseURL = "https://doodlefleet.example.test";
 function confirmation(review: ListingPublicationReview, changes: Record<string, unknown> = {}) {
   return { fingerprint: review.fingerprint, requestKey: randomUUID(), reviewedSnapshot: review.snapshot, note: "Owner inspected this exact saved listing and destination.", ...changes };
 }

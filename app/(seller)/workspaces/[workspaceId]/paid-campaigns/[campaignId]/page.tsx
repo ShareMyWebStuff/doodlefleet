@@ -4,7 +4,7 @@ import { PaidCampaignPage } from "@/components/paid-campaigns/presentation";
 import { getPaidCampaignService } from "@/lib/paid-campaigns/runtime";
 import { WorkspaceAccessError } from "@/lib/workspaces/access";
 import { requireWorkspacePageSession } from "@/lib/workspaces/pages";
-export const metadata = { title: "Advertising plan and report | PeppyPress", robots: { index: false, follow: false } };
+export const metadata = { title: "Advertising plan and report | DoodleFleet", robots: { index: false, follow: false } };
 type Props = { params: Promise<{workspaceId:string;campaignId:string}>; searchParams: Promise<Record<string,string|string[]|undefined>> };
 async function Content({params,searchParams}:Props) { const {user}=await requireWorkspacePageSession(),{workspaceId,campaignId}=await params,query=await searchParams;
  const scalar=(name:string)=>typeof query[name]==="string" ? query[name] as string : undefined;

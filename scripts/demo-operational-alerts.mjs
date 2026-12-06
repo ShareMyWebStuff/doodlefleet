@@ -12,9 +12,9 @@ export async function main(args = process.argv.slice(2)) {
     globalThis.fetch = async () => { throw new Error("Live providers are disabled in this isolated operational alert fixture."); };
     const [{ createTestDatabase }, { operationalAlertFixtures }, { createOperationalAlertService }] = await Promise.all([import("../tests/helpers/database.ts"), import("../tests/helpers/operational-alerts-fixtures.ts"), import("../lib/operational-alerts/service.ts")]);
     console.log("Preparing a disposable workspace with genuine render jobs, Etsy sync evidence and private order-line holds. Notifications stay in a local capture adapter.");
-    database = await createTestDatabase(); const fixture = await operationalAlertFixtures(database, "https://peppypress.example.test", randomBytes(48).toString("hex"));
+    database = await createTestDatabase(); const fixture = await operationalAlertFixtures(database, "https://doodlefleet.example.test", randomBytes(48).toString("hex"));
     const { owner, operator, workspace } = fixture, deliveries = []; let failOwner = false;
-    const service = () => createOperationalAlertService({ database: database.prisma, now: fixture.now, baseURL: "https://peppypress.example.test", notificationAdapter: { async send(message) { deliveries.push(message); return { outcome: failOwner && message.recipient.id === owner.id ? "failed" : "sent" }; } } });
+    const service = () => createOperationalAlertService({ database: database.prisma, now: fixture.now, baseURL: "https://doodlefleet.example.test", notificationAdapter: { async send(message) { deliveries.push(message); return { outcome: failOwner && message.recipient.id === owner.id ? "failed" : "sent" }; } } });
     await service().savePreferences(operator, workspace.id, { emailTypes: ["render_failed"] });
     const failed = await fixture.failRender();
     for (let replay = 0; replay < 3; replay++) await service().reconcile(workspace.id);

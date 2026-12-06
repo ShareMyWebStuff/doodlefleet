@@ -13,7 +13,7 @@ const args = process.argv.slice(2);
 if (args.length) throw new Error("Usage: npm run verify:marketing-email");
 const root = process.cwd();
 await access(join(root, ".next", "BUILD_ID"));
-const artifacts = await mkdtemp(join(tmpdir(), "peppypress-marketing-email-browser-"));
+const artifacts = await mkdtemp(join(tmpdir(), "doodlefleet-marketing-email-browser-"));
 const report = { checks: [], focus: [], accessibility: [], viewports: [], screenshots: [], announcements: [], requests: [], browserErrors: [], blockedExternalRequests: 0, manualChecks: ["NVDA/JAWS or VoiceOver spoken output and reading order", "High-contrast/forced-colours, zoom and magnification", "Touch interaction"] };
 const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
 const originalFetch = globalThis.fetch;
@@ -131,7 +131,7 @@ try {
   globalThis.fetch = localEmailFetch;
   const storagePreload = join(artifacts, "private-storage.mjs"); await writeFile(storagePreload, providerFixture.preload);
   const preload = join(artifacts, "local-email.mjs"); await writeFile(preload, `import ${JSON.stringify(pathToFileURL(storagePreload).href)};\nconst originalFetch = globalThis.fetch; const mailOrigin = ${JSON.stringify(mailOrigin)}; let externalRequests = 0;\nglobalThis.fetch = ${localEmailFetch.toString()};\n`);
-  const fakeKey = "re_pp054_local_browser_fixture", from = "PeppyPress <newsletter@peppypress.example.com>";
+  const fakeKey = "re_pp054_local_browser_fixture", from = "DoodleFleet <newsletter@doodlefleet.example.com>";
   nextProcess = spawn(process.execPath, ["--import", pathToFileURL(preload).href, resolve(root, "node_modules/next/dist/bin/next"), "start", "-H", "127.0.0.1", "-p", String(appPort)], { cwd: root, windowsHide: true, stdio: ["ignore", "ignore", "ignore"], env: { ...process.env, ...providerFixture.environment, DATABASE_URL: fixture.database.connectionString, BETTER_AUTH_URL: baseURL, BETTER_AUTH_SECRET: fixture.secret, AUTH_TRUST_RAILWAY_PROXY: "false", RESEND_API_KEY: fakeKey, RESEND_FROM_EMAIL: from, MARKETING_EMAIL_ENCRYPTION_KEY: fixture.encryptionKey, MARKETING_EMAIL_SUPPRESSION_KEY: fixture.suppressionKey, GOOGLE_CLIENT_ID: "", GOOGLE_CLIENT_SECRET: "", ETSY_API_KEY: "", PILOT_LIVE_EVIDENCE_ENABLED: "false" } });
   await until(async () => { if (nextProcess.exitCode !== null) throw new Error("Production application exited"); try { return (await fetch(baseURL + "/sign-in")).ok; } catch { return false; } }, "Production application start", 45_000);
   const executable = process.env.CHROME_PATH ?? "C:/Program Files (x86)/Google/Chrome/Application/chrome.exe"; await access(executable); const browserPort = await port(); profile = join(artifacts, "profile"); await mkdir(profile);

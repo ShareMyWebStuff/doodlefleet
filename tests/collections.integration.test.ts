@@ -5,7 +5,7 @@ import { register } from "node:module";
 import { resolve } from "node:path";
 import test from "node:test";
 import { promisify } from "node:util";
-import { createPeppyPressAuth, type AuthEmail } from "../lib/auth/config";
+import { createDoodleFleetAuth, type AuthEmail } from "../lib/auth/config";
 import { getDatabase } from "../lib/db";
 import { resolvePersonalWorkspace } from "../lib/data/workspaces";
 import { createCollectionService, type SetDetail, type SetPurchaseRecord } from "../lib/collections/service";
@@ -23,7 +23,7 @@ import { setFixtureCollectionService } from "./helpers/collection-runtime";
 import { setFixtureArtworkService } from "./helpers/artwork-runtime";
 
 register(new URL("./helpers/collection-runtime-loader.mjs", import.meta.url));
-const baseURL = "https://peppypress.example.test";
+const baseURL = "https://doodlefleet.example.test";
 type Identity = WorkspaceActor & { email: string; cookie: string };
 const denied = (status: number, field?: string) => (error: unknown) => Boolean(error && typeof error === "object" && "status" in error && error.status === status && (field === undefined || ("field" in error && error.field === field)));
 
@@ -53,7 +53,7 @@ test("PP-022 independent collections and exact sellable-set versions retain auth
   const database = await createTestDatabase(); const keys = ["DATABASE_URL", "BETTER_AUTH_SECRET", "BETTER_AUTH_URL", "AUTH_TRUST_RAILWAY_PROXY"]; const previous = Object.fromEntries(keys.map((key) => [key, process.env[key]])); const secret = randomBytes(48).toString("hex");
   Object.assign(process.env, { DATABASE_URL: database.connectionString, BETTER_AUTH_SECRET: secret, BETTER_AUTH_URL: baseURL, AUTH_TRUST_RAILWAY_PROXY: "false" });
   t.after(async () => { await getDatabase().$disconnect(); await database.close(); for (const [key, value] of Object.entries(previous)) { if (value === undefined) delete process.env[key]; else process.env[key] = value; } });
-  const emails: AuthEmail[] = []; const invitationEmails: AuthEmail[] = []; const auth = createPeppyPressAuth({ database: database.prisma, baseURL, secret, trustRailwayProxy: true, sendEmail: async (email) => { emails.push(email); } }); const invitations = createInvitationService({ database: database.prisma, baseURL, sendEmail: async (email) => { invitationEmails.push(email); } }); let account = 0;
+  const emails: AuthEmail[] = []; const invitationEmails: AuthEmail[] = []; const auth = createDoodleFleetAuth({ database: database.prisma, baseURL, secret, trustRailwayProxy: true, sendEmail: async (email) => { emails.push(email); } }); const invitations = createInvitationService({ database: database.prisma, baseURL, sendEmail: async (email) => { invitationEmails.push(email); } }); let account = 0;
   async function identity(name: string): Promise<Identity> { const email = name + "@example.test"; const ip = "192.0.2." + (++account); const response = await auth.handler(new Request(baseURL + "/api/auth/sign-up/email", { method: "POST", headers: { origin: baseURL, "content-type": "application/json", "x-real-ip": ip }, body: JSON.stringify({ name, email, password: "CollectionFixture1234!", callbackURL: "/dashboard" }) })); assert.equal(response.status, 200); const { user } = await response.json(); const link = emails.findLast((entry) => entry.to === email)?.text.match(/https?:\/\/\S+/)?.[0]; assert.ok(link); const verified = await auth.handler(new Request(link, { headers: { origin: baseURL, "x-real-ip": ip } })); assert.equal(verified.status, 302); return { id: user.id, email, role: "seller", emailVerified: true, cookie: verified.headers.getSetCookie().map((cookie) => cookie.split(";")[0]).join("; ") }; }
   const owner = await identity("collection-owner"); const operator = await identity("collection-operator"); const reviewer = await identity("collection-reviewer"); const stranger = await identity("collection-stranger"); const admin = await identity("collection-admin"); await database.prisma.user.update({ where: { id: admin.id }, data: { role: "admin" } }); admin.role = "admin";
   const workspace = await resolvePersonalWorkspace(database.prisma, owner); const foreignWorkspace = await resolvePersonalWorkspace(database.prisma, stranger); const personalWorkspace = await resolvePersonalWorkspace(database.prisma, operator);

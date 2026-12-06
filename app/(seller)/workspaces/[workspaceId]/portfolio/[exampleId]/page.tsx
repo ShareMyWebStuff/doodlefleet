@@ -6,7 +6,7 @@ import { PortfolioError } from "@/lib/portfolio/workflow-policy";
 import { WorkspaceAccessError } from "@/lib/workspaces/access";
 import { requireWorkspacePageSession } from "@/lib/workspaces/pages";
 import { PortfolioDetailView } from "@/components/portfolio/presentation";
-export const metadata = { title: "Private portfolio review | PeppyPress", robots: { index: false, follow: false } };
+export const metadata = { title: "Private portfolio review | DoodleFleet", robots: { index: false, follow: false } };
 type Props = { params: Promise<{ workspaceId: string; exampleId: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> };
 async function Example({ params, searchParams }: Props) {
   const { user } = await requireWorkspacePageSession(), { workspaceId, exampleId } = await params, query = await searchParams;

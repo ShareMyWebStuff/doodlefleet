@@ -9,7 +9,7 @@ import { getEtsyPublishingService } from "@/lib/etsy-publishing/runtime";
 import { WorkspaceAccessError } from "@/lib/workspaces/access";
 import { requireWorkspacePageSession } from "@/lib/workspaces/pages";
 
-export const metadata = { title: "Publish to Etsy | PeppyPress", robots: { index: false, follow: false } };
+export const metadata = { title: "Publish to Etsy | DoodleFleet", robots: { index: false, follow: false } };
 type Props = { params: Promise<{ workspaceId: string; listingId: string }> };
 async function Publish({ params }: Props) {
   const { user } = await requireWorkspacePageSession(); const { workspaceId, listingId } = await params;

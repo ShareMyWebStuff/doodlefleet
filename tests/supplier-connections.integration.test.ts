@@ -13,7 +13,7 @@ import { supplierConnectionActors, type SupplierConnectionIdentity } from "./hel
 import { setFixtureSupplierConnectionService } from "./helpers/supplier-connection-runtime";
 
 register(new URL("./helpers/supplier-connection-runtime-loader.mjs", import.meta.url));
-const baseURL = "https://peppypress.example.test";
+const baseURL = "https://doodlefleet.example.test";
 const denied = (status: number, field?: string) => (error: unknown) => Boolean(error && typeof error === "object" && "status" in error && error.status === status && (field === undefined || "field" in error && error.field === field));
 const configFields = (value: SupplierShopConfiguration) => ({ expectedVersion: value.version, connectionId: value.connectionId, submissionOwner: value.submissionOwner, paymentOwner: value.paymentOwner, paymentMode: value.paymentMode, fallbackOwnerId: value.fallbackOwnerId, submissionRoute: value.submissionRoute, directForwarding: value.directForwarding });
 
@@ -76,7 +76,7 @@ test("PP-064 one private supplier account has independent shop ownership and fre
     assert.ok(a.account); const accountId = a.account.id;
     a = await service.saveShop(owner, workspace.id, shopA.id, { expectedVersion: 0, connectionId: accountId, submissionOwner: "Etsy direct forwarding", paymentOwner: "Merchant supplier wallet", paymentMode: "wallet", fallbackOwnerId: owner.id, submissionRoute: "etsy_direct", directForwarding: "active" });
     a = await confirm(shopA.id); a = await service.recordFunding(owner, workspace.id, shopA.id, fundingInput(a.configuration));
-    const response = await post(owner, shopB.id, "save", { expectedVersion: 0, connectionId: accountId, submissionOwner: "PeppyPress under merchant authority", paymentOwner: "Merchant supplier wallet", paymentMode: "wallet", fallbackOwnerId: operator.id, submissionRoute: "peppypress", directForwarding: "inactive" }); assert.equal(response.status, 200); b = await response.json();
+    const response = await post(owner, shopB.id, "save", { expectedVersion: 0, connectionId: accountId, submissionOwner: "DoodleFleet under merchant authority", paymentOwner: "Merchant supplier wallet", paymentMode: "wallet", fallbackOwnerId: operator.id, submissionRoute: "peppypress", directForwarding: "inactive" }); assert.equal(response.status, 200); b = await response.json();
     assert.equal(b.release.eligible, false); assert.ok(b.release.holds.some((hold) => /routing|confirm/iu.test(hold.code + hold.reason)));
     b = await confirm(shopB.id); assert.equal(b.release.fundingSource, "unverified"); assert.ok(b.release.holds.some((hold) => hold.code === "funding_unverified")); b = await service.recordFunding(owner, workspace.id, shopB.id, fundingInput(b.configuration));
     assert.equal(b.release.eligible, true); assert.equal(b.release.fallback?.id, operator.id); assert.equal(b.release.providerFundingVerified, false); assert.equal(b.release.fundingSource, "merchant_external_confirmation");
@@ -157,7 +157,7 @@ test("PP-064 one private supplier account has independent shop ownership and fre
     b = await view(); b = await service.recordFunding(owner, workspace.id, shopB.id, fundingInput(b.configuration, "confirmed", "off")); assert.equal(b.release.eligible, true);
   });
 
-  await t.test("an active or conflicting direct route blocks PeppyPress until a fresh exact ownership confirmation is recorded", async () => {
+  await t.test("an active or conflicting direct route blocks DoodleFleet until a fresh exact ownership confirmation is recorded", async () => {
     b = await view(); b = await service.saveShop(owner, workspace.id, shopB.id, { ...configFields(b.configuration), directForwarding: "conflicting" }); assert.equal(b.release.eligible, false);
     await assert.rejects(confirm(shopB.id), denied(400));
     b = await service.saveShop(owner, workspace.id, shopB.id, { ...configFields(b.configuration), submissionRoute: "peppypress", directForwarding: "active" }); assert.equal(b.release.eligible, false); await assert.rejects(confirm(shopB.id), denied(400));

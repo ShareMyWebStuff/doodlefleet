@@ -37,7 +37,7 @@ export const digitalHash = (bytes: Buffer) => createHash("sha256").update(bytes)
 
 /** Real master, approved files, catalogue, sample and consent. Only provider I/O
  * and the business clock are fixtures; no buyer message or live order is sent. */
-export async function createDigitalFilePackFixture(baseURL = "https://peppypress.example.test") {
+export async function createDigitalFilePackFixture(baseURL = "https://doodlefleet.example.test") {
   const database = await createTestDatabase(), secret = randomBytes(48).toString("hex"), originalFetch = globalThis.fetch;
   const keys = ["DATABASE_URL", "BETTER_AUTH_SECRET", "BETTER_AUTH_URL", "AUTH_TRUST_RAILWAY_PROXY"], saved = Object.fromEntries(keys.map((key) => [key, process.env[key]]));
   Object.assign(process.env, { DATABASE_URL: database.connectionString, BETTER_AUTH_SECRET: secret, BETTER_AUTH_URL: baseURL, AUTH_TRUST_RAILWAY_PROXY: "false" });
@@ -89,7 +89,7 @@ export async function createDigitalFilePackFixture(baseURL = "https://peppypress
     const apiKey = "psk_live_" + "R".repeat(32), encryptionKey = randomBytes(32).toString("base64");
     const supplierConnections = createSupplierConnectionService({ database: database.prisma, crypto: createPrintShrimpCrypto(encryptionKey), now, provider: createPrintShrimpProvider({ fetch: async (url, init = {}) => { assert.equal(String(url), PRINTSHRIMP_CHECK_URL); assert.equal(init.method, "GET"); return Response.json({ success: true, country: "United Kingdom", currency: "GBP", sizes: [] }); } }) });
     let connected = await supplierConnections.connect(owner, workspace.id, shopA.id, { accountReference: "PP049 fixture supplier account", apiKey, requestKey: randomUUID() });
-    connected = await supplierConnections.saveShop(owner, workspace.id, shopA.id, { expectedVersion: connected.configuration.version, connectionId: connected.account!.id, submissionOwner: "PeppyPress", paymentOwner: "Merchant owner", paymentMode: "wallet", fallbackOwnerId: owner.id, submissionRoute: "peppypress", directForwarding: "inactive" });
+    connected = await supplierConnections.saveShop(owner, workspace.id, shopA.id, { expectedVersion: connected.configuration.version, connectionId: connected.account!.id, submissionOwner: "DoodleFleet", paymentOwner: "Merchant owner", paymentMode: "wallet", fallbackOwnerId: owner.id, submissionRoute: "peppypress", directForwarding: "inactive" });
     connected = await supplierConnections.confirmRouting(owner, workspace.id, shopA.id, { expectedVersion: connected.configuration.version, checkedAt: now().toISOString(), reference: "Merchant confirmed no direct Etsy forwarding in the fixture." });
     await supplierConnections.recordFunding(owner, workspace.id, shopA.id, { expectedVersion: connected.configuration.version, status: "confirmed", autoPayment: "on", checkedAt: now().toISOString(), expiresAt: "2026-12-04T07:00:00Z", reference: "Fixture funding confirmed externally; no money moved." });
     const supplierRelease = (...args: Parameters<typeof supplierConnections.releaseInTransaction>) => supplierConnections.releaseInTransaction(...args);

@@ -19,7 +19,7 @@ import { etsyImportConnectionFixture } from "./helpers/etsy-import-fixtures";
 import { etsyReceiptConnectionFixture, etsyRawReceipt, etsyRawTransaction } from "./helpers/etsy-receipt-fixtures";
 
 register(new URL("./helpers/customer-cases-runtime-loader.mjs", import.meta.url));
-const baseURL = "https://peppypress.example.test", sha = (bytes: Buffer) => createHash("sha256").update(bytes).digest("hex");
+const baseURL = "https://doodlefleet.example.test", sha = (bytes: Buffer) => createHash("sha256").update(bytes).digest("hex");
 
 test("PP036 records private pre-sale replies and exact line/parcel replacement decisions without executing a remedy", async (t) => {
   const database = await createTestDatabase(), keys = ["DATABASE_URL", "BETTER_AUTH_SECRET", "BETTER_AUTH_URL", "AUTH_TRUST_RAILWAY_PROXY"], previous = Object.fromEntries(keys.map((key) => [key, process.env[key]])), originalFetch = globalThis.fetch, secret = randomBytes(48).toString("hex");

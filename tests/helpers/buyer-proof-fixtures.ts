@@ -17,7 +17,7 @@ export async function readyBuyerProofCatalogue(context: SceneFixtureContext, sho
   const notifications = new Map<string, BuyerProofNotification>(), notificationCalls: string[] = [];
   let failAfterDelivery = false;
   const notificationAdapter = { async send(message: BuyerProofNotification) { notificationCalls.push(message.idempotencyKey); if (!notifications.has(message.idempotencyKey)) notifications.set(message.idempotencyKey, structuredClone(message)); if (failAfterDelivery) { failAfterDelivery = false; throw new Error("The local notification response was lost after delivery."); } } };
-  const service = createBuyerProofService({ database, storage: store.storage, baseURL: "https://peppypress.example.test", now, supplierRelease: retained.supplierRelease, notificationAdapter });
+  const service = createBuyerProofService({ database, storage: store.storage, baseURL: "https://doodlefleet.example.test", now, supplierRelease: retained.supplierRelease, notificationAdapter });
   const orderId = retained.order.order.id, lineId = retained.order.lines.find((line) => line.transactionId === readinessFixtureIds.nurseryTransaction)!.id;
   async function wording(value: string, targetOrderId = orderId, transactionId = readinessFixtureIds.nurseryTransaction) {
     const data = await retained.readinessService.get(actor, workspaceId, targetOrderId); assert.ok(data.buyer);

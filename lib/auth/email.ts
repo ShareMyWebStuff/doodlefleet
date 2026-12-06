@@ -12,5 +12,5 @@ export async function sendAuthEmail(message: AuthEmail): Promise<void> {
     ...message,
   });
   // Never log the link, token, recipient, API key, or provider response body.
-  if (error) throw new Error("PeppyPress could not send the authentication email.");
+  if (error) throw new Error("DoodleFleet could not send the authentication email.");
 }

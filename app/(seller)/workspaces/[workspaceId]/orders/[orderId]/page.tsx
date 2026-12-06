@@ -18,7 +18,7 @@ import { getSupplierTrackingService } from "@/lib/supplier-tracking/runtime";
 import { SupplierTrackingSummary } from "@/components/supplier-tracking/presentation";
 import { requireWorkspacePageSession } from "@/lib/workspaces/pages";
 
-export const metadata = { title: "Order receipt and lines | PeppyPress", robots: { index: false, follow: false } };
+export const metadata = { title: "Order receipt and lines | DoodleFleet", robots: { index: false, follow: false } };
 type Props = { params: Promise<{ workspaceId: string; orderId: string }> };
 async function Order({ params }: Props) {
   const { user } = await requireWorkspacePageSession();

@@ -10,7 +10,7 @@ import { requireWorkspacePageSession } from "@/lib/workspaces/pages";
 import { getShopSetupService } from "@/lib/workspaces/shop-setup-runtime";
 import { getSupplierConnectionService } from "@/lib/supplier-connections/runtime";
 
-export const metadata = { title: "Connections | PeppyPress", robots: { index: false, follow: false } };
+export const metadata = { title: "Connections | DoodleFleet", robots: { index: false, follow: false } };
 type Props = { params: Promise<{ workspaceId: string }>; searchParams: Promise<{ page?: string | string[] }> };
 async function Connections({ params, searchParams }: Props) {
   const { user } = await requireWorkspacePageSession(); const { workspaceId } = await params; const query = await searchParams;

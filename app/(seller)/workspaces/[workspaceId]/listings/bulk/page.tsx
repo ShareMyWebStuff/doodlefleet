@@ -9,7 +9,7 @@ import { getListingLibraryService } from "@/lib/listings/runtime";
 import { listingLibraryHref } from "@/lib/listings/links";
 import { WorkspaceAccessError } from "@/lib/workspaces/access";
 import { requireWorkspacePageSession } from "@/lib/workspaces/pages";
-export const metadata = { title: "Bulk edit listings | PeppyPress", robots: { index: false, follow: false } };
+export const metadata = { title: "Bulk edit listings | DoodleFleet", robots: { index: false, follow: false } };
 type Props = { params: Promise<{ workspaceId: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> };
 async function Bulk({ params, searchParams }: Props) {
   const { user } = await requireWorkspacePageSession(); const { workspaceId } = await params, query = await searchParams;

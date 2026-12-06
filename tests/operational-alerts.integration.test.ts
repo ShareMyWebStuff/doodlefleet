@@ -7,7 +7,7 @@ import type { OperationalAlertRecord, OperationalNotification, OperationalNotifi
 import { createTestDatabase } from "./helpers/database";
 import { operationalAlertFixtures } from "./helpers/operational-alerts-fixtures";
 
-const baseURL = "https://peppypress.example.test";
+const baseURL = "https://doodlefleet.example.test";
 const denied = (error: unknown) => error instanceof Error && "status" in error && [400, 403, 404, 409].includes(Number(error.status));
 const privateValues = ["PRIVATE_BUYER_NAME", "PRIVATE_SECOND_ADDRESS", "PRIVATE_CITY", "PRIVATE_POSTCODE", "Fixture Buyer", "1 Example Street", "Elodie", "psk_live_", "X-Amz-Signature", "Bearer "];
 

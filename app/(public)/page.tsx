@@ -17,14 +17,14 @@ import {
 import { publicNavigation } from "@/lib/public-navigation";
 
 export const metadata: Metadata = {
-  title: "PeppyPress | Create products. Launch your shop. Grow your business.",
-  description: "Product design, shop setup, listings, promotion and practical support for selling online. Tell PeppyPress about your idea or existing shop.",
+  title: "DoodleFleet | Create products. Launch your shop. Grow your business.",
+  description: "Product design, shop setup, listings, promotion and practical support for selling online. Tell DoodleFleet about your idea or existing shop.",
   openGraph: {
-    title: "Your products. Your brand. Your business. | PeppyPress",
+    title: "Your products. Your brand. Your business. | DoodleFleet",
     description: "Creative work, a practical workspace and agreed support to help you create, launch, manage and grow your shop.",
     type: "website",
     locale: "en_GB",
-    siteName: "PeppyPress",
+    siteName: "DoodleFleet",
   },
   twitter: { card: "summary_large_image" },
 };
@@ -83,7 +83,7 @@ export default function Home() {
           <div className="grid gap-6 lg:grid-cols-2 lg:gap-16">
             <h2 id="approach-heading" className={sectionHeading}>There’s a lot behind a successful shop. We help bring it together.</h2>
             <p className="max-w-xl self-end text-lg leading-relaxed text-muted-foreground">
-              A product idea is only the beginning. There’s the design, the shop, the listing, the promotion and the work that follows every order. PeppyPress helps organise those moving parts around your business.
+              A product idea is only the beginning. There’s the design, the shop, the listing, the promotion and the work that follows every order. DoodleFleet helps organise those moving parts around your business.
             </p>
           </div>
           <div className="mt-10 grid gap-8 border-t pt-8 md:grid-cols-3 md:gap-10">

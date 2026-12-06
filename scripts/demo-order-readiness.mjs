@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 /** Genuine catalogue/receipt history in disposable PostgreSQL; no live providers. */
 export async function main(args = process.argv.slice(2)) {
   if (args.length > 1 || args.some((argument) => argument !== "--smoke")) { console.error("Usage: npm run demo:order-readiness -- [--smoke]"); process.exitCode = 1; return; }
-  if (resolve(process.cwd()) !== resolve(fileURLToPath(new URL("..", import.meta.url)))) { console.error("Run this fixture from the PeppyPress repository root."); process.exitCode = 1; return; }
+  if (resolve(process.cwd()) !== resolve(fileURLToPath(new URL("..", import.meta.url)))) { console.error("Run this fixture from the DoodleFleet repository root."); process.exitCode = 1; return; }
   let database;
   const originalFetch = globalThis.fetch;
   try {
@@ -16,7 +16,7 @@ export async function main(args = process.argv.slice(2)) {
     ]);
     console.log("Preparing disposable order-readiness data. Live Etsy, R2, supplier and payment calls are disabled.");
     database = await createTestDatabase();
-    const { owner, stranger, workspace, shopA } = await listingEditorActors(database, "https://peppypress.example.test", randomBytes(36).toString("base64url"));
+    const { owner, stranger, workspace, shopA } = await listingEditorActors(database, "https://doodlefleet.example.test", randomBytes(36).toString("base64url"));
     const now = () => new Date("2026-12-03T12:00:00Z"), fixture = await readyOrderReadinessCatalogue({ database: database.prisma, actor: owner, workspaceId: workspace.id, store: renderFixtureStorage(), now }, shopA.id);
     const service = fixture.readinessService, orderId = fixture.order.order.id, nursery = (data) => data.lines.find((line) => line.transactionId === readinessFixtureIds.nurseryTransaction);
     let data = await service.get(owner, workspace.id, orderId);

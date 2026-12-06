@@ -13,7 +13,7 @@ import { receiptPrivateSentinels } from "./helpers/etsy-receipt-fixtures";
 import { setFixtureTransactions } from "./helpers/transactions-runtime";
 
 register(new URL("./helpers/transactions-runtime-loader.mjs", import.meta.url));
-const baseURL = "https://peppypress.example.test";
+const baseURL = "https://doodlefleet.example.test";
 const gbp = (view: TransactionOrder) => { const result = view.contribution.currencies.find((row) => row.currency === "GBP"); assert.ok(result); return result; };
 
 test("PP038 reconciles genuine order income, actual charges and later remedies without duplicated financial effects", { timeout: 240_000 }, async (t) => {

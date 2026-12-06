@@ -96,7 +96,7 @@ test("a partial line charge is not added to a whole-order forecast as though the
 });
 
 
-test("PP039 payouts and PeppyPress service charges never change merchant order contribution", () => {
+test("PP039 payouts and DoodleFleet service charges never change merchant order contribution", () => {
   const merchant = calculateTransactionContribution(actualSale());
   const separate = [part("payout_in", 2100), part("payout_out", 500), part("peppypress_service_charge", 900)];
   assert.deepEqual(calculateTransactionContribution([...actualSale(), ...separate]), merchant);

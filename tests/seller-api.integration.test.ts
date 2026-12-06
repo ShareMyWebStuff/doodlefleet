@@ -3,7 +3,7 @@ import { randomBytes } from "node:crypto";
 import { register } from "node:module";
 import { after, before, describe, it } from "node:test";
 
-import { createPeppyPressAuth, type AuthEmail } from "../lib/auth/config";
+import { createDoodleFleetAuth, type AuthEmail } from "../lib/auth/config";
 import { getDatabase } from "../lib/db";
 import type { ResourceName } from "../lib/data/resources";
 import { createTestDatabase, type TestDatabase } from "./helpers/database";
@@ -42,7 +42,7 @@ describe("Seller APIs resolve personal workspaces from authenticated sessions", 
       AUTH_TRUST_RAILWAY_PROXY: "false",
     });
     const emails: AuthEmail[] = [];
-    const auth = createPeppyPressAuth({
+    const auth = createDoodleFleetAuth({
       database: database.prisma,
       baseURL,
       secret,

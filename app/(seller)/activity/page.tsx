@@ -4,7 +4,7 @@ import { getDatabase } from "@/lib/db";
 import { getGovernanceService } from "@/lib/governance/runtime";
 import { listAccessibleWorkspaces } from "@/lib/workspaces/access";
 import { requireWorkspacePageSession } from "@/lib/workspaces/pages";
-export const metadata = { title: "Activity and retention | PeppyPress", robots: { index: false, follow: false } };
+export const metadata = { title: "Activity and retention | DoodleFleet", robots: { index: false, follow: false } };
 async function Entry() {
   const { user } = await requireWorkspacePageSession();
   const permitted = await getGovernanceService().navigation(user);

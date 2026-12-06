@@ -7,7 +7,7 @@ import { getSceneService } from "@/lib/scenes/runtime";
 import { WorkspaceAccessError } from "@/lib/workspaces/access";
 import { requireWorkspacePageSession } from "@/lib/workspaces/pages";
 
-export const metadata = { title: "Review scene image | PeppyPress", robots: { index: false, follow: false } };
+export const metadata = { title: "Review scene image | DoodleFleet", robots: { index: false, follow: false } };
 type Props = { params: Promise<{ workspaceId: string; batchId: string; revisionId: string }> };
 async function Review({ params }: Props) {
   const { user } = await requireWorkspacePageSession(); const { workspaceId, batchId, revisionId } = await params;

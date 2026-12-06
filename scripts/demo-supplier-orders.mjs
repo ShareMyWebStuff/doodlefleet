@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 /** Full local receipt/proof/credential path; no real supplier order or charge. */
 export async function main(args = process.argv.slice(2)) {
   if (args.length > 1 || args.some((argument) => argument !== "--smoke")) { console.error("Usage: npm run demo:supplier-orders -- [--smoke]"); process.exitCode = 1; return; }
-  if (resolve(process.cwd()) !== resolve(fileURLToPath(new URL("..", import.meta.url)))) { console.error("Run this fixture from the PeppyPress repository root."); process.exitCode = 1; return; }
+  if (resolve(process.cwd()) !== resolve(fileURLToPath(new URL("..", import.meta.url)))) { console.error("Run this fixture from the DoodleFleet repository root."); process.exitCode = 1; return; }
   let database; const originalFetch = globalThis.fetch;
   try {
     globalThis.fetch = async () => { throw new Error("Live network calls are disabled in the supplier-order fixture."); };
@@ -15,7 +15,7 @@ export async function main(args = process.argv.slice(2)) {
     ]);
     console.log("Preparing disposable supplier-order fixtures. Live PrintShrimp, Etsy, R2 and payment calls are disabled.");
     database = await createTestDatabase();
-    const { owner, workspace, shopA } = await listingEditorActors(database, "https://peppypress.example.test", randomBytes(36).toString("base64url"));
+    const { owner, workspace, shopA } = await listingEditorActors(database, "https://doodlefleet.example.test", randomBytes(36).toString("base64url"));
     let instant = new Date("2026-12-03T12:00:00Z"); const now = () => new Date(instant), fixture = await readySupplierOrderCatalogue({ database: database.prisma, actor: owner, workspaceId: workspace.id, store: renderFixtureStorage(), now }, shopA.id), service = fixture.supplierOrders, target = fixture.current;
     async function review(orderId) { return service.review(owner, workspace.id, orderId); }
     async function confirm(orderId) { const current = await review(orderId); return service.confirm(owner, workspace.id, orderId, { fingerprint: current.fingerprint, confirmed: true, requestKey: randomUUID() }); }

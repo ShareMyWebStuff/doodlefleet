@@ -11,7 +11,7 @@ import { setFixtureHandoverService } from "./helpers/handover-runtime";
 import type { ListingEditorIdentity } from "./helpers/listing-editor-fixtures";
 
 register(new URL("./helpers/handover-runtime-loader.mjs", import.meta.url));
-const baseURL = "https://peppypress.example.test";
+const baseURL = "https://doodlefleet.example.test";
 const denied = (error: unknown) => error instanceof Error && "status" in error && [400, 403, 404, 409, 410].includes(Number(error.status));
 function closureInput(preview: HandoverPreview, ownerId: string) {
   return { previewFingerprint: preview.fingerprint, dispositions: preview.items.map((item) => ({ kind: item.kind, id: item.id, ownerId, disposition: "Transferred to the merchant owner for retained follow-up after service closure." })), connectionIds: preview.connections.map((connection) => connection.id), memberIds: preview.members.map((member) => member.id), confirmed: true, requestKey: randomUUID() };
@@ -47,6 +47,7 @@ test("PP043 selected exact-version handover, recipient download and recoverable 
     const response = await downloadRoute.GET(downloadRequest(owner, token)); assert.equal(response.status, 200); assert.match(response.headers.get("content-type") ?? "", /gzip/u); assert.match(response.headers.get("cache-control") ?? "", /private|no-store/u);
     const bytes = Buffer.from(await response.arrayBuffer()); assert.equal(handoverFileChecksum(bytes), handover.sha256);
     const archive = readHandoverArchive(bytes), manifest = JSON.parse(archive.get("manifest.json")!.toString("utf8")) as HandoverManifest;
+    assert.equal(manifest.format, "doodlefleet-handover-v1");
     assert.equal(manifest.workspaceId, workspace.id); assert.equal(manifest.recipientId, owner.id); assert.equal(manifest.handoverId, handover.id);
     assert.deepEqual(new Set(archive.keys()), new Set(["manifest.json", ...manifest.files.map((file) => file.path)]));
     for (const file of manifest.files) { const content = archive.get(file.path); assert.ok(content); assert.equal(content.length, file.byteSize); assert.equal(handoverFileChecksum(content), file.sha256); }

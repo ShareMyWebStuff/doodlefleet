@@ -12,8 +12,8 @@ import { createTestDatabase } from "./helpers/database";
 import { restoreFixtures } from "./helpers/restore-fixtures";
 
 test("PP043 restores a saved private backup into an isolated database and identifies exact missing or corrupt master versions", { timeout: 240_000 }, async (t) => {
-  const source = await createTestDatabase(), target = await createTestDatabase(), directory = await mkdtemp(join(tmpdir(), "peppypress-restore-"));
-  t.after(async () => { await target.close(); await source.close(); const actual = await realpath(directory); if (dirname(resolve(actual)) !== resolve(tmpdir()) || !basename(actual).startsWith("peppypress-restore-")) throw new Error("Refusing unexpected restore fixture cleanup."); await rm(actual, { recursive: true, force: true }); });
+  const source = await createTestDatabase(), target = await createTestDatabase(), directory = await mkdtemp(join(tmpdir(), "doodlefleet-restore-"));
+  t.after(async () => { await target.close(); await source.close(); const actual = await realpath(directory); if (dirname(resolve(actual)) !== resolve(tmpdir()) || !basename(actual).startsWith("doodlefleet-restore-")) throw new Error("Refusing unexpected restore fixture cleanup."); await rm(actual, { recursive: true, force: true }); });
   const fixture = await restoreFixtures(source), { owner, workspace } = fixture;
   const restore = createRestoreService({ database: source.prisma, storage: fixture.store.storage, sourceDatabaseUrl: source.connectionString });
   const backupDirectory = join(directory, "saved-backup"), targetStorageDirectory = join(directory, "isolated-files");
@@ -21,6 +21,7 @@ test("PP043 restores a saved private backup into an isolated database and identi
   const input = { directory: backupDirectory, targetDatabaseUrl: target.connectionString, targetStorageDirectory };
 
   await t.test("the manifest is saved before restore and distinguishes full database counts from selected-workspace masters", async () => {
+    assert.equal(saved.manifest.format, "doodlefleet-private-backup-v1");
     assert.equal(saved.manifest.artworkVersionCount, 2); assert.equal(saved.manifest.files.length, 2);
     assert.ok(saved.manifest.files.every((file) => file.objectKey.startsWith(`artwork-versions/${workspace.id}/`)));
     assert.ok(!saved.manifest.files.some((file) => file.versionId === fixture.otherVersion.id));

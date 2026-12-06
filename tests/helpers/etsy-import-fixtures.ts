@@ -24,7 +24,7 @@ export async function etsyImportConnectionFixture(input: {
   baseURL?: string; externalShopId?: string; externalShopName?: string;
   now?: () => Date; rows: EtsyFixtureListing[];
 }) {
-  const baseURL = input.baseURL ?? "https://peppypress.example.test";
+  const baseURL = input.baseURL ?? "https://doodlefleet.example.test";
   const externalShopId = input.externalShopId ?? "10101", externalShopName = input.externalShopName ?? "CosyHousePrints";
   const identity = { userId: "424242", shopId: externalShopId, shopName: externalShopName };
   const configuration: EtsyConfiguration = {

@@ -54,7 +54,7 @@ export function createEnquiryPostHandler(options: {
   return async (request: Request): Promise<Response> => {
     try {
       if (request.headers.get("origin") !== options.origin) {
-        throw new EnquiryRequestError(403, "Please send this enquiry from the PeppyPress website.");
+        throw new EnquiryRequestError(403, "Please send this enquiry from the DoodleFleet website.");
       }
       const input = await readBody(request);
       await options.submit(input, request.headers);

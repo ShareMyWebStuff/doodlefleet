@@ -134,7 +134,7 @@ export function createOperationalAlertService(configuration: { database: PrismaC
         const href = `/workspaces/${candidate.workspaceId}/alerts/${delivery.alertId}`;
         let sent: "sent" | "failed" | "unknown" = "failed";
         if (configuration.notificationAdapter) {
-          try { sent = (await configuration.notificationAdapter.send({ idempotencyKey: `operational-alert:${delivery.id}`, recipient: { id: eligible.person.id, email: eligible.person.email }, workspaceId: candidate.workspaceId, alertId: delivery.alertId, type: delivery.alert.type as AlertType, subject: `PeppyPress: ${ALERT_LABELS[delivery.alert.type as AlertType]}`, text: `An operational issue needs attention. Sign in to review the protected record and its next safe action. ${configuration.baseURL ? new URL(href, configuration.baseURL).href : href}`, href })).outcome; }
+          try { sent = (await configuration.notificationAdapter.send({ idempotencyKey: `operational-alert:${delivery.id}`, recipient: { id: eligible.person.id, email: eligible.person.email }, workspaceId: candidate.workspaceId, alertId: delivery.alertId, type: delivery.alert.type as AlertType, subject: `DoodleFleet: ${ALERT_LABELS[delivery.alert.type as AlertType]}`, text: `An operational issue needs attention. Sign in to review the protected record and its next safe action. ${configuration.baseURL ? new URL(href, configuration.baseURL).href : href}`, href })).outcome; }
           catch { sent = "unknown"; }
         }
         if (!["sent", "failed", "unknown"].includes(sent)) sent = "unknown";

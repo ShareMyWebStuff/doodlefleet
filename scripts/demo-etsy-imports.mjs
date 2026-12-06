@@ -10,7 +10,7 @@ export async function main(args = process.argv.slice(2)) {
   }
   const root = resolve(fileURLToPath(new URL("..", import.meta.url)));
   if (resolve(process.cwd()) !== root) {
-    console.error("Run the Etsy import fixture from the PeppyPress repository root."); process.exitCode = 1; return;
+    console.error("Run the Etsy import fixture from the DoodleFleet repository root."); process.exitCode = 1; return;
   }
   let database;
   const originalFetch = globalThis.fetch;
@@ -22,7 +22,7 @@ export async function main(args = process.argv.slice(2)) {
     console.log("Preparing a disposable local Etsy import. Existing DATABASE_URL and live provider credentials are not used.");
     globalThis.fetch = async () => { throw new Error("Live network calls are disabled in the disposable Etsy import fixture."); };
     database = await createTestDatabase();
-    const baseURL = "https://peppypress.example.test";
+    const baseURL = "https://doodlefleet.example.test";
     const actors = await listingEditorActors(database, baseURL, randomBytes(36).toString("base64url"));
     const { owner, stranger, workspace, shopA } = actors;
     const context = { database: database.prisma, store: renderFixtureStorage(), actor: owner, workspaceId: workspace.id };

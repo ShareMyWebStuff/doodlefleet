@@ -5,7 +5,7 @@ import { ETSY_SCOPES, type EtsyConfiguration } from "../lib/etsy/config";
 import { createEtsyProvider, EtsyProviderError } from "../lib/etsy/provider";
 import { createEtsyImportProvider, ETSY_IMPORT_STATES } from "../lib/etsy/import-provider";
 
-function configuration(): EtsyConfiguration { return { clientId: "import-fixture-key", sharedSecret: "import-fixture-shared-secret", encryptionKey: randomBytes(32).toString("base64"), redirectUri: "https://peppypress.example.test/api/etsy/callback", deployment: { accessLevel: "commercial", approvalReference: "Read-only import fixture approval", approvedAt: "2026-11-20", approvedScopes: ["shops_r", "listings_r"], allowedUserIds: [], allowedEtsyUserIds: [] } }; }
+function configuration(): EtsyConfiguration { return { clientId: "import-fixture-key", sharedSecret: "import-fixture-shared-secret", encryptionKey: randomBytes(32).toString("base64"), redirectUri: "https://doodlefleet.example.test/api/etsy/callback", deployment: { accessLevel: "commercial", approvalReference: "Read-only import fixture approval", approvedAt: "2026-11-20", approvedScopes: ["shops_r", "listings_r"], allowedUserIds: [], allowedEtsyUserIds: [] } }; }
 const token = "424242.private-import-access-token";
 function listing(listingId: number, state = "active") { return { listing_id: listingId, shop_id: 10101, title: "Kingfisher " + listingId, state, type: "physical", description: "Original Etsy wording", tags: ["Kingfisher"] }; }
 function product(productId: number, sku: string) { return { product_id: productId, sku, is_deleted: false, property_values: [{ property_name: "Size", values: ["A4"] }], offerings: [{ offering_id: productId + 1_000_000 }] }; }

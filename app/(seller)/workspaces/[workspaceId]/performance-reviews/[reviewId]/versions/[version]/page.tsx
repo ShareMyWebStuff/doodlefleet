@@ -7,7 +7,7 @@ import { PerformanceReviewError } from "@/lib/performance-reviews/workflow-polic
 import { PerformanceMetricsError } from "@/lib/performance-reviews/policy";
 import { requireWorkspacePageSession } from "@/lib/workspaces/pages";
 import { WorkspaceAccessError } from "@/lib/workspaces/access";
-export const metadata = { title: "Monthly performance report | PeppyPress", robots: { index: false, follow: false } };
+export const metadata = { title: "Monthly performance report | DoodleFleet", robots: { index: false, follow: false } };
 type Props = { params: Promise<{ workspaceId: string; reviewId: string; version: string }> };
 async function Review({ params }: Props) {
   const { user } = await requireWorkspacePageSession(), { workspaceId, reviewId, version } = await params;

@@ -7,7 +7,7 @@ import { AcceptInvitationForm } from "@/components/auth/accept-invitation-form";
 import { getInvitationService } from "@/lib/workspaces/runtime";
 import { SignOutButton } from "@/components/sign-out-button";
 
-export const metadata = { title: "Workspace invitation | PeppyPress", robots: { index: false, follow: false }, referrer: "no-referrer" as const };
+export const metadata = { title: "Workspace invitation | DoodleFleet", robots: { index: false, follow: false }, referrer: "no-referrer" as const };
 
 async function Invitation({ params }: { params: Promise<{ token: string }> }) {
   const { token } = await params;

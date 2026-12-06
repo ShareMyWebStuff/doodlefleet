@@ -15,7 +15,7 @@ import { setFixtureListingLibraryService } from "./helpers/listing-editor-runtim
 import { renderFixtureStorage } from "./helpers/render-storage";
 
 register(new URL("./helpers/listing-profile-runtime-loader.mjs", import.meta.url));
-const baseURL = "https://peppypress.example.test";
+const baseURL = "https://doodlefleet.example.test";
 const serial = (value: unknown) => JSON.parse(JSON.stringify(value));
 function applicationFields(preview: ListingProfilePreview, fields: string[], changes: Record<string, unknown> = {}) {
   return { versionId: preview.version.id, expectedEditorVersion: preview.editorVersion, expectedTitleVersion: preview.listing.titleVersion, previewFingerprint: preview.fingerprint, fields, requestKey: randomUUID(), ...changes };

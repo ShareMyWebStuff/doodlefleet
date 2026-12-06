@@ -3,7 +3,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { portfolioWorkspaceChoices } from "@/lib/portfolio/pages";
 import { requireWorkspacePageSession } from "@/lib/workspaces/pages";
-export const metadata = { title: "Portfolio examples | PeppyPress", robots: { index: false, follow: false } };
+export const metadata = { title: "Portfolio examples | DoodleFleet", robots: { index: false, follow: false } };
 async function Entry() {
   const { user } = await requireWorkspacePageSession(), workspaces = await portfolioWorkspaceChoices(user);
   const chosen = workspaces.find((workspace) => workspace.role === "owner") ?? workspaces[0];

@@ -108,7 +108,7 @@ export function SignInForm({ googleEnabled }: { googleEnabled: boolean }) {
         return;
       }
     } catch {
-      setError("We could not reach PeppyPress. Please try again.");
+      setError("We could not reach DoodleFleet. Please try again.");
     }
     setBusy(false);
   }
@@ -157,7 +157,7 @@ export function SignUpForm({ googleEnabled }: { googleEnabled: boolean }) {
         return;
       }
     } catch {
-      setError("We could not reach PeppyPress. Please try again.");
+      setError("We could not reach DoodleFleet. Please try again.");
     }
     setBusy(false);
   }
@@ -200,7 +200,7 @@ export function ForgotPasswordForm() {
       if (result.error) setError(errorMessage(result.error, "We could not process this request. Please try again later."));
       else setSent(true);
     } catch {
-      setError("We could not reach PeppyPress. Please try again.");
+      setError("We could not reach DoodleFleet. Please try again.");
     }
     setBusy(false);
   }
@@ -245,7 +245,7 @@ export function ResetPasswordForm() {
         return;
       }
     } catch {
-      setError("We could not reach PeppyPress. Please try again.");
+      setError("We could not reach DoodleFleet. Please try again.");
     }
     setBusy(false);
   }
@@ -290,7 +290,7 @@ export function VerifyEmailForm() {
       if (result.error) setError(errorMessage(result.error, "We could not process this request. Please try again later."));
       else setSent(true);
     } catch {
-      setError("We could not reach PeppyPress. Please try again.");
+      setError("We could not reach DoodleFleet. Please try again.");
     }
     setBusy(false);
   }

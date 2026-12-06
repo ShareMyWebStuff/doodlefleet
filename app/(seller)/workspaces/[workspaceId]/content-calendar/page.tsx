@@ -6,7 +6,7 @@ import { requireWorkspacePageSession } from "@/lib/workspaces/pages";
 import { getDatabase } from "@/lib/db";
 import { listAccessibleWorkspaces } from "@/lib/workspaces/access";
 import { ContentCalendar } from "@/components/content-calendar/presentation";
-export const metadata = { title: "Content calendar | PeppyPress", robots: { index: false, follow: false } };
+export const metadata = { title: "Content calendar | DoodleFleet", robots: { index: false, follow: false } };
 type Props = { params: Promise<{ workspaceId: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> };
 async function CalendarPageContent({ params }: Props) {
   const { user } = await requireWorkspacePageSession(); const { workspaceId } = await params;

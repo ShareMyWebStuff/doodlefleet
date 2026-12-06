@@ -7,7 +7,7 @@ export const TRANSACTION_REPORT_TIME_ZONE = "Europe/London";
 export const TRANSACTION_REPORT_GROUPS = ["merchant_trading", "payout_movements", "service_charges", "service_payments"] as const;
 export type TransactionReportGroup = typeof TRANSACTION_REPORT_GROUPS[number];
 export const TRANSACTION_REPORT_GROUP_LABELS: Record<TransactionReportGroup, string> = {
-  merchant_trading: "Merchant trading", payout_movements: "Payout movements", service_charges: "PeppyPress service charges", service_payments: "Service invoice payments (settlement)",
+  merchant_trading: "Merchant trading", payout_movements: "Payout movements", service_charges: "DoodleFleet service charges", service_payments: "Service invoice payments (settlement)",
 };
 export type TransactionReportFilters = TransactionFilters & { startDate: string; endDate: string; group: TransactionReportGroup | ""; cutoff?: string };
 export type TransactionReportRange = { startDate: string; endDate: string; timeZone: string; startAt: string; endAtExclusive: string };
@@ -117,6 +117,6 @@ function csvText(value: unknown) { let text = value === null || value === undefi
  * exceptions retain their amounts plus an explicit inclusion flag. */
 export function reportCsv(report: Pick<TransactionReport, "rows" | "range">) {
   const header = ["transaction_date", "reporting_date", "reporting_time_zone", "period_start", "period_end", "shop", "shop_id", "category", "entry_type", "signed_amount", "currency", "status", "included_in_confirmed_total", "source", "stable_reference", "order_reference", "order_id", "line_reference", "line_id", "exception_reference", "exception_or_exclusion_reason", "entry_id", "row_id", "description"];
-  const lines = report.rows.map((row) => [row.transactionDate, row.reportDate, report.range.timeZone, report.range.startDate, report.range.endDate, row.shopName, row.shopId, TRANSACTION_REPORT_GROUP_LABELS[row.group], row.category, formatSignedAmount(row.signedAmountMinor, row.divisor), row.currency, row.status, row.includedInConfirmedTotal ? "yes" : "no", row.source, row.reference, row.orderReference, row.orderId, row.sku, row.lineId, row.exceptionReference, row.exclusionReason, row.entryId, row.id, row.description].map((value, index) => index === 9 ? `"${value}"` : csvText(value)).join(","));
+  const lines = report.rows.map((row) => [row.transactionDate, row.reportDate, report.range.timeZone, report.range.startDate, report.range.endDate, row.shopName, row.shopId, TRANSACTION_REPORT_GROUP_LABELS[row.group], row.category.replace(/^peppypress(?=_|$)/u, "doodlefleet"), formatSignedAmount(row.signedAmountMinor, row.divisor), row.currency, row.status, row.includedInConfirmedTotal ? "yes" : "no", row.source.replace(/^peppypress(?=_|$)/u, "doodlefleet"), row.reference, row.orderReference, row.orderId, row.sku, row.lineId, row.exceptionReference, row.exclusionReason, row.entryId, row.id, row.description].map((value, index) => index === 9 ? `"${value}"` : csvText(value)).join(","));
   return `\uFEFF${header.map(csvText).join(",")}\r\n${lines.join("\r\n")}${lines.length ? "\r\n" : ""}`;
 }

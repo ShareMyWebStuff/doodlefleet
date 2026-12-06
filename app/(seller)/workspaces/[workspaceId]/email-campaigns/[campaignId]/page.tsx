@@ -4,7 +4,7 @@ import { EmailCampaignPage } from "@/components/marketing-email/presentation";
 import { getMarketingEmailService } from "@/lib/marketing-email/runtime";
 import { WorkspaceAccessError } from "@/lib/workspaces/access";
 import { requireWorkspacePageSession } from "@/lib/workspaces/pages";
-export const metadata = { title: "Email review and delivery | PeppyPress", robots: { index: false, follow: false } };
+export const metadata = { title: "Email review and delivery | DoodleFleet", robots: { index: false, follow: false } };
 type Props = { params: Promise<{ workspaceId: string; campaignId: string }>; searchParams: Promise<{ revision?: string | string[] }> };
 async function Content({ params, searchParams }: Props) {
   const { user } = await requireWorkspacePageSession(); const { workspaceId, campaignId } = await params; const query = await searchParams;

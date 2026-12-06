@@ -4,7 +4,7 @@ import { FallbackPageShell } from "@/components/supplier-fallback/page-shell";
 import { requireWorkspacePageSession } from "@/lib/workspaces/pages";
 import { supplierPageData } from "@/lib/suppliers/pages";
 import { getSupplierFallbackService } from "@/lib/supplier-fallback/runtime";
-export const metadata = { title: "Candidate assessment | PeppyPress", robots: { index: false, follow: false } };
+export const metadata = { title: "Candidate assessment | DoodleFleet", robots: { index: false, follow: false } };
 type Props = { params: Promise<{ workspaceId: string; assessmentId: string }> };
 async function Content({ params }: Props) {
   const { user } = await requireWorkspacePageSession(); const { workspaceId, assessmentId } = await params;

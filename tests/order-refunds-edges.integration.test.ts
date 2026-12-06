@@ -20,7 +20,7 @@ import { etsyReceiptConnectionFixture, etsyRawReceipt, etsyRawTransaction } from
 const denied = (status: number) => (error: unknown) => error instanceof WorkspaceAccessError && error.status === status;
 test("PP037 exact refund financial guards preserve original payments, concurrent reservations and unattributed receipt evidence", { timeout: 180_000 }, async (t) => {
   const database = await createTestDatabase(); t.after(() => database.close());
-  const actors = await listingEditorActors(database, "https://peppypress.example.test", randomBytes(48).toString("hex")), { owner, operator, reviewer, stranger, workspace, shopB } = actors;
+  const actors = await listingEditorActors(database, "https://doodlefleet.example.test", randomBytes(48).toString("hex")), { owner, operator, reviewer, stranger, workspace, shopB } = actors;
   let instant = new Date("2026-12-03T12:00:00Z"); const now = () => new Date(instant), wid = workspace.id;
   const linked = await etsyImportConnectionFixture({ database: database.prisma, actor: owner, workspaceId: wid, shopId: shopB.id, now, rows: [] }), connection = await etsyReceiptConnectionFixture({ database: database.prisma, actor: owner, workspaceId: wid, shopId: shopB.id, now }, linked, []);
   const receipts = createEtsyReceiptService({ database: database.prisma, checkConnection: (...args) => connection.connection.assertReceiptReadAllowed(...args), now, scheduleEnabled: false }), worker = createEtsyReceiptWorker({ database: database.prisma, withSession: connection.withSession, checkConnection: (...args) => connection.connection.assertReceiptReadAllowed(...args), now, scheduleEnabled: false, maxAttempts: 1, retryDelayMs: 0 });
@@ -40,7 +40,7 @@ test("PP037 exact refund financial guards preserve original payments, concurrent
     const receipt = await ingest(raw); return { raw, receipt, orderId: receipt.orderId, line: receipt.transactions[0] };
   }
   async function draft(orderId: string, amountMinor: number, actor: WorkspaceActor = owner) {
-    const before = await refunds.detail(actor, wid, orderId), result = await refunds.save(actor, wid, orderId, { expectedRevision: 0, amountMinor, currency: "GBP", lines: [{ lineId: before.lines[0].id, quantity: 1 }], reason: "Exact fixture partial refund; no money moves through PeppyPress.", requestKey: randomUUID() });
+    const before = await refunds.detail(actor, wid, orderId), result = await refunds.save(actor, wid, orderId, { expectedRevision: 0, amountMinor, currency: "GBP", lines: [{ lineId: before.lines[0].id, quantity: 1 }], reason: "Exact fixture partial refund; no money moves through DoodleFleet.", requestKey: randomUUID() });
     const row = result.refunds.find((item) => !before.refunds.some((old) => old.id === item.id))!; return { row, revision: row.revisions[0] };
   }
   async function request(orderId: string, refundId: string, revision: number, actor: WorkspaceActor = owner) {
@@ -117,7 +117,7 @@ test("PP037 exact refund financial guards preserve original payments, concurrent
   await t.test("an already-completed historical Etsy refund can be explicitly referenced without fabricating retrospective approval", async () => {
     const target = await sale(); instant = new Date(instant.getTime() + 10_000);
     const raw = { ...target.raw, refunds: [{ amount: { amount: "1000", divisor: 100, currency_code: "GBP" }, created_timestamp: 1796299200, status: "refunded" }], updated_timestamp: Math.floor(instant.getTime() / 1000), update_timestamp: Math.floor(instant.getTime() / 1000) }; await ingest(raw);
-    const input = { amountMinor: 1000, currency: "GBP", lines: [{ lineId: target.line.id, quantity: 1 }], reason: "This refund already happened outside PeppyPress before its local remedy workflow.", channel: "etsy_manual", externalReference: "HISTORICAL-ORIGINAL-ETSY-REFERENCE", outcome: "confirmed", completedAt: now().toISOString(), evidence: "Owner inspected the actual prior external reference and amount. This attests to an existing fact, not a new payment or retrospective approval.", confirmed: true, requestKey: randomUUID() };
+    const input = { amountMinor: 1000, currency: "GBP", lines: [{ lineId: target.line.id, quantity: 1 }], reason: "This refund already happened outside DoodleFleet before its local remedy workflow.", channel: "etsy_manual", externalReference: "HISTORICAL-ORIGINAL-ETSY-REFERENCE", outcome: "confirmed", completedAt: now().toISOString(), evidence: "Owner inspected the actual prior external reference and amount. This attests to an existing fact, not a new payment or retrospective approval.", confirmed: true, requestKey: randomUUID() };
     await assert.rejects(refunds.recordExternalFact(operator, wid, target.orderId, input), denied(403));
     await Promise.all([refunds.recordExternalFact(owner, wid, target.orderId, input), refunds.recordExternalFact(owner, wid, target.orderId, input)]);
     let view = await refunds.detail(owner, wid, target.orderId); assert.equal(view.refunds.length, 1); const revision = view.refunds[0].revisions[0]; assert.equal(revision.snapshot.externalRecordOnly, true); assert.equal(revision.approval, null); assert.equal(view.balance.refundedMinor, 1000); assert.equal(view.balance.externalUnmatchedMinor, 1000); assert.ok(view.balance.blockers.length);

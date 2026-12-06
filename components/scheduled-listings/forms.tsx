@@ -26,7 +26,7 @@ function TimingFields({ value, onChange }: { value: Timing; onChange: (value: Ti
 export function ScheduleChanges({ schedule }: { schedule: ScheduledUpdateRecord }) {
   return <dl className="mt-4 space-y-5">{schedule.changes.map((change) => <div key={change.fieldKey} className="min-w-0 rounded-lg border p-4">
     <dt className="font-semibold [overflow-wrap:anywhere]">{change.fieldKey}</dt>
-    <dd className="mt-3 grid min-w-0 gap-4 sm:grid-cols-2"><div className="min-w-0"><p className="text-xs font-semibold">Etsy at review</p><p className="mt-2 whitespace-pre-wrap text-sm [overflow-wrap:anywhere]">{display(change.before)}</p></div><div className="min-w-0"><p className="text-xs font-semibold">Approved PeppyPress value</p><p className="mt-2 whitespace-pre-wrap text-sm [overflow-wrap:anywhere]">{display(change.after)}</p></div></dd>
+    <dd className="mt-3 grid min-w-0 gap-4 sm:grid-cols-2"><div className="min-w-0"><p className="text-xs font-semibold">Etsy at review</p><p className="mt-2 whitespace-pre-wrap text-sm [overflow-wrap:anywhere]">{display(change.before)}</p></div><div className="min-w-0"><p className="text-xs font-semibold">Approved DoodleFleet value</p><p className="mt-2 whitespace-pre-wrap text-sm [overflow-wrap:anywhere]">{display(change.after)}</p></div></dd>
   </div>)}</dl>;
 }
 function display(value: unknown) { if (Array.isArray(value)) return value.join(", "); if (value === null) return "Not recorded"; if (typeof value === "object") return JSON.stringify(value); return String(value); }

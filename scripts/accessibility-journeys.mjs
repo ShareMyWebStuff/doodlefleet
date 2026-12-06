@@ -17,7 +17,7 @@ const args = process.argv.slice(2);
 if (args.some((arg) => arg !== "--smoke") || args.length > 1) throw new Error("Usage: npm run verify:journeys -- [--smoke]");
 const root = process.cwd();
 await access(join(root, ".next", "BUILD_ID"));
-const artifacts = await mkdtemp(join(tmpdir(), "peppypress-accessible-journeys-"));
+const artifacts = await mkdtemp(join(tmpdir(), "doodlefleet-accessible-journeys-"));
 const report = { checks: [], screenshots: [], viewport: [], focus: [], announcements: [], accessibility: [], actionTargets: [], browserErrors: [], postRequests: [], externalRequests: [], manualChecks: ["NVDA/JAWS or VoiceOver spoken announcements and reading order", "High-contrast/forced-colours and text zoom", "Touchscreen and magnification behaviour"] };
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 let cdp, publicBaseURL = "", database, nextProcess, browserProcess, assetServer, profile, currentStep = "Preparing isolated fixture";
@@ -241,7 +241,7 @@ async function shellChecks(width, workspaceName) {
   const shell = await cdp.run((workspaceName) => {
     const header = document.querySelector("[data-seller-header]"), box = header.getBoundingClientRect();
     const active = header.querySelector('select[aria-label="Switch workspace"]')?.selectedOptions[0] ?? header.querySelector("[data-active-workspace]");
-    return { height: box.height, width: box.width, workspace: active?.textContent.includes(workspaceName), footer: document.querySelector("footer")?.textContent.includes("PeppyPress"), desktopNavInHeader: Boolean(header.querySelector('[aria-label="Seller navigation"]')) };
+    return { height: box.height, width: box.width, workspace: active?.textContent.includes(workspaceName), footer: document.querySelector("footer")?.textContent.includes("DoodleFleet"), desktopNavInHeader: Boolean(header.querySelector('[aria-label="Seller navigation"]')) };
   }, workspaceName);
   assert.ok(shell.workspace && shell.footer, "The shell names its active workspace and preserves the seller footer");
   if (width === 1280) assert.ok(shell.height <= 80 && !shell.desktopNavInHeader, "Desktop header occupies a single compact row above the sidebar");
@@ -618,7 +618,7 @@ try {
     await cdp.navigate(publicBaseURL + "/");
     currentStep = "Public site shell remains separate";
     assert.ok(await cdp.run(() => Boolean(document.querySelector("header.public-header")) && !document.querySelector("[data-seller-header],[data-seller-sidebar]")), "The public site retains its own header and navigation");
-    await target('header.public-header a[aria-label="PeppyPress home"]', "Public PeppyPress home link");
+    await target('header.public-header a[aria-label="DoodleFleet home"]', "Public DoodleFleet home link");
     passed(`Public header remains available from the keyboard at ${width} CSS pixels`);
     await firstRunHomeChecks(fixture, width);
     await shopFirstHomeChecks(fixture, width);
@@ -634,7 +634,7 @@ try {
   if (cdp) await cdp.screenshot("journey-failure").catch(() => {});
 } finally {
   await cleanup();
-  assert.equal(dirname(await realpath(artifacts)), await realpath(tmpdir())); assert.ok(basename(artifacts).startsWith("peppypress-accessible-journeys-"));
+  assert.equal(dirname(await realpath(artifacts)), await realpath(tmpdir())); assert.ok(basename(artifacts).startsWith("doodlefleet-accessible-journeys-"));
   report.runtimeCleaned = true; await writeFile(join(artifacts, "report.json"), JSON.stringify(report, null, 2));
   console.log("ACCESSIBILITY_JOURNEYS_REPORT " + join(artifacts, "report.json"));
 }

@@ -4,7 +4,7 @@ import { FallbackPageShell } from "@/components/supplier-fallback/page-shell";
 import { requireWorkspacePageSession } from "@/lib/workspaces/pages";
 import { supplierPageData } from "@/lib/suppliers/pages";
 import { getSupplierFallbackService } from "@/lib/supplier-fallback/runtime";
-export const metadata = { title: "Additional suppliers and sales channels | PeppyPress", robots: { index: false, follow: false } };
+export const metadata = { title: "Additional suppliers and sales channels | DoodleFleet", robots: { index: false, follow: false } };
 type Props = { params: Promise<{ workspaceId: string }> };
 async function Content({ params }: Props) {
   const { user } = await requireWorkspacePageSession(); const { workspaceId } = await params;

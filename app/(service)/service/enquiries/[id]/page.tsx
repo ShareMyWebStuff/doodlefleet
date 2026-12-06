@@ -7,7 +7,7 @@ import { ServiceDeskError } from "@/lib/service-desk/access";
 import { requireIntakePage } from "@/lib/service-desk/pages";
 import { getServiceDeskService } from "@/lib/service-desk/runtime";
 
-export const metadata = { title: "Enquiry | PeppyPress", robots: { index: false, follow: false } };
+export const metadata = { title: "Enquiry | DoodleFleet", robots: { index: false, follow: false } };
 const card = "min-w-0 rounded-xl border bg-card p-5 text-card-foreground sm:p-6";
 const text = "whitespace-pre-wrap [overflow-wrap:anywhere]";
 function timestamp(date: Date) { return <time dateTime={date.toISOString()}>{date.toISOString().replace("T", " ").slice(0, 16)} UTC</time>; }

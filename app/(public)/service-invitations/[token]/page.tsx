@@ -10,7 +10,7 @@ import { ServiceDeskError } from "@/lib/service-desk/access";
 import { getServiceDeskService } from "@/lib/service-desk/runtime";
 
 export const metadata = {
-  title: "Service invitation | PeppyPress", robots: { index: false, follow: false }, referrer: "no-referrer" as const,
+  title: "Service invitation | DoodleFleet", robots: { index: false, follow: false }, referrer: "no-referrer" as const,
 };
 
 async function ServiceInvitation({ params }: { params: Promise<{ token: string }> }) {
@@ -18,9 +18,9 @@ async function ServiceInvitation({ params }: { params: Promise<{ token: string }
   const service = getServiceDeskService();
   const invitation = await service.previewInvitation(token);
   const linkClass = "font-medium text-primary underline underline-offset-4";
-  if (!invitation) return <p role="alert">This invitation is invalid or has been replaced. Contact PeppyPress for a new invitation.</p>;
+  if (!invitation) return <p role="alert">This invitation is invalid or has been replaced. Contact DoodleFleet for a new invitation.</p>;
   if (invitation.status === "accepted") return <div className="space-y-4"><p>This service invitation has already been accepted.</p><Link href="/dashboard" className={linkClass}>Open your Home</Link></div>;
-  if (invitation.status !== "pending") return <p role="alert">This invitation is {invitation.status}. Contact PeppyPress for a new invitation.</p>;
+  if (invitation.status !== "pending") return <p role="alert">This invitation is {invitation.status}. Contact DoodleFleet for a new invitation.</p>;
 
   const session = await getAuth().api.getSession({ headers: await headers(), query: { disableCookieCache: true } });
   const returnQuery = `returnTo=${encodeURIComponent(`/service-invitations/${token}`)}`;
@@ -56,5 +56,5 @@ async function ServiceInvitation({ params }: { params: Promise<{ token: string }
 }
 
 export default function ServiceInvitationPage({ params }: { params: Promise<{ token: string }> }) {
-  return <AuthShell title="Your service invitation" description="Review the proposal and link your PeppyPress workspace when you are ready."><Suspense fallback={<p role="status">Loading service invitation…</p>}><ServiceInvitation params={params} /></Suspense></AuthShell>;
+  return <AuthShell title="Your service invitation" description="Review the proposal and link your DoodleFleet workspace when you are ready."><Suspense fallback={<p role="status">Loading service invitation…</p>}><ServiceInvitation params={params} /></Suspense></AuthShell>;
 }

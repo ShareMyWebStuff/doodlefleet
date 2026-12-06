@@ -6,7 +6,7 @@ import { getSupplierService } from "@/lib/suppliers/runtime";
 import { supplierPageData } from "@/lib/suppliers/pages";
 import { requireWorkspacePageSession } from "@/lib/workspaces/pages";
 
-export const metadata = { title: "Add supplier option | PeppyPress", robots: { index: false, follow: false } };
+export const metadata = { title: "Add supplier option | DoodleFleet", robots: { index: false, follow: false } };
 type Props = { params: Promise<{ workspaceId: string }> };
 async function NewOption({ params }: Props) {
   const { user } = await requireWorkspacePageSession(); const { workspaceId } = await params; const data = await supplierPageData(() => getSupplierService().listOptions(user, workspaceId));

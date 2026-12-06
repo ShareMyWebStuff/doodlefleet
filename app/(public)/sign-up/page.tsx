@@ -5,7 +5,7 @@ import { SignUpForm } from "@/components/auth/auth-forms";
 import { AuthFormLoading, AuthShell } from "@/components/auth/auth-shell";
 import { isGoogleConfigured } from "@/lib/auth";
 
-export const metadata = { title: "Create an account | PeppyPress" };
+export const metadata = { title: "Create an account | DoodleFleet" };
 
 async function SignUpContent() {
   await connection();

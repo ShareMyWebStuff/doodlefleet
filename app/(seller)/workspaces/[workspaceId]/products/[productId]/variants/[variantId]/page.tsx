@@ -11,7 +11,7 @@ import { supplierPageData } from "@/lib/suppliers/pages";
 import { supplierMarket } from "@/lib/suppliers/display";
 import { requireWorkspacePageSession } from "@/lib/workspaces/pages";
 
-export const metadata = { title: "Variant supplier mapping | PeppyPress", robots: { index: false, follow: false } };
+export const metadata = { title: "Variant supplier mapping | DoodleFleet", robots: { index: false, follow: false } };
 type Props = { params: Promise<{ workspaceId: string; productId: string; variantId: string }>; searchParams: Promise<{ market?: string | string[] }> };
 async function Variant({ params, searchParams }: Props) {
   const { user } = await requireWorkspacePageSession(); const { workspaceId, productId, variantId } = await params; const query = await searchParams; if (Array.isArray(query.market)) notFound();

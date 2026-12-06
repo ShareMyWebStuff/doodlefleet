@@ -5,7 +5,7 @@ import { getCatalogueImpactService } from "@/lib/catalogue-impact/runtime";
 import { CatalogueImpactError, IMPACT_SOURCE_KINDS, type ImpactSourceKind } from "@/lib/catalogue-impact/policy";
 import { WorkspaceAccessError } from "@/lib/workspaces/access";
 import { requireWorkspacePageSession } from "@/lib/workspaces/pages";
-export const metadata = { title: "Catalogue change impact | PeppyPress", robots: { index: false, follow: false } };
+export const metadata = { title: "Catalogue change impact | DoodleFleet", robots: { index: false, follow: false } };
 type Props = { params: Promise<{ workspaceId: string }>; searchParams: Promise<{ sourceKind?: string | string[]; sourceId?: string | string[]; operation?: string | string[]; replacementId?: string | string[] }> };
 async function Impact({ params, searchParams }: Props) {
   const { user } = await requireWorkspacePageSession(); const { workspaceId } = await params; const query = await searchParams;

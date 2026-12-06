@@ -6,7 +6,7 @@ import { getPricingService } from "@/lib/pricing/runtime";
 import { collectionPageData } from "@/lib/collections/pages";
 import { requireWorkspacePageSession } from "@/lib/workspaces/pages";
 
-export const metadata = { title: "Mixed-basket contribution | PeppyPress", robots: { index: false, follow: false } };
+export const metadata = { title: "Mixed-basket contribution | DoodleFleet", robots: { index: false, follow: false } };
 type Props = { params: Promise<{ workspaceId: string }> };
 async function Basket({ params }: Props) {
   const { user } = await requireWorkspacePageSession(); const { workspaceId } = await params;

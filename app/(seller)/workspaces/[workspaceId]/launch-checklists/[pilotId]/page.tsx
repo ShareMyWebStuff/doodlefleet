@@ -8,7 +8,7 @@ import { getLaunchChecklistService } from "@/lib/launch-checklists/runtime";
 import { WorkspaceAccessError } from "@/lib/workspaces/access";
 import { requireWorkspacePageSession } from "@/lib/workspaces/pages";
 
-export const metadata = { title: "Pilot launch sign-off | PeppyPress", robots: { index: false, follow: false } };
+export const metadata = { title: "Pilot launch sign-off | DoodleFleet", robots: { index: false, follow: false } };
 type Props = { params: Promise<{ workspaceId: string; pilotId: string }>; searchParams: Promise<{ listingId?: string }> };
 async function Pilot({ params, searchParams }: Props) {
   const { user } = await requireWorkspacePageSession();

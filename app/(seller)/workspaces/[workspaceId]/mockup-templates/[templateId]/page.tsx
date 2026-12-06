@@ -6,7 +6,7 @@ import { artworkLink } from "@/components/artwork/presentation";
 import { getMockupService } from "@/lib/mockups/runtime";
 import { WorkspaceAccessError } from "@/lib/workspaces/access";
 import { requireWorkspacePageSession } from "@/lib/workspaces/pages";
-export const metadata = { title: "Room mockup template | PeppyPress", robots: { index: false, follow: false } };
+export const metadata = { title: "Room mockup template | DoodleFleet", robots: { index: false, follow: false } };
 type Props = { params: Promise<{ workspaceId: string; templateId: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> };
 async function Template({ params, searchParams }: Props) {
   const { user } = await requireWorkspacePageSession(); const { workspaceId, templateId } = await params;

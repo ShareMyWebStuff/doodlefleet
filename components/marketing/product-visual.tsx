@@ -17,7 +17,7 @@ function ArtPrint({
   preload?: boolean;
 }) {
   return (
-    <div className={cn(framed && "rounded-sm border border-[#a77c53] bg-[#c09a73] p-2 shadow-[0_12px_24px_-12px_#24164255] sm:p-2.5", className)}>
+    <div className={cn(framed && "rounded-sm border border-[#a77c53] bg-[#c09a73] p-2 shadow-[0_12px_24px_-12px_#14263d55] sm:p-2.5", className)}>
       <div className={cn(framed && "border border-[#94704f] bg-[#f3e9d9] p-1.5")}>
         <Image src={artwork} width={600} height={780} alt={alt} unoptimized preload={preload} className="block h-auto w-full" />
       </div>
@@ -27,26 +27,26 @@ function ArtPrint({
 
 export function HeroVisual() {
   return (
-    <figure className="relative mx-auto h-[440px] w-full max-w-[590px] overflow-hidden rounded-[2rem] border border-[#d5c8f1] bg-[#eee7ff] sm:h-[520px] lg:h-[540px]">
-      <figcaption className="absolute top-5 left-5 rounded-full bg-white px-3 py-1.5 text-sm font-medium text-[#241642]">
+    <figure className="relative mx-auto h-[440px] w-full max-w-[590px] overflow-hidden rounded-[2rem] border border-[#ccd7dc] bg-[#e6f0ef] sm:h-[520px] lg:h-[540px]">
+      <figcaption className="absolute top-5 left-5 rounded-full bg-[#faf9f6] px-3 py-1.5 text-sm font-medium text-[#14263d]">
         Illustrative example
       </figcaption>
 
       <div className="absolute top-[18%] left-[6%] w-[56%] max-w-[272px] -rotate-[7deg]">
-        <ArtPrint framed preload alt="Sunday Stems botanical art print in a natural wood frame, with terracotta flowers and violet leaves." />
+        <ArtPrint framed preload alt="Sunday Stems botanical art print in a natural wood frame, with tangerine flowers and teal leaves." />
       </div>
 
-      <div className="absolute top-[25%] right-[5%] w-[45%] max-w-[232px] rotate-[3deg] rounded-xl border border-[#e7ddf3] bg-white p-3 text-[#241642] shadow-[0_12px_28px_-18px_#24164266] sm:p-4">
-        <p className="text-sm font-medium text-[#6b5b7e]">Listing notes</p>
+      <div className="absolute top-[25%] right-[5%] w-[45%] max-w-[232px] rotate-[3deg] rounded-xl border border-[#ccd7dc] bg-[#faf9f6] p-3 text-[#14263d] shadow-[0_12px_28px_-18px_#14263d66] sm:p-4">
+        <p className="text-sm font-medium text-[#526477]">Listing notes</p>
         <p className="mt-2 text-base leading-snug font-semibold">Sunday Stems</p>
-        <div className="my-3 h-px bg-[#e7ddf3]" />
-        <ul className="space-y-2 text-sm leading-snug text-[#6b5b7e]">
-          <li className="flex items-start gap-1.5"><Check className="mt-0.5 size-3.5 shrink-0 text-[#6941e8]" aria-hidden="true" />A4 / A3</li>
-          <li className="flex items-start gap-1.5"><Check className="mt-0.5 size-3.5 shrink-0 text-[#6941e8]" aria-hidden="true" />Frame options</li>
+        <div className="my-3 h-px bg-[#ccd7dc]" />
+        <ul className="space-y-2 text-sm leading-snug text-[#526477]">
+          <li className="flex items-start gap-1.5"><Check className="mt-0.5 size-3.5 shrink-0 text-[#007e80]" aria-hidden="true" />A4 / A3</li>
+          <li className="flex items-start gap-1.5"><Check className="mt-0.5 size-3.5 shrink-0 text-[#007e80]" aria-hidden="true" />Frame options</li>
         </ul>
       </div>
 
-      <div className="absolute right-[8%] bottom-[9%] flex w-[72%] max-w-[340px] rotate-[3deg] items-center gap-3 rounded-lg border border-[#b58f68] bg-[#d9b895] p-3 text-[#241642] shadow-[0_14px_24px_-18px_#24164266] sm:gap-4 sm:p-4">
+      <div className="absolute right-[8%] bottom-[9%] flex w-[72%] max-w-[340px] rotate-[3deg] items-center gap-3 rounded-lg border border-[#b58f68] bg-[#d9b895] p-3 text-[#14263d] shadow-[0_14px_24px_-18px_#14263d66] sm:gap-4 sm:p-4">
         <div className="w-12 shrink-0 border border-[#e0cfba] bg-[#fcf6e9] p-1 sm:w-14"><ArtPrint /></div>
         <div className="min-w-0">
           <p className="text-sm font-semibold">Prepared order</p>
@@ -113,7 +113,7 @@ export function ProductJourney() {
             <div className="absolute top-5 right-6 w-[112px] rotate-[10deg] rounded-md border bg-background p-2 shadow-sm">
               <ArtPrint />
             </div>
-            <div className="absolute bottom-6 left-5 w-[79%] -rotate-[5deg] rounded-lg border border-[#b58f68] bg-[#d9b895] p-4 text-[#241642] shadow-sm">
+            <div className="absolute bottom-6 left-5 w-[79%] -rotate-[5deg] rounded-lg border border-[#b58f68] bg-[#d9b895] p-4 text-[#14263d] shadow-sm">
               <div className="flex items-center gap-3"><PackageCheck className="size-6 shrink-0" aria-hidden="true" /><p className="text-sm font-semibold">Order notes</p></div>
               <p className="mt-3 text-sm">A4 · natural frame</p>
               <p className="mt-1 text-sm">Options checked for fulfilment</p>

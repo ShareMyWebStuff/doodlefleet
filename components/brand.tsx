@@ -14,29 +14,20 @@ export function Brand({
     <Link
       href="/"
       onClick={onClick}
-      aria-label="PeppyPress home"
+      aria-label="DoodleFleet home"
       className={cn(
-        "inline-flex w-fit shrink-0 items-center gap-1.5 rounded-lg text-foreground",
+        "inline-flex w-fit shrink-0 items-center rounded-lg bg-[#FAF9F6] px-3 py-2",
         className,
       )}
     >
       <Image
-        src="/peppypress-icon.png"
-        alt=""
-        width={44}
-        height={44}
-        className="size-11 shrink-0"
+        src="/doodlefleet-logo.png"
+        alt="DoodleFleet"
+        width={210}
+        height={42}
+        className="h-auto w-[160px] shrink-0 sm:w-[210px]"
         priority
       />
-      <span
-        className="text-[1.625rem] leading-none font-bold tracking-[-0.055em]"
-        style={{
-          fontFamily:
-            "ui-rounded, 'Arial Rounded MT Bold', var(--font-geist-sans), sans-serif",
-        }}
-      >
-        PeppyPress
-      </span>
     </Link>
   );
 }

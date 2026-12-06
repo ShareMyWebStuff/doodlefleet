@@ -7,7 +7,7 @@ import { getCustomerCaseService } from "@/lib/customer-cases/runtime";
 import { WorkspaceAccessError } from "@/lib/workspaces/access";
 import { requireWorkspacePageSession } from "@/lib/workspaces/pages";
 
-export const metadata = { title: "Authorised customer-case Operators | PeppyPress", robots: { index: false, follow: false } };
+export const metadata = { title: "Authorised customer-case Operators | DoodleFleet", robots: { index: false, follow: false } };
 type Props = { params: Promise<{ workspaceId: string; shopId: string }> };
 async function Access({ params }: Props) {
   const { user } = await requireWorkspacePageSession(), { workspaceId, shopId } = await params;

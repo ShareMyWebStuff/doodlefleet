@@ -18,7 +18,7 @@ import { APPROVAL_STATUS_LABELS as approvalStatusLabel, isLaunchApprovalSubject 
 import { requireWorkspacePageSession } from "@/lib/workspaces/pages";
 import { workspaceHomeHref } from "@/lib/workspaces/home-links";
 
-export const metadata = { title: "Review an approval | PeppyPress", robots: { index: false, follow: false } };
+export const metadata = { title: "Review an approval | DoodleFleet", robots: { index: false, follow: false } };
 type Props = { params: Promise<{ workspaceId: string; requestId: string }>; searchParams: Promise<{ view?: string | string[]; deskReturnTo?: string | string[] }> };
 
 async function Review({ params, searchParams }: Props) {

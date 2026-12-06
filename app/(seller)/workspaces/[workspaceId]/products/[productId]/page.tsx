@@ -8,7 +8,7 @@ import { getProductService } from "@/lib/products/runtime";
 import { WorkspaceAccessError } from "@/lib/workspaces/access";
 import { requireWorkspacePageSession } from "@/lib/workspaces/pages";
 
-export const metadata = { title: "Product and variants | PeppyPress", robots: { index: false, follow: false } };
+export const metadata = { title: "Product and variants | DoodleFleet", robots: { index: false, follow: false } };
 type Props = { params: Promise<{ workspaceId: string; productId: string }> };
 async function Product({ params }: Props) {
   const { user } = await requireWorkspacePageSession(); const { workspaceId, productId } = await params;

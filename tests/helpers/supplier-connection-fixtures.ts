@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { createPeppyPressAuth, type AuthEmail } from "../../lib/auth/config";
+import { createDoodleFleetAuth, type AuthEmail } from "../../lib/auth/config";
 import { createPricingService } from "../../lib/pricing/service";
 import { createApprovalRepository } from "../../lib/workspaces/approvals";
 import { createInvitationService } from "../../lib/workspaces/invitations";
@@ -18,7 +18,7 @@ export type SupplierConnectionIdentity = WorkspaceActor & { email: string; cooki
 /** Real verified sessions and PP003 invitation redemption; all emails stay local. */
 export async function supplierConnectionActors(database: TestDatabase, baseURL: string, secret: string) {
   const emails: AuthEmail[] = [], invitationEmails: AuthEmail[] = [];
-  const auth = createPeppyPressAuth({ database: database.prisma, baseURL, secret, trustRailwayProxy: true, sendEmail: async (message) => { emails.push(message); } });
+  const auth = createDoodleFleetAuth({ database: database.prisma, baseURL, secret, trustRailwayProxy: true, sendEmail: async (message) => { emails.push(message); } });
   const invitations = createInvitationService({ database: database.prisma, baseURL, sendEmail: async (message) => { invitationEmails.push(message); } });
   let account = 0;
   async function identity(name: string): Promise<SupplierConnectionIdentity> {
@@ -39,7 +39,7 @@ export async function supplierConnectionActors(database: TestDatabase, baseURL: 
     await invitations.accept(person, new URL(link).pathname.split("/").at(-1)!);
   }
   const shops = createShopRepository(database.prisma);
-  const shopA = await shops.create(owner, workspace.id, { name: "CosyHousePrints Etsy direct" }), shopB = await shops.create(owner, workspace.id, { name: "CosyHousePrints PeppyPress" }), foreignShop = await shops.create(stranger, foreignWorkspace.id, { name: "Other merchant shop" }), personalShop = await shops.create(operator, personalWorkspace.id, { name: "Operator personal shop" });
+  const shopA = await shops.create(owner, workspace.id, { name: "CosyHousePrints Etsy direct" }), shopB = await shops.create(owner, workspace.id, { name: "CosyHousePrints DoodleFleet" }), foreignShop = await shops.create(stranger, foreignWorkspace.id, { name: "Other merchant shop" }), personalShop = await shops.create(operator, personalWorkspace.id, { name: "Operator personal shop" });
   const setup = createShopSetupService({ database: database.prisma });
   for (const shop of [shopA, shopB]) await setup.save(owner, workspace.id, shop.id, { revision: 0, channel: "etsy", content: emptyShopSetupContent() });
   await setup.save(stranger, foreignWorkspace.id, foreignShop.id, { revision: 0, channel: "etsy", content: emptyShopSetupContent() });

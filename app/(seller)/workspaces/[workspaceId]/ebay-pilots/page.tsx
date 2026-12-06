@@ -6,7 +6,7 @@ import { getDatabase } from "@/lib/db";
 import { getEbayPilotService } from "@/lib/ebay-pilot/runtime";
 import { listAccessibleWorkspaces, WorkspaceAccessError } from "@/lib/workspaces/access";
 import { requireWorkspacePageSession } from "@/lib/workspaces/pages";
-export const metadata = { title: "eBay pilot | PeppyPress", robots: { index: false, follow: false } };
+export const metadata = { title: "eBay pilot | DoodleFleet", robots: { index: false, follow: false } };
 type Props = { params: Promise<{ workspaceId: string }> };
 async function Content({ params }: Props) {
   const { user } = await requireWorkspacePageSession(); const { workspaceId } = await params;

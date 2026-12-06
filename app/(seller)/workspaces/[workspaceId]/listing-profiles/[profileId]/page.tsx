@@ -7,7 +7,7 @@ import { ArtworkTime, artworkCard, artworkLink } from "@/components/artwork/pres
 import { getListingProfileService } from "@/lib/listing-profiles/runtime";
 import { WorkspaceAccessError } from "@/lib/workspaces/access";
 import { requireWorkspacePageSession } from "@/lib/workspaces/pages";
-export const metadata = { title: "Listing profile versions | PeppyPress", robots: { index: false, follow: false } };
+export const metadata = { title: "Listing profile versions | DoodleFleet", robots: { index: false, follow: false } };
 type Props = { params: Promise<{ workspaceId: string; profileId: string }> };
 async function Profile({ params }: Props) {
  const { user } = await requireWorkspacePageSession(); const { workspaceId, profileId } = await params;

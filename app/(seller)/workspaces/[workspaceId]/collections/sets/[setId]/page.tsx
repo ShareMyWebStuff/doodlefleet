@@ -8,7 +8,7 @@ import { getCollectionService } from "@/lib/collections/runtime";
 import { collectionPageData } from "@/lib/collections/pages";
 import { requireWorkspacePageSession } from "@/lib/workspaces/pages";
 
-export const metadata = { title: "Set contents and versions | PeppyPress", robots: { index: false, follow: false } };
+export const metadata = { title: "Set contents and versions | DoodleFleet", robots: { index: false, follow: false } };
 type Props = { params: Promise<{ workspaceId: string; setId: string }> };
 async function SetDetail({ params }: Props) {
   const { user } = await requireWorkspacePageSession(); const { workspaceId, setId } = await params;

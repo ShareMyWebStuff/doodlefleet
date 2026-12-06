@@ -5,11 +5,11 @@ import { tmpdir } from "node:os";
 
 const key = "psk_live_" + "F".repeat(32);
 const endpoint = "https://api.printshrimp.com/functions/v1/api-get-pricing?country=GB";
-const stateFile = await realpath(process.env.PEPPYPRESS_SUPPLIER_DEMO_STATE_FILE ?? "").catch(() => "");
+const stateFile = await realpath(process.env.DOODLEFLEET_SUPPLIER_DEMO_STATE_FILE ?? "").catch(() => "");
 const directory = dirname(stateFile), temporary = await realpath(tmpdir());
 const origin = new URL(process.env.BETTER_AUTH_URL ?? "https://invalid.example");
 const database = new URL(process.env.DATABASE_URL ?? "postgresql://invalid.example/invalid");
-if (!stateFile || basename(stateFile) !== "state.json" || dirname(directory).toLowerCase() !== temporary.toLowerCase() || !basename(directory).startsWith("peppypress-supplier-demo-") || origin.protocol !== "http:" || origin.hostname !== "127.0.0.1" || database.hostname !== "127.0.0.1" || database.pathname !== "/peppypress_test") throw new Error("The supplier demo preload requires its own temporary local fixture.");
+if (!stateFile || basename(stateFile) !== "state.json" || dirname(directory).toLowerCase() !== temporary.toLowerCase() || !basename(directory).startsWith("doodlefleet-supplier-demo-") || origin.protocol !== "http:" || origin.hostname !== "127.0.0.1" || database.hostname !== "127.0.0.1" || database.pathname !== "/doodlefleet_test") throw new Error("The supplier demo preload requires its own temporary local fixture.");
 
 const originalFetch = globalThis.fetch;
 globalThis.fetch = async function supplierDemoFetch(input, init) {
@@ -19,7 +19,7 @@ globalThis.fetch = async function supplierDemoFetch(input, init) {
   let mode = "unavailable";
   try {
     const state = JSON.parse(await readFile(stateFile, "utf8"));
-    if (state.purpose !== "peppypress-local-supplier-demo") throw new Error();
+    if (state.purpose !== "doodlefleet-local-supplier-demo") throw new Error();
     mode = state.mode;
   } catch { /* A missing fixture never falls through to a live supplier. */ }
   const supplied = new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined)).get("x-api-key");

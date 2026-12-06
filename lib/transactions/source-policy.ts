@@ -5,8 +5,12 @@ export type TransactionCategory = typeof TRANSACTION_CATEGORIES[number];
 export const LEDGER_ONLY_TRANSACTION_CATEGORIES = ["payout_in", "payout_out", "peppypress_service_charge"] as const;
 export function isLedgerOnlyTransactionCategory(category: string) { return (LEDGER_ONLY_TRANSACTION_CATEGORIES as readonly string[]).includes(category); }
 export const TRANSACTION_CATEGORY_LABELS: Record<TransactionCategory, string> = {
-  gross: "Gross item sales", discount: "Discounts", buyer_postage: "Buyer-paid postage", other_income: "Other buyer income", tax: "Tax collected (pass-through)", marketplace_fee: "Marketplace fees", supplier_production: "Supplier production", supplier_postage: "Postage paid to supplier", other_cost: "Other costs", refund: "Buyer refunds", reprint: "Reprint costs", supplier_charge: "Combined supplier charge", payout_in: "Payout received", payout_out: "Payout returned", peppypress_service_charge: "PeppyPress service charge",
+  gross: "Gross item sales", discount: "Discounts", buyer_postage: "Buyer-paid postage", other_income: "Other buyer income", tax: "Tax collected (pass-through)", marketplace_fee: "Marketplace fees", supplier_production: "Supplier production", supplier_postage: "Postage paid to supplier", other_cost: "Other costs", refund: "Buyer refunds", reprint: "Reprint costs", supplier_charge: "Combined supplier charge", payout_in: "Payout received", payout_out: "Payout returned", peppypress_service_charge: "DoodleFleet service charge",
 };
+/** Keep persisted source identifiers stable while displaying the current brand. */
+export function transactionSourceLabel(source: string) {
+  return source.replaceAll("_", " ").replace(/\bpeppypress\b/gi, "DoodleFleet");
+}
 export type TransactionSourceIssue = { code: string; message: string; reference: string; orderId?: string; lineId?: string; href?: string; currency?: string; blocking?: boolean };
 export type TransactionSourceInput = {
   source: string; reference: string; category: TransactionCategory; status: "estimate" | "confirmed";

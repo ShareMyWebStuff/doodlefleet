@@ -6,7 +6,7 @@ import { getProductService } from "@/lib/products/runtime";
 import { WorkspaceAccessError } from "@/lib/workspaces/access";
 import { requireWorkspacePageSession } from "@/lib/workspaces/pages";
 
-export const metadata = { title: "Linked listing | PeppyPress", robots: { index: false, follow: false } };
+export const metadata = { title: "Linked listing | DoodleFleet", robots: { index: false, follow: false } };
 type Props = { params: Promise<{ workspaceId: string; productId: string; linkId: string }> };
 async function LinkedListing({ params }: Props) {
   const { user } = await requireWorkspacePageSession(); const { workspaceId, productId, linkId } = await params;

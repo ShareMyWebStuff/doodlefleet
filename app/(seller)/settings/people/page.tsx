@@ -8,7 +8,7 @@ import { listAccessibleWorkspaces, WorkspaceAccessError } from "@/lib/workspaces
 import { requireWorkspacePageSession } from "@/lib/workspaces/pages";
 import { getInvitationService } from "@/lib/workspaces/runtime";
 
-export const metadata = { title: "People and permissions | PeppyPress", robots: { index: false, follow: false } };
+export const metadata = { title: "People and permissions | DoodleFleet", robots: { index: false, follow: false } };
 const inputClass = "mt-2 h-12 w-full rounded-lg border border-input bg-background px-3 text-base";
 
 async function PeopleSettings({ searchParams }: { searchParams: Promise<{ workspace?: string }> }) {

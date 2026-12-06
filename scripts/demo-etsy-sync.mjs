@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 
 export async function main(args = process.argv.slice(2)) {
   if (args.length > 1 || args.some((argument) => argument !== "--smoke")) { console.error("Usage: npm run demo:etsy-sync -- [--smoke]"); process.exitCode = 1; return; }
-  if (resolve(process.cwd()) !== resolve(fileURLToPath(new URL("..", import.meta.url)))) { console.error("Run this fixture from the PeppyPress repository root."); process.exitCode = 1; return; }
+  if (resolve(process.cwd()) !== resolve(fileURLToPath(new URL("..", import.meta.url)))) { console.error("Run this fixture from the DoodleFleet repository root."); process.exitCode = 1; return; }
   let database; const originalFetch = globalThis.fetch;
   try {
     globalThis.fetch = async () => { throw new Error("Live network requests are disabled in this fixture."); };
@@ -13,7 +13,7 @@ export async function main(args = process.argv.slice(2)) {
       import("../tests/helpers/database.ts"), import("../tests/helpers/listing-editor-fixtures.ts"), import("../tests/helpers/render-storage.ts"), import("../tests/helpers/etsy-sync-fixtures.ts"), import("../lib/etsy-sync/service.ts"), import("../lib/etsy-sync/worker.ts"),
     ]);
     console.log("Preparing disposable Etsy sync data. All provider traffic is local fixture traffic; no real shop can be changed.");
-    database = await createTestDatabase(); const now = () => new Date(), baseURL = "https://peppypress.example.test";
+    database = await createTestDatabase(); const now = () => new Date(), baseURL = "https://doodlefleet.example.test";
     const { owner, stranger, workspace, shopA } = await listingEditorActors(database, baseURL, randomBytes(36).toString("base64url"));
     const context = { database: database.prisma, actor: owner, workspaceId: workspace.id, store: renderFixtureStorage(), now };
     const saved = await readyEtsySyncCatalogue(context, shopA.id), fixture = etsySyncConnectionFixture(context, saved.connection);
@@ -30,7 +30,7 @@ export async function main(args = process.argv.slice(2)) {
     let current = await check(), price = field(current, "price", a4Sku); assert.equal(price.baseline.minor, 2400);
     await proposal(current, price, { minor: 2500, currency: "GBP" }); fixture.remote.setPrice(externalId, a4Sku, 2600);
     current = await check(); price = field(current, "price", a4Sku); assert.equal(price.classification, "conflict"); assert.deepEqual([price.baseline.minor, price.local.minor, price.remote.minor], [2400, 2500, 2600]);
-    console.log("1. Exact price conflict: Last synced £24, PeppyPress £25, Etsy £26.");
+    console.log("1. Exact price conflict: Last synced £24, DoodleFleet £25, Etsy £26.");
     const accepted = await apply(current, [{ fieldKey: price.fieldKey, choice: "accept_remote" }]); await worker().runOnce();
     const local = await saved.library.get(owner, workspace.id, listingId); assert.equal(local.assessment.variants.find((entry) => entry.sku === a4Sku).salePrice.netPriceMinor, 2600); assert.equal(fixture.remote.writes.length, 0); assert.equal((await service.job(owner, workspace.id, accepted.job.id)).job.confirmed, 1);
     console.log("2. Accepted Etsy: the real local listing preview now shows £26, including its existing discount. No Etsy field was written.");

@@ -6,7 +6,7 @@ import { resolve } from "node:path";
 import test from "node:test";
 import { promisify } from "node:util";
 
-import { createPeppyPressAuth, type AuthEmail } from "../lib/auth/config";
+import { createDoodleFleetAuth, type AuthEmail } from "../lib/auth/config";
 import { getDatabase } from "../lib/db";
 import { createResourceRepository } from "../lib/data/resources";
 import { resolvePersonalWorkspace } from "../lib/data/workspaces";
@@ -22,7 +22,7 @@ import type { EtsyConfiguration } from "../lib/etsy/config";
 import { createTestDatabase } from "./helpers/database";
 
 register(new URL("./helpers/next-server-loader.mjs", import.meta.url));
-const baseURL = "https://peppypress.example.test";
+const baseURL = "https://doodlefleet.example.test";
 type Identity = WorkspaceActor & { email: string; cookie: string; sessionId: string };
 const statusError = (status: number) => (error: unknown) => Boolean(error && typeof error === "object" && "status" in error && error.status === status);
 const pgError = (code: string) => (error: unknown) => Boolean(error && typeof error === "object" && "code" in error && error.code === code);
@@ -79,7 +79,7 @@ test("PP-012 Etsy consent binds a verified shop and health evidence without expo
     for (const [key, value] of Object.entries(savedEnvironment)) { if (value === undefined) delete process.env[key]; else process.env[key] = value; }
   });
   const verificationEmails: AuthEmail[] = []; const invitationEmails: AuthEmail[] = [];
-  const auth = createPeppyPressAuth({ database: database.prisma, baseURL, secret: authSecret, trustRailwayProxy: true, sendEmail: async (message) => { verificationEmails.push(message); } });
+  const auth = createDoodleFleetAuth({ database: database.prisma, baseURL, secret: authSecret, trustRailwayProxy: true, sendEmail: async (message) => { verificationEmails.push(message); } });
   const invitations = createInvitationService({ database: database.prisma, baseURL, sendEmail: async (message) => { invitationEmails.push(message); } });
   let accountNumber = 0;
   async function identity(name: string): Promise<Identity> {
@@ -245,7 +245,7 @@ test("PP-012 Etsy consent binds a verified shop and health evidence without expo
 
   await t.test("the actual callback removes code and state from navigation and first binding requires explicit owner confirmation", async () => {
     const attempt = await begin();
-    const callbackUrl = new URL(configuration.redirectUri); callbackUrl.searchParams.set("state", attempt.state); callbackUrl.searchParams.set("code", attempt.code);
+    const callbackUrl = new URL(configuration.redirectUri); callbackUrl.searchParams.set("state", attempt.state); callbackUrl.searchParams.set("code", attempt.code); callbackUrl.searchParams.set("iss", "https://openapi.etsy.com");
     const response = await callbackRoute.GET(new Request(callbackUrl, { headers: { cookie: owner.cookie } }));
     assert.equal(response.status, 303); assert.equal(response.headers.get("referrer-policy"), "no-referrer"); assert.match(response.headers.get("cache-control") ?? "", /no-store/);
     const destination = response.headers.get("location"); assert.ok(destination); assert.ok(!destination.includes(attempt.state) && !destination.includes(attempt.code));
@@ -268,10 +268,31 @@ test("PP-012 Etsy consent binds a verified shop and health evidence without expo
 
   await t.test("callback input errors, safe responses and audits expose no authorisation codes, raw state or token credentials", async () => {
     const attempt = await begin();
-    const badUrl = `${configuration.redirectUri}?state=${attempt.state}&code=${attempt.code}&code=duplicate-code`;
-    const response = await callbackRoute.GET(new Request(badUrl, { headers: { cookie: owner.cookie } })); assert.equal(response.status, 400); assert.equal(response.headers.get("referrer-policy"), "no-referrer");
-    assert.ok(!(await response.text()).includes(attempt.code));
+    const callbackUrl = `${configuration.redirectUri}?state=${attempt.state}&code=${attempt.code}`;
+    const beforeRequests = requests.length;
+    for (const badUrl of [
+      callbackUrl + "&code=duplicate-code",
+      callbackUrl + "&state=duplicate-state",
+      callbackUrl + "&error=access_denied",
+      callbackUrl + "&iss=",
+      callbackUrl + "&iss=https%3A%2F%2Funtrusted.example.test",
+      callbackUrl + "&iss=https%3A%2F%2Fopenapi.etsy.com%2F",
+      callbackUrl + "&iss=https%3A%2F%2Fopenapi.etsy.com&iss=https%3A%2F%2Fopenapi.etsy.com",
+      callbackUrl + "&unexpected=fixture-value",
+      `${configuration.redirectUri}?code=${attempt.code}`,
+      `${configuration.redirectUri}?state=${attempt.state}`,
+      configuration.redirectUri,
+    ]) {
+      const response = await callbackRoute.GET(new Request(badUrl, { headers: { cookie: owner.cookie } }));
+      assert.equal(response.status, 400); assert.equal(response.headers.get("referrer-policy"), "no-referrer"); assert.match(response.headers.get("cache-control") ?? "", /no-store/);
+      const body = await response.text(); assert.ok(!body.includes(attempt.code) && !body.includes(attempt.state));
+    }
+    assert.equal(requests.length, beforeRequests, "Rejected callbacks must not contact Etsy.");
+    const untouched = await database.prisma.etsyOAuthAttempt.findUniqueOrThrow({ where: { id: attempt.attemptId } });
+    assert.equal(untouched.status, "pending"); assert.equal(untouched.consumedAt, null, "Rejected callback input must preserve the pending consent attempt.");
     const anonymous = await callbackRoute.GET(new Request(`${configuration.redirectUri}?state=${attempt.state}&code=${attempt.code}`)); assert.equal(anonymous.status, 401); assert.ok(!(await anonymous.text()).includes(attempt.state));
+    const withoutIssuer = await callbackRoute.GET(new Request(callbackUrl, { headers: { cookie: owner.cookie } }));
+    assert.equal(withoutIssuer.status, 303, "Earlier Etsy callbacks without an issuer must remain supported.");
     const audit = await database.prisma.etsyConnectionEvent.findMany({ where: { shopId: shop.id } }); const visible = await service.get(owner, workspace.id, shop.id, owner.sessionId);
     const serialized = JSON.stringify({ audit, visible });
     for (const forbidden of [attempt.state, attempt.code, owner.sessionId, configuration.sharedSecret, configuration.encryptionKey, ...accessTokens.keys(), ...refreshTokens.keys()]) assert.ok(!serialized.includes(forbidden), "Audit and client projections must omit credentials and session material.");

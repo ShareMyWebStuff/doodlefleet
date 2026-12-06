@@ -7,7 +7,7 @@ import { getRenderJobService } from "@/lib/render-jobs/runtime";
 import { WorkspaceAccessError } from "@/lib/workspaces/access";
 import { requireWorkspacePageSession } from "@/lib/workspaces/pages";
 
-export const metadata = { title: "Preview job | PeppyPress", robots: { index: false, follow: false } };
+export const metadata = { title: "Preview job | DoodleFleet", robots: { index: false, follow: false } };
 type Props = { params: Promise<{ workspaceId: string; jobId: string }> };
 async function Job({ params }: Props) {
   const { user } = await requireWorkspacePageSession(); const { workspaceId, jobId } = await params;

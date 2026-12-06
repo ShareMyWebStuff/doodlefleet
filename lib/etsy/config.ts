@@ -69,7 +69,7 @@ export function etsyConfigurationIssue(config: EtsyConfiguration): string | null
   if (!config.redirectUri) return "Register and configure the Etsy callback URL before connecting a shop.";
   if (!config.deployment.approvalReference || config.deployment.approvalReference.length > 240 || /[\r\n]/u.test(config.deployment.approvalReference) || !validDate(config.deployment.approvedAt)) return "Record the deployment's actual Etsy app approval reference and approval date.";
   if (!ETSY_SCOPES.every((scope) => config.deployment.approvedScopes.includes(scope))) return "The recorded Etsy app approval must permit the shops_r scope.";
-  if (config.deployment.accessLevel !== "commercial" && (!config.deployment.allowedUserIds.length || !config.deployment.allowedEtsyUserIds.length || config.deployment.allowedEtsyUserIds.some((id) => !/^[1-9]\d{0,18}$/u.test(id)))) return "Configure the explicitly permitted PeppyPress accounts and Etsy account IDs for own-shop access.";
+  if (config.deployment.accessLevel !== "commercial" && (!config.deployment.allowedUserIds.length || !config.deployment.allowedEtsyUserIds.length || config.deployment.allowedEtsyUserIds.some((id) => !/^[1-9]\d{0,18}$/u.test(id)))) return "Configure the explicitly permitted DoodleFleet accounts and Etsy account IDs for own-shop access.";
   return null;
 }
 export function assertEtsyConfigured(config: EtsyConfiguration): void {

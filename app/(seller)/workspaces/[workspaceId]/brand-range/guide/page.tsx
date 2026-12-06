@@ -7,7 +7,7 @@ import { requireWorkspacePageSession } from "@/lib/workspaces/pages";
 import { getDatabase } from "@/lib/db";
 import { listAccessibleWorkspaces } from "@/lib/workspaces/access";
 
-export const metadata = { title: "Merchant brand guide | PeppyPress", robots: { index: false, follow: false } };
+export const metadata = { title: "Merchant brand guide | DoodleFleet", robots: { index: false, follow: false } };
 type Props = { params: Promise<{ workspaceId: string }> };
 async function Guide({ params }: Props) {
   const { user } = await requireWorkspacePageSession(); const { workspaceId } = await params;

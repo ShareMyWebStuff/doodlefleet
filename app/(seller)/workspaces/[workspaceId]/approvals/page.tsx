@@ -9,7 +9,7 @@ import { createApprovalRepository } from "@/lib/workspaces/approvals";
 import { APPROVAL_STATUS_LABELS as approvalStatusLabel } from "@/lib/workspaces/approval-policy";
 import { requireWorkspacePageSession } from "@/lib/workspaces/pages";
 
-export const metadata = { title: "Approvals | PeppyPress", robots: { index: false, follow: false } };
+export const metadata = { title: "Approvals | DoodleFleet", robots: { index: false, follow: false } };
 type Props = { params: Promise<{ workspaceId: string }>; searchParams: Promise<{ view?: string | string[] }> };
 const views = [{ value: "mine", label: "Awaiting my decision" }, { value: "history", label: "Decision history" }, { value: "all", label: "All requests" }];
 

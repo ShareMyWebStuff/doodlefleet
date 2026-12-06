@@ -5,7 +5,7 @@ import { getBulkListingService } from "@/lib/bulk-listings/runtime";
 import { BulkListingError } from "@/lib/bulk-listings/policy";
 import { WorkspaceAccessError } from "@/lib/workspaces/access";
 import { requireWorkspacePageSession } from "@/lib/workspaces/pages";
-export const metadata = { title: "Bulk listing preview | PeppyPress", robots: { index: false, follow: false } };
+export const metadata = { title: "Bulk listing preview | DoodleFleet", robots: { index: false, follow: false } };
 type Props = { params: Promise<{ workspaceId: string; batchId: string }> };
 async function Batch({ params }: Props) {
   const { user } = await requireWorkspacePageSession(); const { workspaceId, batchId } = await params;

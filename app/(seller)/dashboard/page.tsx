@@ -5,7 +5,7 @@ import { getDatabase } from "@/lib/db";
 import { resolvePersonalWorkspace } from "@/lib/data/workspaces";
 import { createHomeRepository } from "@/lib/workspaces/home";
 
-export const metadata = { title: "Home | PeppyPress", robots: { index: false, follow: false } };
+export const metadata = { title: "Home | DoodleFleet", robots: { index: false, follow: false } };
 
 async function PersonalHome() {
   const { user } = await requireSellerPage();

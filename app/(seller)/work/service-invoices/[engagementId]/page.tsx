@@ -9,7 +9,7 @@ import { ServicePlanError } from "@/lib/service-plans/access";
 import { requireServicePlanPage } from "@/lib/service-plans/pages";
 import { getServiceInvoiceService } from "@/lib/service-invoices/runtime";
 
-export const metadata = { title: "Merchant service invoices | PeppyPress", robots: { index: false, follow: false } };
+export const metadata = { title: "Merchant service invoices | DoodleFleet", robots: { index: false, follow: false } };
 type Props = { params: Promise<{ engagementId: string }> };
 async function EngagementInvoices({ params }: Props) {
   const { user } = await requireServicePlanPage();

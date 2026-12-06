@@ -8,7 +8,7 @@ import { AuthShell } from "@/components/auth/auth-shell";
 import { SignOutButton } from "@/components/sign-out-button";
 import { artworkLink } from "@/components/artwork/presentation";
 
-export const metadata = { title: "Private handover | PeppyPress", robots: { index: false, follow: false }, referrer: "no-referrer" as const };
+export const metadata = { title: "Private handover | DoodleFleet", robots: { index: false, follow: false }, referrer: "no-referrer" as const };
 async function Recipient({ params }: { params: Promise<{ token: string }> }) {
   const { token } = await params;
   const session = await getAuth().api.getSession({ headers: await headers(), query: { disableCookieCache: true } });

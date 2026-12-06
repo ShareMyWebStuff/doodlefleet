@@ -128,8 +128,8 @@ export function createServiceDeskService(config: Configuration) {
     let failed = false;
     try {
       const link = new URL(`/service-invitations/${issued.token}`, config.baseURL).href;
-      await config.sendEmail({ to: issued.email, subject: "Your PeppyPress service engagement", text: [
-        `Hello ${issued.merchantName},`, "", "Your agreed PeppyPress service engagement is ready to link to your own workspace.",
+      await config.sendEmail({ to: issued.email, subject: "Your DoodleFleet service engagement", text: [
+        `Hello ${issued.merchantName},`, "", "Your agreed DoodleFleet service engagement is ready to link to your own workspace.",
         "Sign in or create a seller account with this email address, verify your email, then explicitly accept this invitation:", "", link, "",
         "This single-use link expires in seven days. Opening it does not accept the invitation.",
         "Accepting links the engagement to your own workspace. It does not give anyone staff or member access to your workspace.",

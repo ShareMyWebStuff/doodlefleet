@@ -9,7 +9,7 @@ import { supplierPageData } from "@/lib/suppliers/pages";
 import { supplierMarket } from "@/lib/suppliers/display";
 import { requireWorkspacePageSession } from "@/lib/workspaces/pages";
 
-export const metadata = { title: "Supplier option and samples | PeppyPress", robots: { index: false, follow: false } };
+export const metadata = { title: "Supplier option and samples | DoodleFleet", robots: { index: false, follow: false } };
 type Props = { params: Promise<{ workspaceId: string; optionId: string }> };
 async function Option({ params }: Props) {
   const { user } = await requireWorkspacePageSession(); const { workspaceId, optionId } = await params;

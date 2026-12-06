@@ -9,7 +9,7 @@ import { getWorkspaceAccess, WorkspaceAccessError } from "@/lib/workspaces/acces
 import { getDatabase } from "@/lib/db";
 import { requireWorkspacePageSession } from "@/lib/workspaces/pages";
 
-export const metadata = { title: "Approved listing snapshot | PeppyPress", robots: { index: false, follow: false } };
+export const metadata = { title: "Approved listing snapshot | DoodleFleet", robots: { index: false, follow: false } };
 type Props = { params: Promise<{ workspaceId: string; listingId: string; approvalId: string }>; searchParams: Promise<{ deskReturnTo?: string | string[] }> };
 async function Approved({ params, searchParams }: Props) {
   const { user } = await requireWorkspacePageSession(); const { workspaceId, listingId, approvalId } = await params;

@@ -4,7 +4,7 @@ import { getContentCalendarService } from "@/lib/content-calendar/runtime";
 import { WorkspaceAccessError } from "@/lib/workspaces/access";
 import { requireWorkspacePageSession } from "@/lib/workspaces/pages";
 import { CampaignDetail } from "@/components/content-calendar/presentation";
-export const metadata = { title: "Content calendar | PeppyPress", robots: { index: false, follow: false } };
+export const metadata = { title: "Content calendar | DoodleFleet", robots: { index: false, follow: false } };
 type Props = { params: Promise<{ workspaceId: string; campaignId: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> };
 async function CalendarPageContent({ params }: Props) {
   const { user } = await requireWorkspacePageSession(); const { workspaceId, campaignId } = await params;

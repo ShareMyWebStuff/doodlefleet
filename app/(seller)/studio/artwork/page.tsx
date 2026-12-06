@@ -4,7 +4,7 @@ import { getDatabase } from "@/lib/db";
 import { listAccessibleWorkspaces } from "@/lib/workspaces/access";
 import { requireWorkspacePageSession } from "@/lib/workspaces/pages";
 
-export const metadata = { title: "Artwork | PeppyPress", robots: { index: false, follow: false } };
+export const metadata = { title: "Artwork | DoodleFleet", robots: { index: false, follow: false } };
 async function ArtworkDestination(): Promise<never> {
   const { user } = await requireWorkspacePageSession();
   const workspaces = await listAccessibleWorkspaces(getDatabase(), user);

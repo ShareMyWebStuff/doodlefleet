@@ -14,7 +14,7 @@ import { setFixtureEtsyReceiptService } from "./helpers/etsy-receipt-runtime";
 import { renderFixtureStorage } from "./helpers/render-storage";
 
 register(new URL("./helpers/etsy-receipt-runtime-loader.mjs", import.meta.url));
-const baseURL = "https://peppypress.example.test";
+const baseURL = "https://doodlefleet.example.test";
 
 test("PP031 durable read-only receipt reconciliation preserves transaction identity, current payment state, safe checkpoints and order privacy", async (t) => {
   const database = await createTestDatabase(), keys = ["DATABASE_URL", "BETTER_AUTH_SECRET", "BETTER_AUTH_URL", "AUTH_TRUST_RAILWAY_PROXY"], saved = Object.fromEntries(keys.map((key) => [key, process.env[key]])), originalFetch = globalThis.fetch, secret = randomBytes(48).toString("hex");

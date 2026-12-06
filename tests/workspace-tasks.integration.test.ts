@@ -3,7 +3,7 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { register } from "node:module";
 import test from "node:test";
 
-import { createPeppyPressAuth, type AuthEmail } from "../lib/auth/config";
+import { createDoodleFleetAuth, type AuthEmail } from "../lib/auth/config";
 import { getDatabase } from "../lib/db";
 import { createResourceRepository } from "../lib/data/resources";
 import { resolvePersonalWorkspace } from "../lib/data/workspaces";
@@ -35,7 +35,7 @@ test("PP-004 workspace tasks keep scoped assignments, evidence and completion hi
     }
   });
   const emails: AuthEmail[] = [];
-  const auth = createPeppyPressAuth({ database: database.prisma, baseURL, secret, sendEmail: async (email) => { emails.push(email); } });
+  const auth = createDoodleFleetAuth({ database: database.prisma, baseURL, secret, sendEmail: async (email) => { emails.push(email); } });
   async function identity(name: string): Promise<Identity> {
     const email = `${name}@example.test`;
     const response = await auth.handler(new Request(`${baseURL}/api/auth/sign-up/email`, {

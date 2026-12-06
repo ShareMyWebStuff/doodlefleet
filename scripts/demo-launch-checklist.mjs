@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 /** Real disposable PostgreSQL records; external publication/order data is fixture-only. */
 export async function main(args = process.argv.slice(2)) {
   if (args.length > 1 || args.some((argument) => argument !== "--smoke")) { console.error("Usage: npm run demo:launch-checklist -- [--smoke]"); process.exitCode = 1; return; }
-  if (resolve(process.cwd()) !== resolve(fileURLToPath(new URL("..", import.meta.url)))) { console.error("Run this fixture from the PeppyPress repository root."); process.exitCode = 1; return; }
+  if (resolve(process.cwd()) !== resolve(fileURLToPath(new URL("..", import.meta.url)))) { console.error("Run this fixture from the DoodleFleet repository root."); process.exitCode = 1; return; }
   let database;
   const originalFetch = globalThis.fetch;
   try {
@@ -16,7 +16,7 @@ export async function main(args = process.argv.slice(2)) {
     ]);
     console.log("Preparing a disposable Kingfisher pilot. No live Etsy, supplier, carrier, payment or R2 requests are permitted.");
     database = await createTestDatabase();
-    const actors = await listingEditorActors(database, "https://peppypress.example.test", randomBytes(36).toString("base64url"));
+    const actors = await listingEditorActors(database, "https://doodlefleet.example.test", randomBytes(36).toString("base64url"));
     const { owner, workspace, shopA, stranger } = actors;
     let instant = new Date(); const now = () => new Date(instant), tick = () => { instant = new Date(instant.getTime() + 1000); };
     const catalogue = await readyLaunchChecklistCatalogue({ database: database.prisma, actor: owner, workspaceId: workspace.id, store: renderFixtureStorage(), now }, shopA.id);

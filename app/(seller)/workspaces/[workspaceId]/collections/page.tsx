@@ -9,7 +9,7 @@ import { getDatabase } from "@/lib/db";
 import { listAccessibleWorkspaces } from "@/lib/workspaces/access";
 import { requireWorkspacePageSession } from "@/lib/workspaces/pages";
 
-export const metadata = { title: "Collections and sets | PeppyPress", robots: { index: false, follow: false } };
+export const metadata = { title: "Collections and sets | DoodleFleet", robots: { index: false, follow: false } };
 type Props = { params: Promise<{ workspaceId: string }> };
 async function Collections({ params }: Props) {
   const { user } = await requireWorkspacePageSession(); const { workspaceId } = await params;

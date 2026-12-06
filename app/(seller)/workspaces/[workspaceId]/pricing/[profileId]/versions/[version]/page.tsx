@@ -7,7 +7,7 @@ import { getPricingService } from "@/lib/pricing/runtime";
 import { collectionPageData } from "@/lib/collections/pages";
 import { requireWorkspacePageSession } from "@/lib/workspaces/pages";
 
-export const metadata = { title: "Approved pricing version | PeppyPress", robots: { index: false, follow: false } };
+export const metadata = { title: "Approved pricing version | DoodleFleet", robots: { index: false, follow: false } };
 type Props = { params: Promise<{ workspaceId: string; profileId: string; version: string }> };
 async function Version({ params }: Props) {
   const { user } = await requireWorkspacePageSession(); const { workspaceId, profileId, version } = await params;

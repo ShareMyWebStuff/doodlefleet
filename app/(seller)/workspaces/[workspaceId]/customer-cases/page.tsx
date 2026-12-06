@@ -8,7 +8,7 @@ import { getDatabase } from "@/lib/db";
 import { listAccessibleWorkspaces, WorkspaceAccessError } from "@/lib/workspaces/access";
 import { requireWorkspacePageSession } from "@/lib/workspaces/pages";
 
-export const metadata = { title: "Customer cases | PeppyPress", robots: { index: false, follow: false } };
+export const metadata = { title: "Customer cases | DoodleFleet", robots: { index: false, follow: false } };
 type Props = { params: Promise<{ workspaceId: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> };
 async function Queue({ params, searchParams }: Props) {
   const { user } = await requireWorkspacePageSession(), { workspaceId } = await params, search = await searchParams;

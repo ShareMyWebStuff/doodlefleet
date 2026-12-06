@@ -8,7 +8,7 @@ import { getCollectionService } from "@/lib/collections/runtime";
 import { collectionPageData } from "@/lib/collections/pages";
 import { requireWorkspacePageSession } from "@/lib/workspaces/pages";
 
-export const metadata = { title: "Retained set version | PeppyPress", robots: { index: false, follow: false } };
+export const metadata = { title: "Retained set version | DoodleFleet", robots: { index: false, follow: false } };
 type Props = { params: Promise<{ workspaceId: string; setId: string; version: string }> };
 async function SetVersion({ params }: Props) {
   const { user } = await requireWorkspacePageSession(); const { workspaceId, setId, version } = await params; if (!/^\d+$/u.test(version)) notFound();

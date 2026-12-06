@@ -160,7 +160,7 @@ export function createOrderRefundService(configuration: { database: PrismaClient
     },
     recordExternal(actor: WorkspaceActor, wid: string, orderId: string, revisionId: string, value: unknown) {
       const input = fields(value, ["snapshotHash", "channel", "externalReference", "outcome", "completedAt", "evidence", "confirmed", "requestKey"]), requestKey = uuid(input.requestKey, "requestKey"), fingerprint = hash({ revisionId, ...input }), channel = String(input.channel), externalReference = text(input.externalReference, "externalReference", 240).normalize("NFC"), evidence = text(input.evidence, "evidence", 4000), outcome = String(input.outcome);
-      if (input.confirmed !== true || !["etsy_manual", "other_manual"].includes(channel) || !["confirmed", "uncertain"].includes(outcome)) throw new OrderRefundError("confirmed", "Attest to the actual external outcome and its original channel reference. PeppyPress does not issue this refund.");
+      if (input.confirmed !== true || !["etsy_manual", "other_manual"].includes(channel) || !["confirmed", "uncertain"].includes(outcome)) throw new OrderRefundError("confirmed", "Attest to the actual external outcome and its original channel reference. DoodleFleet does not issue this refund.");
       return scoped(actor, wid, async (tx, at) => {
         const context = await reviewContext(tx, actor, wid, orderId, revisionId, at); requireOwner(context.access);
         if (await refundRetry(tx, wid, orderId, requestKey, "external_recorded", fingerprint)) return detail(tx, actor, wid, orderId, at);

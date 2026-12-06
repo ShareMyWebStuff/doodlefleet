@@ -10,7 +10,7 @@ import { listAccessibleWorkspaces, WorkspaceAccessError } from "@/lib/workspaces
 import { getBriefService } from "@/lib/workspaces/brief-runtime";
 import { requireWorkspacePageSession } from "@/lib/workspaces/pages";
 
-export const metadata = { title: "Brand and range | PeppyPress", robots: { index: false, follow: false } };
+export const metadata = { title: "Brand and range | DoodleFleet", robots: { index: false, follow: false } };
 type Props = { params: Promise<{ workspaceId: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> };
 async function Briefs({ params, searchParams }: Props) {
   const { user } = await requireWorkspacePageSession();

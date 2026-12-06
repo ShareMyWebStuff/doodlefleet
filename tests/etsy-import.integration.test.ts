@@ -19,7 +19,7 @@ import { readyPricingCatalogue } from "./helpers/pricing-fixtures";
 import { renderFixtureStorage } from "./helpers/render-storage";
 
 register(new URL("./helpers/etsy-import-runtime-loader.mjs", import.meta.url));
-const baseURL = "https://peppypress.example.test";
+const baseURL = "https://doodlefleet.example.test";
 function selection(item: EtsyImportItemRecord, changes: Record<string, unknown> = {}) {
   return { fingerprint: item.fingerprint, requestKey: randomUUID(), action: item.outcome === "match" ? "match" : "create", listingId: item.proposedTarget?.listingId ?? null, productId: item.proposedTarget?.productId ?? null, variations: item.variations.map((variation) => ({ externalVariationId: variation.externalVariationId, variantId: variation.proposedVariantId })), ...changes };
 }

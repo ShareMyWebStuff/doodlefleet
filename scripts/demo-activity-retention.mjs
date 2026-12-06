@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 /** Isolated PP042 activity and retention; no business database or provider use. */
 export async function main(args = process.argv.slice(2)) {
   if (args.length > 1 || args.some((argument) => argument !== "--smoke")) { console.error("Usage: npm run demo:activity-retention -- [--smoke]"); process.exitCode = 1; return; }
-  if (resolve(process.cwd()) !== resolve(fileURLToPath(new URL("..", import.meta.url)))) { console.error("Run the fixture from the PeppyPress repository root."); process.exitCode = 1; return; }
+  if (resolve(process.cwd()) !== resolve(fileURLToPath(new URL("..", import.meta.url)))) { console.error("Run the fixture from the DoodleFleet repository root."); process.exitCode = 1; return; }
   let database; const originalFetch = globalThis.fetch;
   try {
     globalThis.fetch = async () => { throw new Error("The activity and retention fixture cannot call live providers."); };
@@ -15,7 +15,7 @@ export async function main(args = process.argv.slice(2)) {
     ]);
     console.log("Preparing isolated activity and retention evidence. No live buyer messages, supplier orders or charges are created.");
     database = await createTestDatabase();
-    const actors = await listingEditorActors(database, "https://peppypress.example.test", randomBytes(48).toString("hex")), { owner, operator, stranger, workspace, foreignWorkspace, personalWorkspace, shopB } = actors;
+    const actors = await listingEditorActors(database, "https://doodlefleet.example.test", randomBytes(48).toString("hex")), { owner, operator, stranger, workspace, foreignWorkspace, personalWorkspace, shopB } = actors;
     const assets = await governanceArtworkFixtures(database, owner, workspace.id, stranger, foreignWorkspace.id), service = createGovernanceService({ database: database.prisma, storage: assets.store.storage, now: assets.now });
     const authorised = await service.grant(owner, workspace.id, { userId: operator.id, expiresAt: "2027-04-02T12:00:00Z", reason: "Named local history reviewer; no new buyer or money permissions.", confirmed: true, requestKey: randomUUID() });
     assert.ok(authorised.grants.some((grant) => grant.userId === operator.id && grant.active));

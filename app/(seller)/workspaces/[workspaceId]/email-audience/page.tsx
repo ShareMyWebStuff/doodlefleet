@@ -6,7 +6,7 @@ import { getDatabase } from "@/lib/db";
 import { getMarketingEmailService } from "@/lib/marketing-email/runtime";
 import { listAccessibleWorkspaces, WorkspaceAccessError } from "@/lib/workspaces/access";
 import { requireWorkspacePageSession } from "@/lib/workspaces/pages";
-export const metadata = { title: "Email audience and campaigns | PeppyPress", robots: { index: false, follow: false } };
+export const metadata = { title: "Email audience and campaigns | DoodleFleet", robots: { index: false, follow: false } };
 type Props = { params: Promise<{ workspaceId: string }> };
 async function Content({ params }: Props) {
   const { user } = await requireWorkspacePageSession(); const { workspaceId } = await params;

@@ -12,7 +12,7 @@ import { CHECKLIST_ITEMS, parseTaskFilters, taskQueryString, TaskPolicyError, TA
 import { createTaskRepository } from "@/lib/workspaces/tasks";
 import { workspaceHomeHref } from "@/lib/workspaces/home-links";
 
-export const metadata = { title: "Work task | PeppyPress", robots: { index: false, follow: false } };
+export const metadata = { title: "Work task | DoodleFleet", robots: { index: false, follow: false } };
 type Props = { params: Promise<{ workspaceId: string; taskId: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> };
 const eventLabels: Record<string, string> = { created: "Task created", updated: "Task updated", assigned: "Assignment updated", status_changed: "Status updated", completed: "Task completed", reopened: "Task reopened" };
 

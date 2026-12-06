@@ -1,5 +1,5 @@
 {
-  "format": "peppypress-pp063-local-verification-v1",
+  "format": "doodlefleet-pp063-local-verification-v1",
   "scope": "Disposable local fixtures; pilot environment and live provider latency not verified",
   "checks": {
     "lint": "passed",
@@ -206,7 +206,7 @@
     "runtimeCleaned": true
   },
   "listingBenchmark": {
-    "format": "peppypress-listing-baseline-v1",
+    "format": "doodlefleet-listing-baseline-v1",
     "label": "final",
     "scope": "local production-build baseline; pilot environment not measured",
     "observedFrom": "2026-12-03T20:33:16.267Z",

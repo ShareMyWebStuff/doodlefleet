@@ -13,7 +13,7 @@ import { setFixtureSupplierTracking } from "./helpers/supplier-tracking-runtime"
 import { renderFixtureStorage } from "./helpers/render-storage";
 
 register(new URL("./helpers/supplier-tracking-runtime-loader.mjs", import.meta.url));
-const baseURL = "https://peppypress.example.test";
+const baseURL = "https://doodlefleet.example.test";
 
 test("PP035 tracks real submitted files, proves parcel coverage and reconciles Etsy notifications without duplicate writes", async (t) => {
   const database = await createTestDatabase(), keys = ["DATABASE_URL", "BETTER_AUTH_SECRET", "BETTER_AUTH_URL", "AUTH_TRUST_RAILWAY_PROXY"], previous = Object.fromEntries(keys.map((key) => [key, process.env[key]])), originalFetch = globalThis.fetch, secret = randomBytes(48).toString("hex");

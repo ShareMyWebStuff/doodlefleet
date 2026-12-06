@@ -7,7 +7,7 @@ import { createEtsyCrypto } from "../lib/etsy/crypto";
 import { createEtsyProvider, EtsyProviderError } from "../lib/etsy/provider";
 
 const configuration = (): EtsyConfiguration => ({
-  clientId: "fixture-keystring", sharedSecret: "fixture-shared-secret", redirectUri: "https://peppypress.example.test/api/etsy/callback", encryptionKey: randomBytes(32).toString("base64"),
+  clientId: "fixture-keystring", sharedSecret: "fixture-shared-secret", redirectUri: "https://doodlefleet.example.test/api/etsy/callback", encryptionKey: randomBytes(32).toString("base64"),
   deployment: { accessLevel: "commercial", approvalReference: "Fixture only: recorded Etsy commercial approval", approvedAt: "2026-11-20", approvedScopes: ["shops_r"], allowedUserIds: [], allowedEtsyUserIds: [] },
 });
 
@@ -29,11 +29,11 @@ test("Etsy deployment approval is separate from merchant consent and gates own-s
     { ...personal.deployment, allowedEtsyUserIds: [] },
   ]) assert.throws(() => assertEtsyConfigured({ ...config, deployment }));
   const environment = {
-    BETTER_AUTH_URL: "https://peppypress.example.test", ETSY_CLIENT_ID: config.clientId, ETSY_SHARED_SECRET: config.sharedSecret,
+    BETTER_AUTH_URL: "https://doodlefleet.example.test", ETSY_CLIENT_ID: config.clientId, ETSY_SHARED_SECRET: config.sharedSecret,
     ETSY_TOKEN_ENCRYPTION_KEY: config.encryptionKey, ETSY_APP_ACCESS_LEVEL: "commercial", ETSY_APP_APPROVAL_REFERENCE: config.deployment.approvalReference!, ETSY_APP_APPROVED_AT: config.deployment.approvedAt!, ETSY_APP_APPROVED_SCOPES: "shops_r",
   };
   assert.doesNotThrow(() => assertEtsyConfigured(readEtsyConfiguration(environment)));
-  for (const uri of ["http://peppypress.example.test/api/etsy/callback", "https://another.example.test/api/etsy/callback", "https://peppypress.example.test/api/etsy/callback?token=unsafe", "https://peppypress.example.test/wrong-callback"]) assert.throws(() => assertEtsyConfigured(readEtsyConfiguration({ ...environment, ETSY_REDIRECT_URI: uri })));
+  for (const uri of ["http://doodlefleet.example.test/api/etsy/callback", "https://another.example.test/api/etsy/callback", "https://doodlefleet.example.test/api/etsy/callback?token=unsafe", "https://doodlefleet.example.test/wrong-callback"]) assert.throws(() => assertEtsyConfigured(readEtsyConfiguration({ ...environment, ETSY_REDIRECT_URI: uri })));
   assert.throws(() => assertEtsyConfigured(readEtsyConfiguration({})));
 });
 

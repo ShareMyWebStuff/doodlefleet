@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import sharp from "sharp";
-import { createPeppyPressAuth, type AuthEmail } from "../../lib/auth/config";
+import { createDoodleFleetAuth, type AuthEmail } from "../../lib/auth/config";
 import { resolvePersonalWorkspace } from "../../lib/data/workspaces";
 import { createArtworkService } from "../../lib/artwork/service";
 import { createProductService } from "../../lib/products/service";
@@ -17,7 +17,7 @@ import type { TestDatabase } from "./database";
  * live network request is needed for an authenticated library measurement. */
 export async function listingBenchmarkFixtures(database: TestDatabase, baseURL: string, secret: string) {
   const emails: AuthEmail[] = [], password = "PrivateListingBaseline1234!";
-  const auth = createPeppyPressAuth({ database: database.prisma, baseURL, secret, sendEmail: async (message) => { emails.push(message); } });
+  const auth = createDoodleFleetAuth({ database: database.prisma, baseURL, secret, sendEmail: async (message) => { emails.push(message); } });
   const email = `listing-baseline-${randomUUID()}@example.test`;
   const signed = await auth.handler(new Request(`${baseURL}/api/auth/sign-up/email`, { method: "POST", headers: { origin: baseURL, "content-type": "application/json" }, body: JSON.stringify({ name: "Listing baseline merchant", email, password }) }));
   assert.equal(signed.status, 200);

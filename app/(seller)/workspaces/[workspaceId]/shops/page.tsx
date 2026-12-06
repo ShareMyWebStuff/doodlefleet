@@ -8,7 +8,7 @@ import { listAccessibleWorkspaces, WorkspaceAccessError } from "@/lib/workspaces
 import { requireWorkspacePageSession } from "@/lib/workspaces/pages";
 import { getShopSetupService } from "@/lib/workspaces/shop-setup-runtime";
 
-export const metadata = { title: "Shops | PeppyPress", robots: { index: false, follow: false } };
+export const metadata = { title: "Shops | DoodleFleet", robots: { index: false, follow: false } };
 type Props = { params: Promise<{ workspaceId: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> };
 async function Shops({ params, searchParams }: Props) {
   const { user } = await requireWorkspacePageSession();

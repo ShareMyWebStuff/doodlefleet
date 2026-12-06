@@ -9,7 +9,7 @@ import { validatePersonalisationWording } from "../lib/personalisation/renderer"
 import type { PersonalisationSnapshot } from "../lib/personalisation/policy";
 
 const context: EtsyReceiptContext = { shopId: "local", shopName: "Local", externalShopId: "10101", externalShopName: "CosyHousePrints", etsyUserId: "424242", generation: 1, connectionId: "connected" };
-const config: EtsyConfiguration = { clientId: "details-test", sharedSecret: "private-key", redirectUri: "https://peppypress.example.test/api/etsy/callback", encryptionKey: Buffer.alloc(32, 9).toString("base64"), deployment: { accessLevel: "commercial", approvalReference: "fixture", approvedAt: "2026-12-03", approvedScopes: ["shops_r", "transactions_r"], allowedEtsyUserIds: [], allowedUserIds: [] } };
+const config: EtsyConfiguration = { clientId: "details-test", sharedSecret: "private-key", redirectUri: "https://doodlefleet.example.test/api/etsy/callback", encryptionKey: Buffer.alloc(32, 9).toString("base64"), deployment: { accessLevel: "commercial", approvalReference: "fixture", approvedAt: "2026-12-03", approvedScopes: ["shops_r", "transactions_r"], allowedEtsyUserIds: [], allowedUserIds: [] } };
 const scopes = ["shops_r", "transactions_r"], buyer = "PRIVATE_NURSERY_NAME", email = "NEVER_CAPTURE_BUYER_EMAIL";
 type RawVariation = { property_id: number; value_id: number | null; formatted_name: string; formatted_value: string; question_id: number | null; mime_type?: string | null };
 function fixture() {

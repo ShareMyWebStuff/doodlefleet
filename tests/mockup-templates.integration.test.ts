@@ -6,7 +6,7 @@ import { resolve } from "node:path";
 import test from "node:test";
 import { promisify } from "node:util";
 import sharp from "sharp";
-import { createPeppyPressAuth, type AuthEmail } from "../lib/auth/config";
+import { createDoodleFleetAuth, type AuthEmail } from "../lib/auth/config";
 import { getDatabase } from "../lib/db";
 import { resolvePersonalWorkspace } from "../lib/data/workspaces";
 import { createArtworkService } from "../lib/artwork/service";
@@ -23,7 +23,7 @@ import { setFixtureMockupService } from "./helpers/mockup-runtime";
 import { hallwayOpenings, hallwayOverlay, hallwayPhoto, mockupSha, mockupTrexMaster } from "./helpers/mockup-fixtures";
 
 register(new URL("./helpers/mockup-runtime-loader.mjs", import.meta.url));
-const baseURL = "https://peppypress.example.test";
+const baseURL = "https://doodlefleet.example.test";
 type Identity = WorkspaceActor & { email: string; cookie: string };
 const denied = (status: number) => (error: unknown) => Boolean(error && typeof error === "object" && "status" in error && error.status === status);
 
@@ -55,7 +55,7 @@ test("PP-016 private templates retain tested geometry, assets and immutable scen
   const database = await createTestDatabase(); const environmentKeys = ["DATABASE_URL", "BETTER_AUTH_SECRET", "BETTER_AUTH_URL", "AUTH_TRUST_RAILWAY_PROXY"]; const previous = Object.fromEntries(environmentKeys.map((key) => [key, process.env[key]]));
   const secret = randomBytes(48).toString("hex"); Object.assign(process.env, { DATABASE_URL: database.connectionString, BETTER_AUTH_SECRET: secret, BETTER_AUTH_URL: baseURL, AUTH_TRUST_RAILWAY_PROXY: "false" });
   t.after(async () => { await getDatabase().$disconnect(); await database.close(); for (const [key, value] of Object.entries(previous)) { if (value === undefined) delete process.env[key]; else process.env[key] = value; } });
-  const emails: AuthEmail[] = []; const invitationEmails: AuthEmail[] = []; const auth = createPeppyPressAuth({ database: database.prisma, baseURL, secret, trustRailwayProxy: true, sendEmail: async (email) => { emails.push(email); } });
+  const emails: AuthEmail[] = []; const invitationEmails: AuthEmail[] = []; const auth = createDoodleFleetAuth({ database: database.prisma, baseURL, secret, trustRailwayProxy: true, sendEmail: async (email) => { emails.push(email); } });
   const invitations = createInvitationService({ database: database.prisma, baseURL, sendEmail: async (email) => { invitationEmails.push(email); } }); let account = 0;
   async function identity(name: string): Promise<Identity> {
     const email = name + "@example.test"; const ip = "192.0.2." + (++account); const signup = await auth.handler(new Request(baseURL + "/api/auth/sign-up/email", { method: "POST", headers: { origin: baseURL, "content-type": "application/json", "x-real-ip": ip }, body: JSON.stringify({ name, email, password: "MockupFixture1234!", callbackURL: "/dashboard" }) })); assert.equal(signup.status, 200); const { user } = await signup.json();

@@ -30,7 +30,7 @@ try {
   }
   localSettings();
   const result = spawnSync("docker", [
-    "compose", "--project-name", "peppypress-local", "--env-file", localEnvironment,
+    "compose", "--project-name", process.env.COMPOSE_PROJECT_NAME || "doodlefleet-local", "--env-file", localEnvironment,
     "--file", resolve(root, "compose.yaml"), ...actions[action],
   ], { cwd: root, env: process.env, stdio: "inherit", windowsHide: true });
   if (result.error) throw new Error("Docker could not start. Install Docker Desktop and ensure its engine is running.");

@@ -7,7 +7,7 @@ import { getEtsySyncService } from "@/lib/etsy-sync/runtime";
 import { WorkspaceAccessError } from "@/lib/workspaces/access";
 import { requireWorkspacePageSession } from "@/lib/workspaces/pages";
 
-export const metadata = { title: "Review listing sync conflicts | PeppyPress", robots: { index: false, follow: false } };
+export const metadata = { title: "Review listing sync conflicts | DoodleFleet", robots: { index: false, follow: false } };
 type Props = { params: Promise<{ workspaceId: string; listingId: string }> };
 async function Comparison({ params }: Props) {
   const { user } = await requireWorkspacePageSession(); const { workspaceId, listingId } = await params;

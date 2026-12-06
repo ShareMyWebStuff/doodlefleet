@@ -18,7 +18,7 @@ import { setFixtureListingLibraryService } from "./helpers/listing-editor-runtim
 import { renderFixtureStorage } from "./helpers/render-storage";
 
 register(new URL("./helpers/etsy-publishing-runtime-loader.mjs", import.meta.url));
-const baseURL = "https://peppypress.example.test";
+const baseURL = "https://doodlefleet.example.test";
 const serialized = (value: unknown) => JSON.parse(JSON.stringify(value));
 
 test("PP028 publishes only the exact approved shop revision and recovers durable work without duplicate Etsy listings", async (t) => {

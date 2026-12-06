@@ -5,7 +5,7 @@ import { getCustomerCaseService } from "@/lib/customer-cases/runtime";
 import { WorkspaceAccessError } from "@/lib/workspaces/access";
 import { requireWorkspacePageSession } from "@/lib/workspaces/pages";
 
-export const metadata = { title: "Review replacement proposal | PeppyPress", robots: { index: false, follow: false } };
+export const metadata = { title: "Review replacement proposal | DoodleFleet", robots: { index: false, follow: false } };
 type Props = { params: Promise<{ workspaceId: string; caseId: string; revisionId: string }>; searchParams: Promise<{ deskReturnTo?: string | string[] }> };
 async function Review({ params, searchParams }: Props) {
   const { user } = await requireWorkspacePageSession(), { workspaceId, caseId, revisionId } = await params;

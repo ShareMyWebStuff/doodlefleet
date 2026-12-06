@@ -47,7 +47,7 @@ function GroupedNavigation({ model, onSelect }: { model: SellerNavigationModel; 
 
 export function SellerDesktopNavigation({ model, navigationKey, onSelect }: Props) {
   return <>
-    <nav aria-label="Seller navigation"><GroupedNavigation key={navigationKey} model={model} onSelect={(link) => onSelect(new URL(link.href, "https://peppypress.invalid").hash)} /></nav>
+    <nav aria-label="Seller navigation"><GroupedNavigation key={navigationKey} model={model} onSelect={(link) => onSelect(new URL(link.href, "https://doodlefleet.invalid").hash)} /></nav>
     <div className="mt-5 border-t pt-4 [&>div]:items-stretch [&_button]:w-full"><SignOutButton /></div>
   </>;
 }
@@ -97,7 +97,7 @@ export function SellerMobileNavigation({ model, navigationKey, onSelect }: Props
       </SheetHeader>
       <nav aria-label="Seller mobile navigation" className="flex-1 p-3"><GroupedNavigation key={navigationKey} model={model} onSelect={(link) => {
         destination.current = link.href;
-        onSelect(new URL(link.href, "https://peppypress.invalid").hash);
+        onSelect(new URL(link.href, "https://doodlefleet.invalid").hash);
         setOpen(false);
       }} /></nav>
       <SheetFooter className="border-t p-4 pb-[max(1rem,env(safe-area-inset-bottom))] [&>div]:items-stretch [&_button]:w-full [&_p]:text-left"><SignOutButton /></SheetFooter>

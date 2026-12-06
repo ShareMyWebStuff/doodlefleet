@@ -5,7 +5,7 @@ import type { OperationalNotification } from "../lib/operational-alerts/policy";
 
 test("PP044 transactional email uses one safe idempotent attempt and retains unknown outcomes without logging provider data", async (t) => {
   const originalFetch = globalThis.fetch, oldKey = process.env.RESEND_API_KEY, oldFrom = process.env.RESEND_FROM_EMAIL, oldDebug = process.env.RESEND_DEBUG;
-  const message: OperationalNotification = { idempotencyKey: "operational-alert:fixture-delivery", recipient: { id: "fixture-member", email: "operator@example.test" }, workspaceId: "fixture-workspace", alertId: "fixture-alert", type: "render_failed", subject: "PeppyPress: Failed render", text: "An operational issue needs attention. Sign in to review the protected record.", href: "/workspaces/fixture-workspace/alerts/fixture-alert" };
+  const message: OperationalNotification = { idempotencyKey: "operational-alert:fixture-delivery", recipient: { id: "fixture-member", email: "operator@example.test" }, workspaceId: "fixture-workspace", alertId: "fixture-alert", type: "render_failed", subject: "DoodleFleet: Failed render", text: "An operational issue needs attention. Sign in to review the protected record.", href: "/workspaces/fixture-workspace/alerts/fixture-alert" };
   const requests: { headers: Headers; body: string }[] = [], logs: unknown[][] = [], originalError = console.error, originalLog = console.log;
   let response: () => Promise<Response> = async () => Response.json({ id: "fixture-delivery" });
   globalThis.fetch = async (_url, input) => { requests.push({ headers: new Headers(input?.headers), body: String(input?.body ?? "") }); return response(); };
@@ -15,7 +15,7 @@ test("PP044 transactional email uses one safe idempotent attempt and retains unk
       delete process.env.RESEND_API_KEY; delete process.env.RESEND_FROM_EMAIL;
       assert.deepEqual(await createOperationalEmailAdapter().send(message), { outcome: "failed" }); assert.equal(requests.length, 0);
     });
-    process.env.RESEND_API_KEY = "re_PRIVATE-FIXTURE-KEY"; process.env.RESEND_FROM_EMAIL = "PeppyPress <notices@example.test>";
+    process.env.RESEND_API_KEY = "re_PRIVATE-FIXTURE-KEY"; process.env.RESEND_FROM_EMAIL = "DoodleFleet <notices@example.test>";
     await t.test("a confirmed send retains the stable idempotency key and safe body", async () => {
       assert.deepEqual(await createOperationalEmailAdapter().send(message), { outcome: "sent" });
       assert.equal(requests.at(-1)?.headers.get("Idempotency-Key"), message.idempotencyKey);

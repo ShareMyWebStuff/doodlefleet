@@ -6,7 +6,7 @@ import { getSeoReviewService } from "@/lib/seo-review/runtime";
 import { SeoReviewError } from "@/lib/seo-review/policy";
 import { WorkspaceAccessError } from "@/lib/workspaces/access";
 import { requireWorkspacePageSession } from "@/lib/workspaces/pages";
-export const metadata = { title: "Review proposed listing copy | PeppyPress", robots: { index: false, follow: false } };
+export const metadata = { title: "Review proposed listing copy | DoodleFleet", robots: { index: false, follow: false } };
 type Props = { params: Promise<{ workspaceId: string; listingId: string; suggestionId: string }> };
 async function Suggestion({ params }: Props) {
   const { user } = await requireWorkspacePageSession(); const { workspaceId, listingId, suggestionId } = await params;

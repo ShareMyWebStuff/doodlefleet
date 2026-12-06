@@ -9,7 +9,7 @@ import { WorkspaceAccessError } from "@/lib/workspaces/access";
 import { requireWorkspacePageSession } from "@/lib/workspaces/pages";
 import { getShopChecklistService } from "@/lib/workspaces/shop-checklist-runtime";
 
-export const metadata = { title: "Shop checklist review | PeppyPress", robots: { index: false, follow: false } };
+export const metadata = { title: "Shop checklist review | DoodleFleet", robots: { index: false, follow: false } };
 type Props = { params: Promise<{ workspaceId: string; shopId: string; itemId: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> };
 const card = "min-w-0 rounded-xl border bg-card p-5 sm:p-6";
 async function ChecklistItem({ params, searchParams }: Props) {

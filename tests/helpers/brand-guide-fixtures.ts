@@ -8,7 +8,7 @@ import { supplierConnectionActors } from "./supplier-connection-fixtures";
 import { renderFixtureStorage } from "./render-storage";
 import { readyListingPublicationDraft } from "./listing-publication-fixtures";
 
-export const BRAND_GUIDE_FIXTURE_ORIGIN = "https://peppypress.example.test";
+export const BRAND_GUIDE_FIXTURE_ORIGIN = "https://doodlefleet.example.test";
 export const brandGuideChecksum = (bytes: Buffer | Uint8Array) => createHash("sha256").update(bytes).digest("hex");
 
 /** Genuine verified identities, invitation grants and versioned private PNGs.

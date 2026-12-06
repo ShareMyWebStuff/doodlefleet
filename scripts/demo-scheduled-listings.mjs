@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 register(new URL("../tests/helpers/scheduled-listings-runtime-loader.mjs", import.meta.url));
 
 export async function main(args = process.argv.slice(2)) {
-  if (args.length || resolve(process.cwd()) !== resolve(fileURLToPath(new URL("..", import.meta.url)))) { console.error("Run npm run demo:scheduled-listings from the PeppyPress repository root."); process.exitCode = 1; return; }
+  if (args.length || resolve(process.cwd()) !== resolve(fileURLToPath(new URL("..", import.meta.url)))) { console.error("Run npm run demo:scheduled-listings from the DoodleFleet repository root."); process.exitCode = 1; return; }
   let fixture;
   try {
     const { scheduledListingJourneyFixture, executeScheduledListingJourney } = await import("../tests/helpers/scheduled-listings-journey.ts");

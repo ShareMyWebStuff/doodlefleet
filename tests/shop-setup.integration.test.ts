@@ -6,7 +6,7 @@ import { resolve } from "node:path";
 import test from "node:test";
 import { promisify } from "node:util";
 
-import { createPeppyPressAuth, type AuthEmail } from "../lib/auth/config";
+import { createDoodleFleetAuth, type AuthEmail } from "../lib/auth/config";
 import { getDatabase } from "../lib/db";
 import { resolvePersonalWorkspace } from "../lib/data/workspaces";
 import type { WorkspaceActor } from "../lib/workspaces/access";
@@ -111,7 +111,7 @@ test("PP-011 shop setup keeps local settings, channel confirmation and buyer evi
   });
   const verificationEmails: AuthEmail[] = [];
   const invitationEmails: AuthEmail[] = [];
-  const auth = createPeppyPressAuth({ database: database.prisma, baseURL, secret, trustRailwayProxy: true, sendEmail: async (email) => { verificationEmails.push(email); } });
+  const auth = createDoodleFleetAuth({ database: database.prisma, baseURL, secret, trustRailwayProxy: true, sendEmail: async (email) => { verificationEmails.push(email); } });
   const invitations = createInvitationService({ database: database.prisma, baseURL, sendEmail: async (email) => { invitationEmails.push(email); } });
   let profile = 0;
   async function identity(name: string): Promise<Identity> {

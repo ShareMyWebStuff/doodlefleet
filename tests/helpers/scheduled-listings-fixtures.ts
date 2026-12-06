@@ -12,7 +12,7 @@ import { createTestDatabase } from "./database";
 
 /** Real account verification, consent, catalogue, media and PP026 sign-off.
  * Only provider transport and time are controlled; live requests are fenced. */
-export async function createScheduledListingFixture(baseURL = "https://peppypress.example.test", initialTime = "2026-12-04T08:00:00Z") {
+export async function createScheduledListingFixture(baseURL = "https://doodlefleet.example.test", initialTime = "2026-12-04T08:00:00Z") {
   const database = await createTestDatabase(), secret = randomBytes(48).toString("hex");
   const previous = Object.fromEntries(["DATABASE_URL", "BETTER_AUTH_SECRET", "BETTER_AUTH_URL", "AUTH_TRUST_RAILWAY_PROXY"].map((key) => [key, process.env[key]])), originalFetch = globalThis.fetch;
   Object.assign(process.env, { DATABASE_URL: database.connectionString, BETTER_AUTH_SECRET: secret, BETTER_AUTH_URL: baseURL, AUTH_TRUST_RAILWAY_PROXY: "false" });

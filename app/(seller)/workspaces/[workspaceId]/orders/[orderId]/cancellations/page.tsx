@@ -4,7 +4,7 @@ import { CancellationView } from "@/components/order-cancellations/presentation"
 import { getOrderCancellationService } from "@/lib/order-cancellations/runtime";
 import { WorkspaceAccessError } from "@/lib/workspaces/access";
 import { requireWorkspacePageSession } from "@/lib/workspaces/pages";
-export const metadata = { title: "Cancellation and supplier stop | PeppyPress", robots: { index: false, follow: false } };
+export const metadata = { title: "Cancellation and supplier stop | DoodleFleet", robots: { index: false, follow: false } };
 type Props = { params: Promise<{ workspaceId: string; orderId: string }>; searchParams: Promise<{ caseId?: string }> };
 async function Cancellations({ params, searchParams }: Props) {
   const { user } = await requireWorkspacePageSession(), { workspaceId, orderId } = await params, query = await searchParams;

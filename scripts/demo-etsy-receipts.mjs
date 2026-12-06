@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 /** Disposable real-database workflow, including actual encrypted consent and mock GET responses. */
 export async function main(args = process.argv.slice(2)) {
   if (args.length > 1 || args.some((argument) => argument !== "--smoke")) { console.error("Usage: npm run demo:etsy-receipts -- [--smoke]"); process.exitCode = 1; return; }
-  if (resolve(process.cwd()) !== resolve(fileURLToPath(new URL("..", import.meta.url)))) { console.error("Run this fixture from the PeppyPress repository root."); process.exitCode = 1; return; }
+  if (resolve(process.cwd()) !== resolve(fileURLToPath(new URL("..", import.meta.url)))) { console.error("Run this fixture from the DoodleFleet repository root."); process.exitCode = 1; return; }
   let database;
   const originalFetch = globalThis.fetch;
   try {
@@ -16,7 +16,7 @@ export async function main(args = process.argv.slice(2)) {
     ]);
     console.log("Preparing disposable receipt fixtures. Live Etsy, supplier, carrier, payment and R2 calls are disabled.");
     database = await createTestDatabase();
-    const { owner, stranger, workspace, shopA } = await listingEditorActors(database, "https://peppypress.example.test", randomBytes(36).toString("base64url"));
+    const { owner, stranger, workspace, shopA } = await listingEditorActors(database, "https://doodlefleet.example.test", randomBytes(36).toString("base64url"));
     let instant = new Date("2026-12-03T12:00:00Z"); const now = () => new Date(instant), seconds = () => Math.floor(instant.getTime() / 1000);
     const catalogue = await fixtures.readyEtsyReceiptCatalogue({ database: database.prisma, actor: owner, workspaceId: workspace.id, store: renderFixtureStorage(), now }, shopA.id);
     const initial = fixtures.etsyRawReceipt({ updated: seconds() - 60 });

@@ -8,7 +8,7 @@ import { createTestDatabase } from "./database";
 import { listingProfileSaveFields } from "./listing-profile-fixtures";
 import { setFixtureListingLibraryService } from "./listing-editor-runtime";
 
-export const BULK_LISTING_FIXTURE_ORIGIN = "https://peppypress.example.test";
+export const BULK_LISTING_FIXTURE_ORIGIN = "https://doodlefleet.example.test";
 /** Genuine verified sessions and PP003 grants in a cluster created by this
  * helper. It never reads the working application's DATABASE_URL. */
 export async function bulkListingFixtureBase(baseURL = BULK_LISTING_FIXTURE_ORIGIN) {

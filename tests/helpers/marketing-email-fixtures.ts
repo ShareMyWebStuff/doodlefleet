@@ -19,7 +19,7 @@ export async function createMarketingEmailFixture(options: { baseURL?: string; m
   try {
     const encryptionKey = randomBytes(32).toString("base64"), suppressionKey = randomBytes(32).toString("base64"), crypto = createMarketingEmailCrypto({ encryptionKey, suppressionKey }), confirmations: AuthEmail[] = [];
     const provider = fixtureMarketingEmailProvider({ now: base.now });
-    const service = createMarketingEmailService({ database: base.database.prisma, crypto, baseURL: base.baseURL, sendConfirmationEmail: async (message) => { confirmations.push(structuredClone(message)); }, fromAddress: "newsletter@peppypress.example.com", providers: [provider.provider], now: base.now }); setFixtureMarketingEmailService(service);
+    const service = createMarketingEmailService({ database: base.database.prisma, crypto, baseURL: base.baseURL, sendConfirmationEmail: async (message) => { confirmations.push(structuredClone(message)); }, fromAddress: "newsletter@doodlefleet.example.com", providers: [provider.provider], now: base.now }); setFixtureMarketingEmailService(service);
     const http = marketingEmailHttp(base.baseURL, base.workspaceId, base.owner);
     const worker = createMarketingEmailWorker({ database: base.database.prisma, crypto, baseURL: base.baseURL, providers: [provider.provider], now: base.now, leaseMs: 10_000, retryDelayMs: 0 });
     const audience = options.migrateThrough ? null : await http.json<EmailAudienceDetail>(emailAudienceRoute, "POST", { name: "CosyHousePrints consenting readers", merchantName: "CosyHousePrints", senderName: "CosyHousePrints", requestKey: randomUUID() }, base.owner, {}, 201);

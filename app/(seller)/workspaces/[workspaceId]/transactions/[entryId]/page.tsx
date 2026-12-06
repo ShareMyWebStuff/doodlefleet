@@ -4,7 +4,7 @@ import { TransactionEntryView } from "@/components/transactions/presentation";
 import { getTransactionService } from "@/lib/transactions/runtime";
 import { WorkspaceAccessError } from "@/lib/workspaces/access";
 import { requireWorkspacePageSession } from "@/lib/workspaces/pages";
-export const metadata = { title: "Financial entry and allocation | PeppyPress", robots: { index: false, follow: false } };
+export const metadata = { title: "Financial entry and allocation | DoodleFleet", robots: { index: false, follow: false } };
 type Props = { params: Promise<{ workspaceId: string; entryId: string }>; searchParams: Promise<{ orderReference?: string }> };
 async function Entry({ params, searchParams }: Props) {
   const { user } = await requireWorkspacePageSession(), { workspaceId, entryId } = await params, query = await searchParams;

@@ -7,8 +7,8 @@ export { ArtworkStorageError } from "../../lib/artwork/storage";
 
 // Loaded only by the separate-process test loader, never by production code.
 export function createR2ArtworkStorage(): ArtworkStorage {
-  const directory = resolve(process.env.PEPPYPRESS_RENDER_FIXTURE_DIRECTORY ?? "");
-  if (dirname(directory) !== resolve(tmpdir()) || !basename(directory).startsWith("peppypress-render-worker-fixture-")) throw new Error("Use an isolated render worker fixture directory.");
+  const directory = resolve(process.env.DOODLEFLEET_RENDER_FIXTURE_DIRECTORY ?? "");
+  if (dirname(directory) !== resolve(tmpdir()) || !basename(directory).startsWith("doodlefleet-render-worker-fixture-")) throw new Error("Use an isolated render worker fixture directory.");
   const file = (key: string) => join(directory, createHash("sha256").update(key).digest("hex"));
   return {
     async signUpload() { throw new Error("The separate worker fixture cannot issue browser capabilities."); },

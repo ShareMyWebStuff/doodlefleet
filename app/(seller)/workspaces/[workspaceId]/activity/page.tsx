@@ -4,7 +4,7 @@ import { ActivityView } from "@/components/governance/presentation";
 import { getGovernanceService } from "@/lib/governance/runtime";
 import { WorkspaceAccessError } from "@/lib/workspaces/access";
 import { requireWorkspacePageSession } from "@/lib/workspaces/pages";
-export const metadata = { title: "Activity and retention | PeppyPress", robots: { index: false, follow: false } };
+export const metadata = { title: "Activity and retention | DoodleFleet", robots: { index: false, follow: false } };
 type Props = { params: Promise<{ workspaceId: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> };
 async function Content({ params, searchParams }: Props) {
   const { user } = await requireWorkspacePageSession(), { workspaceId } = await params, filters = await searchParams;

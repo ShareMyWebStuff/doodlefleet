@@ -5,7 +5,7 @@ import { ENQUIRY_STATUS_LABELS } from "@/components/service-desk/status";
 import { requireIntakePage } from "@/lib/service-desk/pages";
 import { getServiceDeskService } from "@/lib/service-desk/runtime";
 
-export const metadata = { title: "Enquiries | PeppyPress", robots: { index: false, follow: false } };
+export const metadata = { title: "Enquiries | DoodleFleet", robots: { index: false, follow: false } };
 type Search = Record<string, string | string[] | undefined>;
 
 async function Enquiries({ searchParams }: { searchParams: Promise<Search> }) {

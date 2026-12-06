@@ -6,7 +6,7 @@ import { resolve } from "node:path";
 import test from "node:test";
 import { promisify } from "node:util";
 
-import { createPeppyPressAuth, type AuthEmail } from "../lib/auth/config";
+import { createDoodleFleetAuth, type AuthEmail } from "../lib/auth/config";
 import { getDatabase } from "../lib/db";
 import { resolvePersonalWorkspace } from "../lib/data/workspaces";
 import type { WorkspaceActor } from "../lib/workspaces/access";
@@ -38,7 +38,7 @@ test("PP-007 service intake preserves enquiries and explicitly links an accepted
   });
   const authEmails: AuthEmail[] = [];
   const invitationEmails: AuthEmail[] = [];
-  const auth = createPeppyPressAuth({ database: database.prisma, baseURL, secret, sendEmail: async (email) => { authEmails.push(email); } });
+  const auth = createDoodleFleetAuth({ database: database.prisma, baseURL, secret, sendEmail: async (email) => { authEmails.push(email); } });
   const service = createServiceDeskService({ database: database.prisma, baseURL, sendEmail: async (email) => { invitationEmails.push(email); } });
   async function identity(name: string, callbackURL = "/dashboard"): Promise<Identity> {
     const email = `${name}@example.test`;

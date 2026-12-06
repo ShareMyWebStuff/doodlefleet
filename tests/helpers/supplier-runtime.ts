@@ -3,7 +3,7 @@ import type { createSupplierPhotoService } from "../../lib/suppliers/photos";
 
 type Service = ReturnType<typeof createSupplierService>;
 type Photos = ReturnType<typeof createSupplierPhotoService>;
-const holder = globalThis as typeof globalThis & { __peppypressSupplierFixture?: Service; __peppypressSupplierPhotos?: Photos };
-export function setFixtureSupplierServices(service: Service, photos: Photos) { holder.__peppypressSupplierFixture = service; holder.__peppypressSupplierPhotos = photos; }
-export function getSupplierService(): Service { if (!holder.__peppypressSupplierFixture) throw new Error("Install the supplier fixture first."); return holder.__peppypressSupplierFixture; }
-export function getSupplierPhotoService(): Photos { if (!holder.__peppypressSupplierPhotos) throw new Error("Install the private supplier-photo fixture first."); return holder.__peppypressSupplierPhotos; }
+const holder = globalThis as typeof globalThis & { __doodlefleetSupplierFixture?: Service; __doodlefleetSupplierPhotos?: Photos };
+export function setFixtureSupplierServices(service: Service, photos: Photos) { holder.__doodlefleetSupplierFixture = service; holder.__doodlefleetSupplierPhotos = photos; }
+export function getSupplierService(): Service { if (!holder.__doodlefleetSupplierFixture) throw new Error("Install the supplier fixture first."); return holder.__doodlefleetSupplierFixture; }
+export function getSupplierPhotoService(): Photos { if (!holder.__doodlefleetSupplierPhotos) throw new Error("Install the private supplier-photo fixture first."); return holder.__doodlefleetSupplierPhotos; }

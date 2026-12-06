@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 /** Disposable PostgreSQL, genuine retained print bytes and local notifications. */
 export async function main(args = process.argv.slice(2)) {
   if (args.length > 1 || args.some((argument) => argument !== "--smoke")) { console.error("Usage: npm run demo:buyer-proofs -- [--smoke]"); process.exitCode = 1; return; }
-  if (resolve(process.cwd()) !== resolve(fileURLToPath(new URL("..", import.meta.url)))) { console.error("Run this fixture from the PeppyPress repository root."); process.exitCode = 1; return; }
+  if (resolve(process.cwd()) !== resolve(fileURLToPath(new URL("..", import.meta.url)))) { console.error("Run this fixture from the DoodleFleet repository root."); process.exitCode = 1; return; }
   let database;
   const originalFetch = globalThis.fetch;
   try {
@@ -16,7 +16,7 @@ export async function main(args = process.argv.slice(2)) {
     ]);
     console.log("Preparing disposable buyer-proof fixtures. Live buyer messaging, Etsy, supplier, payment and R2 calls are disabled.");
     database = await createTestDatabase();
-    const { owner, workspace, shopA } = await listingEditorActors(database, "https://peppypress.example.test", randomBytes(36).toString("base64url")), store = renderFixtureStorage();
+    const { owner, workspace, shopA } = await listingEditorActors(database, "https://doodlefleet.example.test", randomBytes(36).toString("base64url")), store = renderFixtureStorage();
     let instant = new Date("2026-12-03T12:00:00Z"); const now = () => new Date(instant), fixture = await readyBuyerProofCatalogue({ database: database.prisma, actor: owner, workspaceId: workspace.id, store, now }, shopA.id), service = fixture.proofService;
     let detail = await fixture.generate(null); assert.equal(currentBuyerProof(detail).production.status, "queued");
     detail = await fixture.drain(); const first = currentBuyerProof(detail), firstShared = await fixture.share(detail);

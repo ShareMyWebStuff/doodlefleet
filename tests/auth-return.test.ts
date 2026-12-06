@@ -50,7 +50,7 @@ test("invitation return paths reject external URLs, encoded paths, and appended 
   for (const value of [
     `https://example.com${invitationPath}`,
     `//example.com${invitationPath}`,
-    `https://example.com@peppypress.example${invitationPath}`,
+    `https://example.com@doodlefleet.example${invitationPath}`,
     `javascript:alert(1)`,
     `\\example.com${invitationPath}`,
     encodeURIComponent(invitationPath),

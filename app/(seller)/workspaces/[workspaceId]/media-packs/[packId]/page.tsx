@@ -7,7 +7,7 @@ import { getMediaAssetService, getMediaPackService } from "@/lib/media-packs/run
 import { WorkspaceAccessError } from "@/lib/workspaces/access";
 import { requireWorkspacePageSession } from "@/lib/workspaces/pages";
 
-export const metadata = { title: "Prepare listing media pack | PeppyPress", robots: { index: false, follow: false } };
+export const metadata = { title: "Prepare listing media pack | DoodleFleet", robots: { index: false, follow: false } };
 type Props = { params: Promise<{ workspaceId: string; packId: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> };
 async function Pack({ params, searchParams }: Props) {
   const { user } = await requireWorkspacePageSession(); const { workspaceId, packId } = await params; const query = await searchParams; if (Array.isArray(query.sceneRevisionId)) notFound(); const sceneRevisionId = query.sceneRevisionId;

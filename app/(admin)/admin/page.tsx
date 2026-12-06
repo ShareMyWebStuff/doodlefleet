@@ -3,7 +3,7 @@ import { Suspense } from "react";
 import { requireAdminPage } from "@/lib/auth/session";
 import { listAdminUsers } from "@/lib/auth/admin";
 
-export const metadata = { title: "Administration | PeppyPress", robots: { index: false, follow: false } };
+export const metadata = { title: "Administration | DoodleFleet", robots: { index: false, follow: false } };
 
 async function AdminDashboard() {
   const session = await requireAdminPage();
@@ -11,14 +11,14 @@ async function AdminDashboard() {
   return (
     <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-10 sm:px-6">
       <p className="mb-3 text-sm font-medium text-primary">Platform administration</p>
-      <h1 className="text-3xl font-semibold tracking-tight">PeppyPress admin</h1>
+      <h1 className="text-3xl font-semibold tracking-tight">DoodleFleet admin</h1>
       <p className="mt-3 text-muted-foreground">Signed in as {session.user.email}.</p>
       <section className="mt-8 rounded-xl border bg-card p-6 text-card-foreground" aria-labelledby="accounts-heading">
         <h2 id="accounts-heading" className="text-xl font-semibold">Platform accounts</h2>
         <p className="mt-2 text-base leading-relaxed text-muted-foreground">This read-only directory shows up to the 50 most recent accounts and is restricted to platform administrators. Seller records remain protected by ownership checks.</p>
         <div className="mt-5 overflow-x-auto">
           <table className="w-full text-left text-sm">
-            <caption className="sr-only">PeppyPress user accounts, roles, and email verification status</caption>
+            <caption className="sr-only">DoodleFleet user accounts, roles, and email verification status</caption>
             <thead>
               <tr className="border-b"><th scope="col" className="py-3 pr-4 font-semibold">Name</th><th scope="col" className="py-3 pr-4 font-semibold">Email</th><th scope="col" className="py-3 pr-4 font-semibold">Role</th><th scope="col" className="py-3 font-semibold">Email verified</th></tr>
             </thead>

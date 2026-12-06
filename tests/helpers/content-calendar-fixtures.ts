@@ -8,7 +8,7 @@ import { supplierConnectionActors } from "./supplier-connection-fixtures";
 import { renderFixtureStorage } from "./render-storage";
 import { etsyPublishingConnectionFixture, readyEtsyPublishingDraft } from "./etsy-publishing-fixtures";
 
-export const CONTENT_CALENDAR_FIXTURE_ORIGIN = "https://peppypress.example.test";
+export const CONTENT_CALENDAR_FIXTURE_ORIGIN = "https://doodlefleet.example.test";
 export const creativeChecksum = (bytes: Buffer | Uint8Array) => createHash("sha256").update(bytes).digest("hex");
 
 /** Builds a genuine approved PP018 pack and a PP028 fixture-confirmed listing.

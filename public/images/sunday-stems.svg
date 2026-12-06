@@ -1,32 +1,32 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="600" height="780" viewBox="0 0 600 780" role="img" aria-labelledby="title description">
   <title id="title">Sunday Stems</title>
-  <desc id="description">An original botanical illustration with terracotta flowers, violet leaves and curved aubergine stems on warm ivory paper.</desc>
-  <rect width="600" height="780" fill="#fcf6e9"/>
-  <rect x="25" y="25" width="550" height="730" rx="2" fill="none" stroke="#d9ccba" stroke-width="1"/>
-  <path d="M170 628C169 539 216 476 216 366C216 312 203 279 181 251" fill="none" stroke="#241642" stroke-width="13" stroke-linecap="round"/>
-  <path d="M294 630C306 538 279 459 293 365C305 284 326 237 342 184" fill="none" stroke="#241642" stroke-width="12" stroke-linecap="round"/>
-  <path d="M405 626C378 548 392 479 416 419C433 379 438 347 433 319" fill="none" stroke="#241642" stroke-width="12" stroke-linecap="round"/>
-  <path d="M199 493C151 494 118 471 113 420C164 417 198 443 199 493Z" fill="#a98cff"/>
-  <path d="M195 534C241 528 267 504 267 464C220 462 190 492 195 534Z" fill="#6941e8"/>
-  <path d="M292 419C243 413 222 383 228 340C278 344 302 374 292 419Z" fill="#a98cff"/>
-  <path d="M298 362C343 354 363 326 358 285C312 290 289 319 298 362Z" fill="#b8f2da"/>
-  <path d="M291 548C242 544 218 518 219 476C266 477 293 504 291 548Z" fill="#6941e8"/>
-  <path d="M391 529C347 521 327 494 331 455C376 460 398 487 391 529Z" fill="#a98cff"/>
-  <path d="M399 482C445 482 478 461 484 420C438 415 404 440 399 482Z" fill="#6941e8"/>
-  <path d="M407 574C452 574 480 550 480 512C436 511 407 536 407 574Z" fill="#b8f2da"/>
-  <circle cx="179" cy="249" r="66" fill="#d4775a"/>
-  <circle cx="179" cy="249" r="24" fill="#fcf6e9"/>
-  <ellipse cx="342" cy="149" rx="29" ry="49" fill="#c76a50"/>
-  <ellipse cx="375" cy="173" rx="29" ry="49" transform="rotate(72 375 173)" fill="#c76a50"/>
-  <ellipse cx="362" cy="213" rx="29" ry="49" transform="rotate(144 362 213)" fill="#c76a50"/>
-  <ellipse cx="321" cy="213" rx="29" ry="49" transform="rotate(216 321 213)" fill="#c76a50"/>
-  <ellipse cx="309" cy="173" rx="29" ry="49" transform="rotate(288 309 173)" fill="#c76a50"/>
-  <circle cx="342" cy="184" r="26" fill="#241642"/>
-  <circle cx="433" cy="319" r="51" fill="#df8d6a"/>
-  <circle cx="433" cy="319" r="18" fill="#b8f2da"/>
-  <circle cx="107" cy="321" r="7" fill="#6941e8"/>
-  <circle cx="468" cy="191" r="7" fill="#b8f2da"/>
-  <path d="M140 648H446" stroke="#241642" stroke-width="2"/>
-  <text x="300" y="697" fill="#241642" font-family="Georgia, 'Times New Roman', serif" font-size="33" letter-spacing="5" text-anchor="middle">SUNDAY STEMS</text>
-  <text x="300" y="723" fill="#66536f" font-family="Arial, Helvetica, sans-serif" font-size="12" letter-spacing="3" text-anchor="middle">A LITTLE ROOM TO GROW</text>
+  <desc id="description">An original botanical illustration with tangerine flowers, teal leaves and curved navy stems on warm white paper.</desc>
+  <rect width="600" height="780" fill="#faf9f6"/>
+  <rect x="25" y="25" width="550" height="730" rx="2" fill="none" stroke="#ccd7dc" stroke-width="1"/>
+  <path d="M170 628C169 539 216 476 216 366C216 312 203 279 181 251" fill="none" stroke="#14263d" stroke-width="13" stroke-linecap="round"/>
+  <path d="M294 630C306 538 279 459 293 365C305 284 326 237 342 184" fill="none" stroke="#14263d" stroke-width="12" stroke-linecap="round"/>
+  <path d="M405 626C378 548 392 479 416 419C433 379 438 347 433 319" fill="none" stroke="#14263d" stroke-width="12" stroke-linecap="round"/>
+  <path d="M199 493C151 494 118 471 113 420C164 417 198 443 199 493Z" fill="#69b7b1"/>
+  <path d="M195 534C241 528 267 504 267 464C220 462 190 492 195 534Z" fill="#007e80"/>
+  <path d="M292 419C243 413 222 383 228 340C278 344 302 374 292 419Z" fill="#69b7b1"/>
+  <path d="M298 362C343 354 363 326 358 285C312 290 289 319 298 362Z" fill="#beded6"/>
+  <path d="M291 548C242 544 218 518 219 476C266 477 293 504 291 548Z" fill="#007e80"/>
+  <path d="M391 529C347 521 327 494 331 455C376 460 398 487 391 529Z" fill="#69b7b1"/>
+  <path d="M399 482C445 482 478 461 484 420C438 415 404 440 399 482Z" fill="#007e80"/>
+  <path d="M407 574C452 574 480 550 480 512C436 511 407 536 407 574Z" fill="#beded6"/>
+  <circle cx="179" cy="249" r="66" fill="#ff8055"/>
+  <circle cx="179" cy="249" r="24" fill="#faf9f6"/>
+  <ellipse cx="342" cy="149" rx="29" ry="49" fill="#ff8055"/>
+  <ellipse cx="375" cy="173" rx="29" ry="49" transform="rotate(72 375 173)" fill="#ff8055"/>
+  <ellipse cx="362" cy="213" rx="29" ry="49" transform="rotate(144 362 213)" fill="#ff8055"/>
+  <ellipse cx="321" cy="213" rx="29" ry="49" transform="rotate(216 321 213)" fill="#ff8055"/>
+  <ellipse cx="309" cy="173" rx="29" ry="49" transform="rotate(288 309 173)" fill="#ff8055"/>
+  <circle cx="342" cy="184" r="26" fill="#14263d"/>
+  <circle cx="433" cy="319" r="51" fill="#ff9b77"/>
+  <circle cx="433" cy="319" r="18" fill="#beded6"/>
+  <circle cx="107" cy="321" r="7" fill="#007e80"/>
+  <circle cx="468" cy="191" r="7" fill="#beded6"/>
+  <path d="M140 648H446" stroke="#14263d" stroke-width="2"/>
+  <text x="300" y="697" fill="#14263d" font-family="Georgia, 'Times New Roman', serif" font-size="33" letter-spacing="5" text-anchor="middle">SUNDAY STEMS</text>
+  <text x="300" y="723" fill="#526477" font-family="Arial, Helvetica, sans-serif" font-size="12" letter-spacing="3" text-anchor="middle">A LITTLE ROOM TO GROW</text>
 </svg>

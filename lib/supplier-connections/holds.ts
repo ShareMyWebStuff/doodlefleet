@@ -25,7 +25,7 @@ export function evaluateSupplierRelease(input: {
   if (assigned && account) {
     if (account.status !== "disconnected" && !input.credentialReadable) add("credential_unusable", "The saved credential cannot be read securely. Restore the deployment encryption key or reconnect the account.");
     if (account.operationInProgress) add("connection_check_in_progress", "A supplier credential check is still in progress. Wait for its recorded outcome.");
-    if (account.status === "disconnected") add("connection_disconnected", "This supplier account is disconnected. Reconnect before PeppyPress can submit.");
+    if (account.status === "disconnected") add("connection_disconnected", "This supplier account is disconnected. Reconnect before DoodleFleet can submit.");
     else if (account.checkOutcome !== "passed" || account.status !== "connected") add("connection_check_failed", account.checkOutcome === "unauthorized" ? "PrintShrimp rejected the credential. Replace or recheck the API key." : account.checkOutcome === "forbidden" ? "PrintShrimp did not permit the credential check. Confirm the account's API access." : "The latest supplier check has not succeeded. Retry the check; the earlier successful check remains in history.");
     if (!fresh) add("connection_check_stale", "There is no successful supplier check within the last 24 hours. Check the connection again.");
     if (!account.permissions.some((permission) => permission.action === "orders:create" && ["checked", "documented_full_key"].includes(permission.basis))) add("submission_permission_missing", "The current credential has no recorded orders:create permission. Verify a documented full-access supplier API key.");
@@ -34,13 +34,13 @@ export function evaluateSupplierRelease(input: {
   if (!current.paymentOwner) add("payment_owner_missing", "Record who is responsible for paying this shop's supplier charges.");
   if (!input.fallback) add("fallback_owner_missing", "Assign a manual fallback owner in this workspace.");
   else if (!input.fallback.active) add("fallback_owner_unavailable", "The recorded fallback owner no longer has an active workspace grant. Reassign the fallback.");
-  if (current.directForwarding === "active") add("direct_forwarding_active", "Etsy already forwards this shop's orders directly to PrintShrimp. PeppyPress submission is blocked to prevent duplicate fulfilment.");
+  if (current.directForwarding === "active") add("direct_forwarding_active", "Etsy already forwards this shop's orders directly to PrintShrimp. DoodleFleet submission is blocked to prevent duplicate fulfilment.");
   else if (current.directForwarding === "conflicting") add("routing_conflict", "The recorded routes conflict. Check Etsy and PrintShrimp externally and confirm which system submits this shop's orders.");
   else if (current.directForwarding === "unknown") add("routing_unknown", "Confirm externally whether Etsy forwards this shop's orders to PrintShrimp.");
   if (current.submissionRoute !== "peppypress") add("submission_owned_elsewhere", current.submissionRoute === "etsy_direct" ? "Direct Etsy fulfilment owns submission for this shop." : current.submissionRoute === "manual" ? "Manual fulfilment owns submission for this shop." : "Choose who should own submission for this shop.");
   const routing = current.routingConfirmation;
   const routingCurrent = Boolean(assigned && account && routing && routing.actorId === input.ownerId && routing.settingsVersion === current.settingsVersion && routing.credentialGeneration === account.generation && routing.submissionRoute === current.submissionRoute && routing.directForwarding === current.directForwarding);
-  if (!routingCurrent) add("routing_confirmation_required", "The owner must explicitly confirm the current route with an external reference. Selecting PeppyPress alone does not resolve a conflict.");
+  if (!routingCurrent) add("routing_confirmation_required", "The owner must explicitly confirm the current route with an external reference. Selecting DoodleFleet alone does not resolve a conflict.");
 
   let fundingSource: SupplierReleaseDecision["fundingSource"] = "unverified";
   const providerFundingVerified = Boolean(account?.providerFunding.status === "confirmed");

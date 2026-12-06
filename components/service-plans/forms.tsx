@@ -49,7 +49,7 @@ export function PlanSubmitForm({ engagementId, version, editRevision }: { engage
   const [evidence, setEvidence] = useState("");
   return <form action={action} className="mt-4 space-y-4">
     <EngagementInput engagementId={engagementId} action="submit" /><input type="hidden" name="version" value={version} /><input type="hidden" name="editRevision" value={editRevision} />
-    <fieldset disabled={pending} className="min-w-0 space-y-4 disabled:opacity-60"><label className="block text-sm font-medium">Representative’s submission evidence<textarea name="evidence" value={evidence} onChange={(event) => setEvidence(event.target.value)} required maxLength={4000} rows={3} className={fieldClass} /><span className="mt-1 block text-xs font-normal text-muted-foreground">Confirm that you offer this exact version on behalf of PeppyPress.</span></label>
+    <fieldset disabled={pending} className="min-w-0 space-y-4 disabled:opacity-60"><label className="block text-sm font-medium">Representative’s submission evidence<textarea name="evidence" value={evidence} onChange={(event) => setEvidence(event.target.value)} required maxLength={4000} rows={3} className={fieldClass} /><span className="mt-1 block text-xs font-normal text-muted-foreground">Confirm that you offer this exact version on behalf of DoodleFleet.</span></label>
       <Button type="submit" disabled={pending} aria-busy={pending} className="min-h-12 max-w-full whitespace-normal">{pending ? "Submitting…" : "Submit version " + version + " for merchant review"}</Button>
     </fieldset><ActionFeedback state={state} />
   </form>;

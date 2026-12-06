@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
  * charges or buyer messages. Output is a safe, allowlisted evidence report. */
 export async function main(args = process.argv.slice(2)) {
   if (args.length > 1 || args.some((argument) => argument !== "--smoke")) { console.error("Usage: npm run demo:pilot-rehearsal -- [--smoke]"); process.exitCode = 1; return; }
-  if (resolve(process.cwd()) !== resolve(fileURLToPath(new URL("..", import.meta.url)))) { console.error("Run the rehearsal from the PeppyPress repository root."); process.exitCode = 1; return; }
+  if (resolve(process.cwd()) !== resolve(fileURLToPath(new URL("..", import.meta.url)))) { console.error("Run the rehearsal from the DoodleFleet repository root."); process.exitCode = 1; return; }
   register(new URL("../tests/helpers/pilot-rehearsal-runtime-loader.mjs", import.meta.url));
   let fixture;
   try {

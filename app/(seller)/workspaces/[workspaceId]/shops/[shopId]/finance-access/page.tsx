@@ -4,7 +4,7 @@ import { FinanceAccessView } from "@/components/transactions/presentation";
 import { getTransactionService } from "@/lib/transactions/runtime";
 import { WorkspaceAccessError } from "@/lib/workspaces/access";
 import { requireWorkspacePageSession } from "@/lib/workspaces/pages";
-export const metadata = { title: "Financial reconciliation access | PeppyPress", robots: { index: false, follow: false } };
+export const metadata = { title: "Financial reconciliation access | DoodleFleet", robots: { index: false, follow: false } };
 type Props = { params: Promise<{ workspaceId: string; shopId: string }> };
 async function Access({ params }: Props) {
   const { user } = await requireWorkspacePageSession(), { workspaceId, shopId } = await params;

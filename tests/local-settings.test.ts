@@ -11,19 +11,19 @@ import { ensureLocalEnvironment } from "../scripts/setup-local-env.mjs";
 const settings = {
   POSTGRES_USER: "local_user",
   POSTGRES_PASSWORD: "local_password",
-  POSTGRES_DB: "peppypress",
+  POSTGRES_DB: "doodlefleet",
   POSTGRES_PORT: "5432",
-  DATABASE_URL: "postgresql://local_user:local_password@127.0.0.1:5432/peppypress",
+  DATABASE_URL: "postgresql://local_user:local_password@127.0.0.1:5432/doodlefleet",
 };
 
 function withEnvironmentDirectory(check: (directory: string) => void) {
-  const directory = mkdtempSync(join(tmpdir(), "peppypress-settings-"));
+  const directory = mkdtempSync(join(tmpdir(), "doodlefleet-settings-"));
   try {
     writeFileSync(join(directory, ".env.example"), "OTHER=preserved\nBETTER_AUTH_SECRET= # fill if missing\n");
     check(directory);
   } finally {
     const actual = realpathSync(directory);
-    if (dirname(actual) !== realpathSync(tmpdir()) || !basename(actual).startsWith("peppypress-settings-")) {
+    if (dirname(actual) !== realpathSync(tmpdir()) || !basename(actual).startsWith("doodlefleet-settings-")) {
       throw new Error("Refusing to remove an unexpected test directory.");
     }
     rmSync(actual, { recursive: true, force: true });
@@ -41,10 +41,10 @@ test("local database commands pin the Compose target and reject connection query
     assert.throws(() => validateLocalDatabaseSettings({ ...settings, DATABASE_URL: `${settings.DATABASE_URL}?${query}` }));
   }
   for (const target of [
-    "postgresql://local_user:local_password@remote.example:5432/peppypress",
-    "postgresql://local_user:local_password@127.0.0.1:6543/peppypress",
-    "postgresql://other:local_password@127.0.0.1:5432/peppypress",
-    "postgresql://local_user:other@127.0.0.1:5432/peppypress",
+    "postgresql://local_user:local_password@remote.example:5432/doodlefleet",
+    "postgresql://local_user:local_password@127.0.0.1:6543/doodlefleet",
+    "postgresql://other:local_password@127.0.0.1:5432/doodlefleet",
+    "postgresql://local_user:other@127.0.0.1:5432/doodlefleet",
     "postgresql://local_user:local_password@127.0.0.1:5432/other",
   ]) {
     assert.throws(() => validateLocalDatabaseSettings({ ...settings, DATABASE_URL: target }));

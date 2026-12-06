@@ -35,7 +35,7 @@ import { currentBuyerProof, buyerProofToken } from "./buyer-proof-fixtures";
 import type { ListingEditorIdentity } from "./listing-editor-fixtures";
 import { installPilotRehearsalServices } from "./pilot-rehearsal-runtime";
 
-export const PILOT_REHEARSAL_URL = "https://peppypress.example.test";
+export const PILOT_REHEARSAL_URL = "https://doodlefleet.example.test";
 type Params = Record<string, string>;
 type Handler = (request: Request, context: { params: Promise<Params> }) => Promise<Response>;
 

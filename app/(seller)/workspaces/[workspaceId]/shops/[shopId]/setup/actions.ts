@@ -42,5 +42,5 @@ export async function updateShopSetup(_previous: ShopSetupActionState, form: For
   revalidatePath(path + "/" + shopId + "/setup");
   revalidatePath("/workspaces/" + workspaceId);
   revalidatePath("/dashboard");
-  return { success: action === "save" ? "Shop settings saved in PeppyPress. Check the changes on the channel separately." : action === "confirm" ? "Channel confirmation recorded. Connection status is read from the actual connection record." : "Buyer review recorded. Earlier review evidence is retained." };
+  return { success: action === "save" ? "Shop settings saved in DoodleFleet. Check the changes on the channel separately." : action === "confirm" ? "Channel confirmation recorded. Connection status is read from the actual connection record." : "Buyer review recorded. Earlier review evidence is retained." };
 }

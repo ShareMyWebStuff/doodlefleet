@@ -8,7 +8,7 @@ import { operationalAlertFixtures } from "./helpers/operational-alerts-fixtures"
 
 test("PP044 retained occurrences and durable delivery intents resist replay and abandoned attempts", { timeout: 240_000 }, async (t) => {
   const database = await createTestDatabase(); t.after(() => database.close());
-  const fixture = await operationalAlertFixtures(database, "https://peppypress.example.test", randomBytes(48).toString("hex"));
+  const fixture = await operationalAlertFixtures(database, "https://doodlefleet.example.test", randomBytes(48).toString("hex"));
   const { owner, operator, workspace } = fixture;
   let sends = 0;
   const service = createOperationalAlertService({ database: database.prisma, now: fixture.now, notificationAdapter: { async send() { sends++; return { outcome: "sent" }; } } });

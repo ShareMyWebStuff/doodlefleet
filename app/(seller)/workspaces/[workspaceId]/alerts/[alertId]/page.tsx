@@ -4,7 +4,7 @@ import { OperationalAlertView } from "@/components/operational-alerts/presentati
 import { getOperationalAlertService } from "@/lib/operational-alerts/runtime";
 import { WorkspaceAccessError } from "@/lib/workspaces/access";
 import { requireWorkspacePageSession } from "@/lib/workspaces/pages";
-export const metadata = { title: "Operational alert | PeppyPress", robots: { index: false, follow: false } };
+export const metadata = { title: "Operational alert | DoodleFleet", robots: { index: false, follow: false } };
 type Props = { params: Promise<{ workspaceId: string; alertId: string }> };
 async function Content({ params }: Props) {
   const { user } = await requireWorkspacePageSession(), { workspaceId, alertId } = await params;

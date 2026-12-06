@@ -112,7 +112,7 @@ export function etsyPublishingRemoteFixture(context: EtsyPublishContext, now: ()
 
 /** Fresh real PP012 consent and current grants surround the fake remote account. */
 export async function etsyPublishingConnectionFixture(input: { database: PrismaClient; actor: WorkspaceActor; workspaceId: string; shopId: string; now: () => Date; baseURL?: string; externalShopId?: string }) {
-  const baseURL = input.baseURL ?? "https://peppypress.example.test", externalShopId = input.externalShopId ?? "10101";
+  const baseURL = input.baseURL ?? "https://doodlefleet.example.test", externalShopId = input.externalShopId ?? "10101";
   const configuration: EtsyConfiguration = { clientId: "fixture-publishing-keystring", sharedSecret: "fixture-publishing-secret", redirectUri: baseURL + "/api/etsy/callback", encryptionKey: randomBytes(32).toString("base64"), deployment: { accessLevel: "commercial", approvalReference: "PP028 local fixture app approval only", approvedAt: "2026-11-20", approvedScopes: ["shops_r", "listings_r", "listings_w"], allowedUserIds: [], allowedEtsyUserIds: [] } };
   let challenge = "", code = "", serial = 0, revoked = false;
   const tokens = new Set<string>(), reads: string[] = [];

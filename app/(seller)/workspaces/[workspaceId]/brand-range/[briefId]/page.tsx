@@ -9,7 +9,7 @@ import { WorkspaceAccessError } from "@/lib/workspaces/access";
 import { getBriefService } from "@/lib/workspaces/brief-runtime";
 import { requireWorkspacePageSession } from "@/lib/workspaces/pages";
 
-export const metadata = { title: "Brand and range brief | PeppyPress", robots: { index: false, follow: false } };
+export const metadata = { title: "Brand and range brief | DoodleFleet", robots: { index: false, follow: false } };
 type Props = { params: Promise<{ workspaceId: string; briefId: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> };
 const card = "min-w-0 rounded-xl border bg-card p-5 sm:p-6";
 

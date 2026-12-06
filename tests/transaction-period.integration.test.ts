@@ -11,7 +11,7 @@ import { readyTransactionPeriodSources, transactionCsvRows, transactionPeriodAct
 import { setFixtureTransactions } from "./helpers/transactions-runtime";
 
 register(new URL("./helpers/transactions-runtime-loader.mjs", import.meta.url));
-const baseURL = "https://peppypress.example.test";
+const baseURL = "https://doodlefleet.example.test";
 const december = { startDate: "2026-12-01", endDate: "2026-12-31", currency: "GBP" };
 function csvTotal(rows: Record<string, string>[], category: string, currency = "GBP") {
   return Number(rows.filter((row) => row.category === category && row.currency === currency && row.included_in_confirmed_total === "yes").reduce((sum, row) => {
@@ -43,7 +43,7 @@ test("PP039 period reconciliation and full CSV retain transaction dates, categor
     const trading = view.rows.filter((row) => row.includedInConfirmedTotal && row.group === "merchant_trading" && row.signedAmountMinor !== 0); assert.equal(trading.length, 4); assert.deepEqual(trading.map((row) => row.signedAmountMinor).sort((a, b) => a! - b!), [-1200, -500, -200, 4000]); assert.ok(trading.every((row) => row.orderId === orderId && row.orderReference));
     await record("PP039-PAYOUT-15", "payout_out", 1500, {}, null); await record("PP039-SERVICE-3", "peppypress_service_charge", 300, {}, null);
     view = await report({ orderId: "" }); assert.equal(total(view).confirmedMinor, 2100); assert.equal(total(view, "payout_movements").confirmedMinor, -1500); assert.equal(total(view, "service_charges").confirmedMinor, -300);
-    const rows = await csv({ orderId: "" }); assert.equal(rows.length, view.rows.length); assert.equal(csvTotal(rows, "Merchant trading"), 2100); assert.equal(csvTotal(rows, "Payout movements"), -1500); assert.equal(csvTotal(rows, "PeppyPress service charges"), -300);
+    const rows = await csv({ orderId: "" }); assert.equal(rows.length, view.rows.length); assert.equal(csvTotal(rows, "Merchant trading"), 2100); assert.equal(csvTotal(rows, "Payout movements"), -1500); assert.equal(csvTotal(rows, "DoodleFleet service charges"), -300);
     assert.equal(new Set(rows.map((row) => row.row_id)).size, rows.length); assert.ok(rows.every((row) => row.reporting_time_zone === "Europe/London" && row.period_start === december.startDate && row.period_end === december.endDate));
     assert.ok(rows.some((row) => Object.values(row).includes("PP039-REFUND-5") || Object.values(row).some((value) => value.includes("PP039-REFUND-5"))));
   });

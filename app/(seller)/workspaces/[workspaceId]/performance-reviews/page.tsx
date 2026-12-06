@@ -8,7 +8,7 @@ import { PerformanceMetricsError } from "@/lib/performance-reviews/policy";
 import { transactionReportDate } from "@/lib/transactions/report-policy";
 import { requireWorkspacePageSession } from "@/lib/workspaces/pages";
 import { WorkspaceAccessError } from "@/lib/workspaces/access";
-export const metadata = { title: "Performance review | PeppyPress", robots: { index: false, follow: false } };
+export const metadata = { title: "Performance review | DoodleFleet", robots: { index: false, follow: false } };
 type Props = { params: Promise<{ workspaceId: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> };
 async function Reviews({ params, searchParams }: Props) {
   const { user } = await requireWorkspacePageSession(), { workspaceId } = await params, query = await searchParams;

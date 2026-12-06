@@ -3,7 +3,7 @@ import { randomBytes } from "node:crypto";
 import { readdir } from "node:fs/promises";
 import { after, before, describe, it } from "node:test";
 
-import { createPeppyPressAuth, type AuthEmail, type PeppyPressAuth } from "../lib/auth/config";
+import { createDoodleFleetAuth, type AuthEmail, type DoodleFleetAuth } from "../lib/auth/config";
 import { createTestDatabase, type TestDatabase } from "./helpers/database";
 import { promoteAdmin } from "../scripts/promote-admin.mjs";
 
@@ -14,7 +14,7 @@ const newPassword = "Reset1234!";
 
 describe("Better Auth Prisma adapter against disposable PostgreSQL", { concurrency: false }, () => {
   let database: TestDatabase;
-  let auth: PeppyPressAuth;
+  let auth: DoodleFleetAuth;
   let userId: string;
   let verifiedCookie = "";
   let signedInCookie = "";
@@ -24,7 +24,7 @@ describe("Better Auth Prisma adapter against disposable PostgreSQL", { concurren
 
   before(async () => {
     database = await createTestDatabase();
-    auth = createPeppyPressAuth({
+    auth = createDoodleFleetAuth({
       database: database.prisma,
       baseURL,
       secret,
@@ -208,7 +208,7 @@ describe("Better Auth Prisma adapter against disposable PostgreSQL", { concurren
     assert.equal(untrusted.status, 403);
     const disabledGoogle = await request("/sign-in/social", { provider: "google", callbackURL: "/dashboard" });
     assert.equal(disabledGoogle.status, 404);
-    const configured = createPeppyPressAuth({
+    const configured = createDoodleFleetAuth({
       database: database.prisma,
       baseURL,
       secret,
@@ -260,14 +260,14 @@ describe("Better Auth Prisma adapter against disposable PostgreSQL", { concurren
   });
 
   it("trusts only the explicitly configured Railway edge IP header", async () => {
-    const trusted = createPeppyPressAuth({
+    const trusted = createDoodleFleetAuth({
       database: database.prisma,
       baseURL,
       secret,
       sendEmail: async (message) => { emails.push(message); },
       trustRailwayProxy: true,
     });
-    const loginWithSpoofedForwarding = (instance: PeppyPressAuth) => instance.handler(new Request(`${baseURL}/api/auth/sign-in/email`, {
+    const loginWithSpoofedForwarding = (instance: DoodleFleetAuth) => instance.handler(new Request(`${baseURL}/api/auth/sign-in/email`, {
       method: "POST",
       headers: {
         origin: baseURL,

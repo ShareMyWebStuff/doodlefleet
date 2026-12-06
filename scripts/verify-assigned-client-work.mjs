@@ -13,7 +13,7 @@ const args = process.argv.slice(2);
 if (args.length > 1 || args.some((arg) => arg !== "--smoke")) throw new Error("Usage: node --conditions=react-server --import tsx scripts/verify-assigned-client-work.mjs [--smoke]");
 const root = process.cwd();
 await access(join(root, ".next", "BUILD_ID"));
-const artifacts = await mkdtemp(join(tmpdir(), "peppypress-assigned-work-browser-"));
+const artifacts = await mkdtemp(join(tmpdir(), "doodlefleet-assigned-work-browser-"));
 const report = { checks: [], focus: [], accessibility: [], viewports: [], screenshots: [], announcements: [], requests: [], browserErrors: [], blockedExternalRequests: 0, manualChecks: ["NVDA/JAWS or VoiceOver spoken output and reading order", "High-contrast/forced-colours, zoom and magnification", "Touch interaction"] };
 const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
 const originalFetch = globalThis.fetch;
@@ -177,7 +177,7 @@ try {
   }
   if (error instanceof Error && /^(?:Timed out:|Browser command timeout|Browser connection closed|Browser evaluation failed)/u.test(error.message)) report.commandFailure = error.message;
 } finally {
-  await cleanup(); assert.equal(dirname(await realpath(artifacts)), await realpath(tmpdir())); assert.ok(basename(artifacts).startsWith("peppypress-assigned-work-browser-"));
+  await cleanup(); assert.equal(dirname(await realpath(artifacts)), await realpath(tmpdir())); assert.ok(basename(artifacts).startsWith("doodlefleet-assigned-work-browser-"));
   report.runtimeCleaned = true; await writeFile(join(artifacts, "report.json"), JSON.stringify(report, null, 2));
   const next = JSON.parse(await readFile(join(root, "node_modules/next/package.json"), "utf8")).version;
   const safe = { generatedAt: new Date().toISOString(), environment: { node: process.version, next, platform: process.platform, architecture: process.arch, application: "Production next start with disposable PostgreSQL and external-network fences", browser: "Headless Chrome, same Operator browser context with independent merchant tabs" }, ok: report.ok, checks: report.checks, focus: report.focus, accessibility: report.accessibility, viewports: report.viewports, browserMutationRequests: report.requests.length, browserErrors: report.browserErrors, blockedExternalRequests: report.blockedExternalRequests, summary: report.summary ?? null, ...(report.ok ? {} : { failedStage: report.failedStage, error: report.error }), runtimeCleaned: report.runtimeCleaned, manualChecks: report.manualChecks, screenshots: report.screenshots.map((file) => basename(file)) };

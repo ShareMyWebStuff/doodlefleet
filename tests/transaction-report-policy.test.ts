@@ -2,12 +2,25 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import type { TransactionEntryRecord } from "../lib/transactions/policy";
 import { buildTransactionReportRows, calculateTransactionReportTotals, formatSignedAmount, parseTransactionReportDates, reportCsv, transactionReportRange, TransactionReportError, type TransactionReportFilters } from "../lib/transactions/report-policy";
+import { transactionSourceLabel } from "../lib/transactions/source-policy";
 
 const filters: TransactionReportFilters = { startDate: "2026-06-01", endDate: "2026-06-30", group: "", shopId: "", orderId: "", currency: "", category: "", view: "all", page: 1 };
 function entry(category: string, amountMinor: number | null, extra: Partial<TransactionEntryRecord> = {}): TransactionEntryRecord {
   return { id: category, shopId: "shop-a", shopName: "CosyHousePrints", source: "fixture", reference: `REF-${category}`, category, status: amountMinor === null ? "estimate" : "confirmed", amountMinor, currency: "GBP", divisor: 100, occurredAt: new Date("2026-06-12T10:00:00Z"), createdAt: new Date("2026-07-20T10:00:00Z"), description: category, evidence: "Retained fixture evidence.", componentKey: `${category}:order`, sourceBound: true, boundOrderId: "order-a", boundLineId: null, replacementRevisionId: null, currentAllocation: 0, unallocated: false, matchingIssue: null, sourceIdentifiers: {}, parts: [], recordedByName: "Merchant", href: `/workspaces/workspace-a/transactions/${category}`, ...extra };
 }
 const orders = [{ id: "order-a", reference: "ORDER-A", receiptId: "ETSY-RECEIPT-A", lines: [{ id: "line-a", sku: "KINGFISHER-A3" }] }, { id: "order-b", reference: "ORDER-B", receiptId: "ETSY-RECEIPT-B", lines: [] }];
+
+test("legacy service identifiers display and export as DoodleFleet while retaining their financial category", () => {
+  const rows = buildTransactionReportRows([entry("peppypress_service_charge", 900, { id: "legacy-service-fee", reference: "FEE-001", source: "peppypress_service_invoice", boundOrderId: null, description: "Recorded service fee" })], orders, filters);
+  assert.equal(rows[0].category, "peppypress_service_charge");
+  assert.equal(rows[0].source, "peppypress_service_invoice");
+  assert.equal(calculateTransactionReportTotals(rows)[0].confirmedMinor, -900);
+  assert.equal(transactionSourceLabel(rows[0].source), "DoodleFleet service invoice");
+  const csv = reportCsv({ rows, range: transactionReportRange(filters.startDate, filters.endDate) });
+  assert.match(csv, /"doodlefleet_service_charge"/u);
+  assert.match(csv, /"doodlefleet_service_invoice"/u);
+  assert.doesNotMatch(csv, /peppypress/iu);
+});
 
 test("PP039 London calendar reporting covers complete 23-hour and 25-hour days", () => {
   assert.deepEqual(transactionReportRange("2026-03-29", "2026-03-29"), { startDate: "2026-03-29", endDate: "2026-03-29", timeZone: "Europe/London", startAt: "2026-03-29T00:00:00.000Z", endAtExclusive: "2026-03-29T23:00:00.000Z" });

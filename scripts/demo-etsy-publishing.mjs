@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 /** Disposable real-database workflow; all provider operations are local fixtures. */
 export async function main(args = process.argv.slice(2)) {
   if (args.length > 1 || args.some((argument) => argument !== "--smoke")) { console.error("Usage: npm run demo:etsy-publishing -- [--smoke]"); process.exitCode = 1; return; }
-  if (resolve(process.cwd()) !== resolve(fileURLToPath(new URL("..", import.meta.url)))) { console.error("Run this fixture from the PeppyPress repository root."); process.exitCode = 1; return; }
+  if (resolve(process.cwd()) !== resolve(fileURLToPath(new URL("..", import.meta.url)))) { console.error("Run this fixture from the DoodleFleet repository root."); process.exitCode = 1; return; }
   let database; const originalFetch = globalThis.fetch;
   try {
     globalThis.fetch = async () => { throw new Error("Live network calls are disabled in the publishing fixture."); };
@@ -15,7 +15,7 @@ export async function main(args = process.argv.slice(2)) {
     ]);
     console.log("Preparing disposable publishing fixtures. Live Etsy, R2 and supplier requests are disabled; no fee can be incurred.");
     database = await createTestDatabase();
-    const baseURL = "https://peppypress.example.test", actors = await listingEditorActors(database, baseURL, randomBytes(36).toString("base64url"));
+    const baseURL = "https://doodlefleet.example.test", actors = await listingEditorActors(database, baseURL, randomBytes(36).toString("base64url"));
     const { owner, stranger, workspace, shopA } = actors; const store = renderFixtureStorage(); let instant = new Date(); const now = () => new Date(instant);
     const prepared = await readyEtsyPublishingDraft({ database: database.prisma, actor: owner, workspaceId: workspace.id, store, now }, shopA.id);
     const fixture = await etsyPublishingConnectionFixture({ database: database.prisma, actor: owner, workspaceId: workspace.id, shopId: shopA.id, now, baseURL });

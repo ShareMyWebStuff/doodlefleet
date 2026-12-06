@@ -1,5 +1,5 @@
 // Shared by the saved pack and PP-026 publication review. Etsy documents MB,
-// not an exact byte convention; PeppyPress deliberately uses decimal MB.
+// not an exact byte convention; DoodleFleet deliberately uses decimal MB.
 export const DIGITAL_CHANNEL_RULES = {
   id: "etsy-digital-files",
   version: "2026-12-04.1",
@@ -9,7 +9,7 @@ export const DIGITAL_CHANNEL_RULES = {
   maximumFileBytes: 20_000_000,
   maximumFilenameCharacters: 70,
   source: { id: "etsy-digital-files", title: "Etsy Help: How to Manage Your Digital Listings", url: "https://help.etsy.com/hc/en-us/articles/115015628347-How-to-Manage-Your-Digital-Listings" },
-  byteInterpretation: "PeppyPress uses a conservative 20,000,000-byte cap for Etsy's documented 20 MB per file; Etsy does not define the byte convention in this source.",
+  byteInterpretation: "DoodleFleet uses a conservative 20,000,000-byte cap for Etsy's documented 20 MB per file; Etsy does not define the byte convention in this source.",
   supportedExtensions: ["bmp", "doc", "gif", "jpeg", "jpg", "mobi", "mov", "mp3", "mpeg", "pdf", "png", "psp", "rtf", "stl", "txt", "zip", "epub", "ibook"],
   availablePrintFormats: ["png", "jpeg"],
 } as const;

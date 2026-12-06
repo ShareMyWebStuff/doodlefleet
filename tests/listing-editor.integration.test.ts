@@ -19,7 +19,7 @@ import { mockupSha } from "./helpers/mockup-fixtures";
 import { setFixtureListingLibraryService } from "./helpers/listing-editor-runtime";
 
 register(new URL("./helpers/listing-editor-runtime-loader.mjs", import.meta.url));
-const baseURL = "https://peppypress.example.test";
+const baseURL = "https://doodlefleet.example.test";
 const serial = (value: unknown) => JSON.parse(JSON.stringify(value));
 function saveFields(detail: ListingEditorDetail, changes: Record<string, unknown> = {}) {
   return { expectedVersion: detail.editor.version, expectedTitleVersion: detail.listing.titleVersion, requestKey: randomUUID(), productId: detail.editor.productId, shopId: detail.editor.shopId, channel: detail.editor.channel, market: detail.editor.market, currency: detail.editor.currency, description: detail.editor.description, tags: detail.editor.tags, variants: detail.editor.variants, mediaPackVersionId: detail.editor.mediaPackVersionId, ...changes };

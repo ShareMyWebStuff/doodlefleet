@@ -32,7 +32,7 @@ export const PUBLICATION_RULE_SOURCES: PublicationRuleSource[] = [
   { id: "etsy-listings-api", title: "Etsy Open API: Listings Tutorial", url: "https://developers.etsy.com/documentation/tutorials/listings/" },
   { id: "etsy-api-reference", title: "Etsy Open API: createDraftListing and seller taxonomy properties", url: "https://developers.etsy.com/documentation/reference/#operation/createDraftListing" },
   { id: "etsy-third-variation", title: "Etsy Open API: Third Variation Tutorial", url: "https://developers.etsy.com/documentation/tutorials/third-variation/" },
-  { id: "peppypress", title: "PeppyPress local sign-off conventions", url: null },
+  { id: "peppypress", title: "DoodleFleet local sign-off conventions", url: null },
 ];
 export const ETSY_WHO_MADE = ["i_did", "collective", "someone_else"] as const;
 export const ETSY_WHEN_MADE = ["made_to_order", "2020_2026", "2010_2019", "2007_2009", "before_2007", "2000_2006", "1990s", "1980s", "1970s", "1960s", "1950s", "1940s", "1930s", "1920s", "1910s", "1900s", "1800s", "1700s", "before_1700"] as const;

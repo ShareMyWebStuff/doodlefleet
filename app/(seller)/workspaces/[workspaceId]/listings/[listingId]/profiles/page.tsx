@@ -7,7 +7,7 @@ import { artworkCard, artworkLink } from "@/components/artwork/presentation";
 import { getListingProfileService } from "@/lib/listing-profiles/runtime";
 import { WorkspaceAccessError } from "@/lib/workspaces/access";
 import { requireWorkspacePageSession } from "@/lib/workspaces/pages";
-export const metadata = { title: "Compare listing profile | PeppyPress", robots: { index: false, follow: false } };
+export const metadata = { title: "Compare listing profile | DoodleFleet", robots: { index: false, follow: false } };
 type Props = { params: Promise<{ workspaceId: string; listingId: string }>; searchParams: Promise<{ profileId?: string | string[]; applied?: string | string[] }> };
 async function Compare({ params, searchParams }: Props) {
  const { user } = await requireWorkspacePageSession(); const { workspaceId, listingId } = await params; const query = await searchParams; if (Array.isArray(query.profileId) || Array.isArray(query.applied)) notFound(); const selectedProfileId = query.profileId;

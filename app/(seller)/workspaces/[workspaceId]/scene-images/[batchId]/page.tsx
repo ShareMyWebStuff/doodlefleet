@@ -7,7 +7,7 @@ import { getSceneService } from "@/lib/scenes/runtime";
 import { WorkspaceAccessError } from "@/lib/workspaces/access";
 import { requireWorkspacePageSession } from "@/lib/workspaces/pages";
 
-export const metadata = { title: "Scene batch | PeppyPress", robots: { index: false, follow: false } };
+export const metadata = { title: "Scene batch | DoodleFleet", robots: { index: false, follow: false } };
 type Props = { params: Promise<{ workspaceId: string; batchId: string }> };
 async function Batch({ params }: Props) {
   const { user } = await requireWorkspacePageSession(); const { workspaceId, batchId } = await params;

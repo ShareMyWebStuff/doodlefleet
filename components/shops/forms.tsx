@@ -19,7 +19,7 @@ function useShopFormVisitKey(initialKey: string) {
 function Field({ label, name, value, onChange, multiline = false, maxLength = 4000, required = false, help }: {
   label: string; name: string; value: string; onChange: (value: string) => void; multiline?: boolean; maxLength?: number; required?: boolean; help?: string;
 }) {
-  return <label className="block text-sm font-medium">{label}<span className="ml-2 text-xs font-normal text-muted-foreground">Edited in PeppyPress</span>
+  return <label className="block text-sm font-medium">{label}<span className="ml-2 text-xs font-normal text-muted-foreground">Edited in DoodleFleet</span>
     {multiline ? <textarea name={name} value={value} onChange={(event) => onChange(event.target.value)} rows={3} maxLength={maxLength} required={required} className={control} /> : <input name={name} value={value} onChange={(event) => onChange(event.target.value)} maxLength={maxLength} required={required} autoComplete="off" className={control} />}
     {help && <span className="mt-1 block text-xs font-normal text-muted-foreground">{help}</span>}
   </label>;

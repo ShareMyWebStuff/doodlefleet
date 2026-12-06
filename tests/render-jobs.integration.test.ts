@@ -9,7 +9,7 @@ import { pathToFileURL } from "node:url";
 import test from "node:test";
 import { promisify } from "node:util";
 import sharp from "sharp";
-import { createPeppyPressAuth, type AuthEmail } from "../lib/auth/config";
+import { createDoodleFleetAuth, type AuthEmail } from "../lib/auth/config";
 import { getDatabase } from "../lib/db";
 import { resolvePersonalWorkspace } from "../lib/data/workspaces";
 import { createArtworkService } from "../lib/artwork/service";
@@ -24,7 +24,7 @@ import { renderFixtureStorage } from "./helpers/render-storage";
 import { setFixtureRenderService } from "./helpers/render-runtime";
 
 register(new URL("./helpers/render-runtime-loader.mjs", import.meta.url));
-const baseURL = "https://peppypress.example.test";
+const baseURL = "https://doodlefleet.example.test";
 type Identity = WorkspaceActor & { email: string; cookie: string };
 const statusError = (status: number) => (error: unknown) => Boolean(error && typeof error === "object" && "status" in error && error.status === status);
 const sha = (bytes: Buffer) => createHash("sha256").update(bytes).digest("hex");
@@ -59,7 +59,7 @@ test("PP-014 durable jobs render exact private versions and recover independentl
   Object.assign(process.env, { DATABASE_URL: database.connectionString, BETTER_AUTH_SECRET: secret, BETTER_AUTH_URL: baseURL, AUTH_TRUST_RAILWAY_PROXY: "false" });
   t.after(async () => { await getDatabase().$disconnect(); await database.close(); for (const [key, value] of Object.entries(previous)) { if (value === undefined) delete process.env[key]; else process.env[key] = value; } });
   const verificationEmails: AuthEmail[] = []; const invitationEmails: AuthEmail[] = [];
-  const auth = createPeppyPressAuth({ database: database.prisma, baseURL, secret, trustRailwayProxy: true, sendEmail: async (message) => { verificationEmails.push(message); } });
+  const auth = createDoodleFleetAuth({ database: database.prisma, baseURL, secret, trustRailwayProxy: true, sendEmail: async (message) => { verificationEmails.push(message); } });
   const invitations = createInvitationService({ database: database.prisma, baseURL, sendEmail: async (message) => { invitationEmails.push(message); } });
   let accounts = 0;
   async function identity(name: string): Promise<Identity> {
@@ -264,12 +264,12 @@ test("PP-014 durable jobs render exact private versions and recover independentl
     clock = new Date(Date.now() - 60_000);
     const source = await master("Separate CLI worker");
     const job = await service.queue(owner, workspace.id, { requestKey: randomUUID(), versionIds: [source.version.id], settings: { maxEdge: 512 } });
-    const directory = await mkdtemp(join(tmpdir(), "peppypress-render-worker-fixture-"));
+    const directory = await mkdtemp(join(tmpdir(), "doodlefleet-render-worker-fixture-"));
     try {
       await writeFile(join(directory, sha(Buffer.from(source.key))), source.bytes);
       const result = await promisify(execFile)(process.execPath, ["--conditions=react-server", "--import", "tsx", "--import", pathToFileURL(resolve("tests/helpers/render-worker-register.mjs")).href, resolve("scripts/render-worker.mjs"), "--once"], {
         cwd: resolve("."), windowsHide: true, timeout: 30_000,
-        env: { ...process.env, DATABASE_URL: database.connectionString, RENDER_WORKER_CONCURRENCY: "1", PEPPYPRESS_RENDER_FIXTURE_DIRECTORY: directory, R2_ACCOUNT_ID: "a".repeat(32), R2_BUCKET_NAME: "private-render-fixture", R2_ACCESS_KEY_ID: "fixture-access-never-live", R2_SECRET_ACCESS_KEY: "fixture-secret-never-live" },
+        env: { ...process.env, DATABASE_URL: database.connectionString, RENDER_WORKER_CONCURRENCY: "1", DOODLEFLEET_RENDER_FIXTURE_DIRECTORY: directory, R2_ACCOUNT_ID: "a".repeat(32), R2_BUCKET_NAME: "private-render-fixture", R2_ACCESS_KEY_ID: "fixture-access-never-live", R2_SECRET_ACCESS_KEY: "fixture-secret-never-live" },
       });
       assert.match(result.stdout, /worker started/u); assert.match(result.stdout, /1 completed/u); assert.match(result.stdout, /worker stopped/u); assert.equal(result.stderr, "");
       assert.doesNotMatch(result.stdout, /fixture-secret|fixture-access|artwork-previews|T-Rex|postgresql:\/\//u);
@@ -279,7 +279,7 @@ test("PP-014 durable jobs render exact private versions and recover independentl
       store.objects.set(retained.outputKey, bytes); assert.equal(sha((await service.download(owner, workspace.id, job.job.id, retained.id)).bytes), sha(bytes));
     } finally {
       const actual = await realpath(directory);
-      assert.equal(dirname(actual), resolve(tmpdir())); assert.ok(basename(actual).startsWith("peppypress-render-worker-fixture-"));
+      assert.equal(dirname(actual), resolve(tmpdir())); assert.ok(basename(actual).startsWith("doodlefleet-render-worker-fixture-"));
       await rm(actual, { recursive: true, force: true });
     }
   });

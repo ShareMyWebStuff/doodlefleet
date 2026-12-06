@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 import { getDatabase } from "@/lib/db";
 import { listAccessibleWorkspaces } from "@/lib/workspaces/access";
 import { requireWorkspacePageSession } from "@/lib/workspaces/pages";
-export const metadata = { title: "Listing profiles | PeppyPress", robots: { index: false, follow: false } };
+export const metadata = { title: "Listing profiles | DoodleFleet", robots: { index: false, follow: false } };
 async function Destination(): Promise<never> {
   const { user } = await requireWorkspacePageSession(); const choices = (await listAccessibleWorkspaces(getDatabase(), user)).filter((workspace) => workspace.role === "owner" || workspace.role === "operator");
   const workspace = choices.find((item) => item.role === "owner") ?? choices[0];

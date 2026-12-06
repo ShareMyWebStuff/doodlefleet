@@ -65,7 +65,7 @@ export async function PublicFooter() {
 
         <div className="flex flex-col gap-3 border-t py-6 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
           <p className="text-sm leading-6 text-muted-foreground">
-            &copy; {year} PeppyPress. All rights reserved.
+            &copy; {year} DoodleFleet. All rights reserved.
           </p>
           {footerLegalLinks.length > 0 && (
             <nav aria-label="Legal">

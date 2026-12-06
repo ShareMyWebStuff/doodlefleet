@@ -39,7 +39,7 @@ test("PP040 invoices retain exact work, allowances, merchant authority and separ
     assert.equal(report.rows.filter((row) => row.category === "service_invoice_payment").length, 1);
     assert.ok(report.rows.every((row) => row.entryHref.includes(result.detail.invoice.id)));
     const { GET } = await import("../app/api/workspaces/[workspaceId]/transactions/export/route");
-    const exported = await GET(new Request(`https://peppypress.example.test/api/workspaces/${main.workspaceId}/transactions/export?startDate=2026-12-01&endDate=2026-12-31&currency=GBP`, { headers: { cookie: merchant.cookie } }), { params: Promise.resolve({ workspaceId: main.workspaceId }) });
+    const exported = await GET(new Request(`https://doodlefleet.example.test/api/workspaces/${main.workspaceId}/transactions/export?startDate=2026-12-01&endDate=2026-12-31&currency=GBP`, { headers: { cookie: merchant.cookie } }), { params: Promise.resolve({ workspaceId: main.workspaceId }) });
     assert.equal(exported.status, 200); assert.ok((await exported.text()).includes(result.detail.invoice.reference));
   });
 

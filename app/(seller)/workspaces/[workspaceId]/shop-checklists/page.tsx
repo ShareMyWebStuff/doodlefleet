@@ -9,7 +9,7 @@ import { listAccessibleWorkspaces, WorkspaceAccessError } from "@/lib/workspaces
 import { requireWorkspacePageSession } from "@/lib/workspaces/pages";
 import { getShopChecklistService } from "@/lib/workspaces/shop-checklist-runtime";
 
-export const metadata = { title: "Shop checks | PeppyPress", robots: { index: false, follow: false } };
+export const metadata = { title: "Shop checks | DoodleFleet", robots: { index: false, follow: false } };
 async function ShopChecks({ params }: { params: Promise<{ workspaceId: string }> }) {
   const { user } = await requireWorkspacePageSession();
   const { workspaceId } = await params;
