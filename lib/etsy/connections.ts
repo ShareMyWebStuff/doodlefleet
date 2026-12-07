@@ -5,7 +5,7 @@ import { assertHandoverConnectionOpen } from "@/lib/handover/fence";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import type { EtsyOAuthAttempt, Prisma, PrismaClient } from "@/generated/prisma/client";
 import { getVerifiedWorkspaceActor, withWorkspaceAccess, WorkspaceAccessError, type WorkspaceAccess, type WorkspaceActor } from "@/lib/workspaces/access";
-import { assertEtsyIdentityAllowed, assertEtsyInitiatorAllowed, etsyConsentScopes, etsyReceiptConsentScopes, etsyDispatchConsentScopes, etsyShipmentEndpointApproval, etsyShipmentConfigurationIssue, ETSY_PUBLISH_SCOPES, ETSY_RECEIPT_SCOPES, ETSY_SHIPMENT_SCOPES, ETSY_SUPPORTED_SCOPES, EtsyConfigurationError, etsyDeploymentSummary, type EtsyConfiguration } from "@/lib/etsy/config";
+import { assertEtsyIdentityAllowed, assertEtsyInitiatorAllowed, etsyConsentScopes, etsyListingConsentScopes, etsyReceiptConsentScopes, etsyDispatchConsentScopes, etsyShipmentEndpointApproval, etsyShipmentConfigurationIssue, ETSY_PUBLISH_SCOPES, ETSY_RECEIPT_SCOPES, ETSY_SHIPMENT_SCOPES, ETSY_SUPPORTED_SCOPES, EtsyConfigurationError, etsyDeploymentSummary, type EtsyConfiguration, type EtsyListingConsentPurpose } from "@/lib/etsy/config";
 import { EtsyCredentialError, type createEtsyCrypto } from "@/lib/etsy/crypto";
 import { EtsyProviderError, type EtsyIdentity, type EtsyProvider, type EtsyTokens } from "@/lib/etsy/provider";
 import { createEtsyImportProvider, type EtsyImportProvider, type EtsyImportReadResult } from "@/lib/etsy/import-provider";
@@ -22,7 +22,7 @@ type CallbackResult = { workspaceId: string; shopId: string; attemptId: string; 
 const activeAttemptStatuses = ["pending", "processing", "candidate", "confirming"];
 const attemptLifetime = 10 * 60_000;
 const operationLifetime = 120_000;
-const identitySelect = { id: true, name: true } as const;
+const identitySelect = { id: true, name: true, etsyOnboarding: true } as const;
 function hash(value: string) { return createHash("sha256").update(value).digest("hex"); }
 function context(kind: string, workspaceId: string, shopId: string, attemptId?: string) { return JSON.stringify(["etsy", kind, workspaceId, shopId, ...(attemptId ? [attemptId] : [])]); }
 function fields(input: unknown, allowed: readonly string[]): Record<string, unknown> {
@@ -90,6 +90,13 @@ export function createEtsyConnectionService(config: { database: PrismaClient; pr
     const identityRestricted = Boolean(link?.verifiedShopId && link.status !== "disconnected" && !knownIdentityAllowed);
     const status = appChanged || identityRestricted ? "reconnect_required" : link?.status === "connected" && link.encryptedTokens && link.verifiedShopId && link.connectionId && link.lastSuccessfulCheck ? "connected" : link?.status === "reconnect_required" ? "reconnect_required" : link?.status === "disconnected" ? "disconnected" : link || pendingHints.length ? "pending" : "not_connected";
     const operationInProgress = Boolean(link?.operationId && link.operationExpiresAt && link.operationExpiresAt > at);
+    let listingGrants: string[] = [];
+    if (link?.encryptedTokens && !appChanged) { try { listingGrants = decryptTokens(link.encryptedTokens, context("tokens", access.id, shopId)).scopes; } catch { /* Unreadable credentials grant no capability. */ } }
+    const readApproved = ["shops_r", "listings_r"].every((scope) => configuration.deployment.approvedScopes.includes(scope));
+    const stateApproved = readApproved && configuration.deployment.approvedScopes.includes("listings_w");
+    const deleteApproved = readApproved && configuration.deployment.approvedScopes.includes("listings_d");
+    const listingReady = status === "connected" && deployment.canInitiate && knownIdentityAllowed;
+    const canRead = listingReady && readApproved && listingGrants.includes("listings_r");
     const permittedOrderReads = ETSY_RECEIPT_SCOPES.every((scope) => configuration.deployment.approvedScopes.includes(scope));
     let orderReadsGranted = false;
     if (link?.encryptedTokens && !appChanged) { try { orderReadsGranted = ETSY_RECEIPT_SCOPES.every((scope) => decryptTokens(link.encryptedTokens!, context("tokens", access.id, shopId)).scopes.includes(scope)); } catch { /* An unverifiable credential never grants order access. */ } }
@@ -100,6 +107,7 @@ export function createEtsyConnectionService(config: { database: PrismaClient; pr
     const dispatchStatus = !permittedDispatch ? "app_not_permitted" : !endpointApproved ? "endpoint_not_approved" : status !== "connected" ? "not_connected" : !dispatchGranted ? "consent_required" : link?.checkOutcome === "shipments_permission" ? "endpoint_unavailable" : "ready";
     const events = await tx.etsyConnectionEvent.findMany({ where: { shopId, workspaceId: access.id }, select: { id: true, event: true, actorName: true, createdAt: true, details: true }, orderBy: [{ createdAt: "desc" }, { id: "desc" }], take: 20 });
     return {
+      listingAccess: { canRead, canState: canRead && stateApproved && listingGrants.includes("listings_w"), canDelete: canRead && deleteApproved && listingGrants.includes("listings_d"), readApproved, stateApproved, deleteApproved },
       access, shop: localShop, connection: { status, verifiedShop: link?.verifiedShopId && link.verifiedShopName && link.etsyUserId ? { id: link.verifiedShopId, name: link.verifiedShopName, userId: link.etsyUserId } : null, lastSuccessfulCheck: link?.lastSuccessfulCheck ?? null, lastCheckAt: link?.lastCheckAt ?? null, checkOutcome: link?.checkOutcome ?? null, accessIssue: identityRestricted ? "app_not_permitted" : null, operationInProgress },
       ordersAccess: { permittedByDeployment: permittedOrderReads, granted: orderReadsGranted, status: orderReadStatus, message: orderReadStatus === "ready" ? "This verified shop has explicitly granted transactions_r for read-only order import." : orderReadStatus === "app_not_permitted" ? "Record this deployment's actual Etsy transactions_r approval before authorising order reads." : orderReadStatus === "not_connected" ? "Connect and verify the intended Etsy shop, with explicit order-read consent, before importing orders." : "Authorise order reads for this exact Etsy shop. Existing shop or listing consent alone cannot import orders." },
       dispatchAccess: { permittedByDeployment: permittedDispatch, endpointApproved, granted: dispatchGranted, status: dispatchStatus, message: dispatchStatus === "ready" ? "This exact shop has explicitly authorised shipment notifications. A successful Etsy shipment call marks the receipt shipped and emails its buyer." : dispatchStatus === "app_not_permitted" ? "Record this deployment's actual transactions_w approval before authorising shipment notifications." : dispatchStatus === "endpoint_not_approved" || dispatchStatus === "endpoint_unavailable" ? "Etsy must separately approve this app for createReceiptShipment. Commercial access and OAuth scopes alone cannot enable the restricted endpoint." : dispatchStatus === "not_connected" ? "Connect and verify this exact Etsy shop before authorising shipment notifications." : "Explicitly authorise transactions_w for this exact Etsy shop. Existing order reads and supplier release authority cannot notify its buyer." },
@@ -165,6 +173,15 @@ export function createEtsyConnectionService(config: { database: PrismaClient; pr
     if (!ETSY_PUBLISH_SCOPES.every((scope) => current.tokens.scopes.includes(scope))) throw new WorkspaceAccessError(409, "Reconnect this exact Etsy shop and explicitly grant listings_w before publishing. Existing read consent does not authorise writes.");
     return current;
   }
+  async function lifecycleContext(tx: Prisma.TransactionClient, access: WorkspaceAccess, actor: WorkspaceActor, shopId: string, purpose: EtsyListingConsentPurpose) {
+    const current = await importContext(tx, access, actor, shopId);
+    const required = ["shops_r", "listings_r", ...(purpose === "state" ? ["listings_w"] : purpose === "delete" ? ["listings_d"] : [])];
+    if (!required.every((scope) => configuration.deployment.approvedScopes.includes(scope))) throw new WorkspaceAccessError(403, "This app has no recorded approval for the requested Etsy listing operation.");
+    if (!required.every((scope) => current.tokens.scopes.includes(scope))) throw new WorkspaceAccessError(409, "Authorise the requested listing operation for this exact Etsy shop before continuing.");
+    return current;
+  }
+  function listingStateContext(tx: Prisma.TransactionClient, access: WorkspaceAccess, actor: WorkspaceActor, shopId: string) { return lifecycleContext(tx, access, actor, shopId, "state"); }
+  function listingDeleteContext(tx: Prisma.TransactionClient, access: WorkspaceAccess, actor: WorkspaceActor, shopId: string) { return lifecycleContext(tx, access, actor, shopId, "delete"); }
   async function receiptContext(tx: Prisma.TransactionClient, access: WorkspaceAccess, actor: WorkspaceActor, shopId: string) {
     const localShop = await shop(tx, access.id, shopId); initiate(actor);
     if (!ETSY_RECEIPT_SCOPES.every((scope) => configuration.deployment.approvedScopes.includes(scope))) throw new WorkspaceAccessError(403, "This deployment has no recorded transactions_r approval. Record the actual Etsy order-read approval before importing receipts.");
@@ -185,8 +202,9 @@ export function createEtsyConnectionService(config: { database: PrismaClient; pr
     return current;
   }
   function publishMetadata(shopId: string, current: Awaited<ReturnType<typeof publishContext>>): EtsyPublishContext { return { shopId, shopName: current.localShop.name, externalShopId: current.link.verifiedShopId!, externalShopName: current.link.verifiedShopName!, generation: current.link.generation, connectionId: current.link.connectionId! }; }
-  async function withListingSession<S, T>(kind: "publication" | "sync" | "receipts" | "shipments", actor: WorkspaceActor, workspaceId: string, shopId: string, expected: Pick<EtsyPublishContext, "connectionId" | "generation" | "externalShopId">, factory: (accessToken: string, context: EtsyPublishContext, hooks: { beforeRequest: () => Promise<void>; grantedScopes: readonly string[] }) => S, work: (session: S) => Promise<T>, guard?: () => Promise<void>): Promise<T> {
-    const sessionContext = kind === "publication" ? publishContext : kind === "shipments" ? shipmentContext : kind === "receipts" ? receiptContext : importContext, requiredScopes: readonly string[] = kind === "publication" ? ETSY_PUBLISH_SCOPES : kind === "shipments" ? ETSY_SHIPMENT_SCOPES : kind === "receipts" ? ETSY_RECEIPT_SCOPES : ["shops_r", "listings_r"], prefix = kind;
+  async function withListingSession<S, T>(kind: "publication" | "sync" | "receipts" | "shipments" | "listing_state" | "listing_delete", actor: WorkspaceActor, workspaceId: string, shopId: string, expected: Pick<EtsyPublishContext, "connectionId" | "generation" | "externalShopId">, factory: (accessToken: string, context: EtsyPublishContext, hooks: { beforeRequest: () => Promise<void>; grantedScopes: readonly string[] }) => S, work: (session: S) => Promise<T>, guard?: () => Promise<void>): Promise<T> {
+    const sessionContext = kind === "listing_state" ? listingStateContext : kind === "listing_delete" ? listingDeleteContext : kind === "publication" ? publishContext : kind === "shipments" ? shipmentContext : kind === "receipts" ? receiptContext : importContext;
+    const requiredScopes: readonly string[] = kind === "listing_state" ? ["shops_r", "listings_r", "listings_w"] : kind === "listing_delete" ? ["shops_r", "listings_r", "listings_d"] : kind === "publication" ? ETSY_PUBLISH_SCOPES : kind === "shipments" ? ETSY_SHIPMENT_SCOPES : kind === "receipts" ? ETSY_RECEIPT_SCOPES : ["shops_r", "listings_r"], prefix = kind;
       // A durable worker may recover an expired provider lease only after its
       // own current job claim and exact approval have been checked independently.
       await guard?.();
@@ -240,13 +258,13 @@ export function createEtsyConnectionService(config: { database: PrismaClient; pr
       if (operationError) throw workFailed || operationError instanceof WorkspaceAccessError || operationError instanceof EtsyPublishError || operationError instanceof EtsyProviderError ? operationError : new EtsyPublishError("retryable", "session");
       return result as T;
   }
-  function startConsent(actor: WorkspaceActor, workspaceId: string, shopId: string, sessionId: string, purpose: "connection" | "order_reads" | "shipment_notifications") {
+  function startConsent(actor: WorkspaceActor, workspaceId: string, shopId: string, sessionId: string, purpose: "connection" | "order_reads" | "shipment_notifications" | "listing_reads" | "listing_writes" | "listing_delete" | "catalogue") {
       return withOpenConnection(actor, workspaceId, async (tx, access) => {
         await shop(tx, workspaceId, shopId); initiate(actor); const boundSession = sessionHash(sessionId); const at = now();
         const previous = await tx.etsyShopConnection.findUnique({ where: { shopId } });
         if (previous?.operationId && previous.operationExpiresAt && previous.operationExpiresAt > at) throw new WorkspaceAccessError(409, "An Etsy connection check is already in progress. Retry after it finishes.");
         const previousScopes = previous?.encryptedTokens && previous.appFingerprint === appFingerprint ? decryptTokens(previous.encryptedTokens, context("tokens", workspaceId, shopId)).scopes : [];
-        const scopes = purpose === "shipment_notifications" ? etsyDispatchConsentScopes(configuration, previousScopes) : purpose === "order_reads" ? etsyReceiptConsentScopes(configuration, previousScopes) : [...new Set([...etsyConsentScopes(configuration), ...previousScopes])];
+        const scopes = purpose === "shipment_notifications" ? etsyDispatchConsentScopes(configuration, previousScopes) : purpose === "order_reads" ? etsyReceiptConsentScopes(configuration, previousScopes) : purpose === "listing_delete" ? etsyListingConsentScopes(configuration, "delete", previousScopes) : purpose === "listing_writes" ? etsyListingConsentScopes(configuration, "state", previousScopes) : purpose === "listing_reads" || (purpose === "catalogue" && configuration.deployment.approvedScopes.includes("listings_r")) ? etsyListingConsentScopes(configuration, "read", previousScopes) : [...new Set([...etsyConsentScopes(configuration), ...previousScopes])];
         if (scopes.some((scope) => !configuration.deployment.approvedScopes.includes(scope))) throw new WorkspaceAccessError(403, "The deployment's current approval cannot preserve this connection's granted permissions. Review app approval before reconnecting; the existing connection has been retained.");
         const link = await tx.etsyShopConnection.upsert({ where: { shopId }, create: { shopId, workspaceId, generation: 1, createdAt: at, updatedAt: at }, update: { generation: { increment: 1 }, operationId: null, operationExpiresAt: null, updatedAt: at } });
         await tx.etsyOAuthAttempt.updateMany({ where: { shopId, status: { in: activeAttemptStatuses } }, data: { status: "cancelled", encryptedVerifier: null, encryptedCandidateTokens: null, failureReason: "superseded" } });
@@ -258,7 +276,36 @@ export function createEtsyConnectionService(config: { database: PrismaClient; pr
       });
   }
   return {
+    async startOnboarding(actor: WorkspaceActor, workspaceId: string, sessionId: string, existingShopId?: string) {
+      const selected = await withOpenConnection(actor, workspaceId, async (tx, access) => {
+        initiate(actor);
+        if (existingShopId) {
+          await shop(tx, workspaceId, existingShopId);
+          const setup = await tx.shopConfiguration.findUnique({ where: { shopId: existingShopId }, select: { channel: true } });
+          if (setup && setup.channel !== "etsy") throw new WorkspaceAccessError(409, "This local shop is configured for another marketplace. Choose an Etsy shop record before connecting.");
+          return existingShopId;
+        }
+        const pending = await tx.shop.findFirst({ where: { workspaceId, etsyOnboarding: true }, select: { id: true } });
+        if (pending) return pending.id;
+        const connected = await tx.etsyShopConnection.findMany({ where: { workspaceId, status: "connected" }, select: { shopId: true }, take: 2 });
+        if (connected.length === 1) return connected[0].shopId;
+        const id = randomUUID();
+        await tx.shop.create({ data: { id, workspaceId, ownerId: access.ownerId, name: "Etsy shop awaiting connection", etsyOnboarding: true } });
+        return id;
+      });
+      const started = await startConsent(actor, workspaceId, selected, sessionId, "catalogue");
+      return { ...started, shopId: selected };
+    },
     get(actor: WorkspaceActor, workspaceId: string, shopId: string, sessionId?: string) { return withWorkspaceAccess(database, actor, workspaceId, "manage", (tx, access) => view(tx, access, actor, shopId, sessionId)); },
+    assertLifecycleAllowed(actor: WorkspaceActor, workspaceId: string, shopId: string, purpose: EtsyListingConsentPurpose) {
+      return withOpenConnection(actor, workspaceId, async (tx, access) => {
+        const current = await lifecycleContext(tx, access, actor, shopId, purpose);
+        return { ...publishMetadata(shopId, current), grantedScopes: [...current.tokens.scopes] };
+      });
+    },
+    withLifecycleSession<S, T>(actor: WorkspaceActor, workspaceId: string, shopId: string, expected: Pick<EtsyPublishContext, "connectionId" | "generation" | "externalShopId">, purpose: EtsyListingConsentPurpose, factory: (token: string, context: EtsyPublishContext, hooks: { beforeRequest: () => Promise<void>; grantedScopes: readonly string[] }) => S, work: (session: S) => Promise<T>, guard?: () => Promise<void>): Promise<T> {
+      return withListingSession(purpose === "delete" ? "listing_delete" : purpose === "state" ? "listing_state" : "sync", actor, workspaceId, shopId, expected, factory, work, guard);
+    },
     assertPublishAllowed(actor: WorkspaceActor, workspaceId: string, shopId: string): Promise<EtsyPublishContext> {
       return withOpenConnection(actor, workspaceId, async (tx, access) => publishMetadata(shopId, await publishContext(tx, access, actor, shopId)));
     },
@@ -300,7 +347,7 @@ export function createEtsyConnectionService(config: { database: PrismaClient; pr
         return { shopId, shopName: localShop.name, externalShopId: link.verifiedShopId!, externalShopName: link.verifiedShopName!, generation: link.generation, connectionId: link.connectionId! };
       });
     },
-    async readListings(actor: WorkspaceActor, workspaceId: string, shopId: string): Promise<EtsyImportReadResult> {
+    async readListings(actor: WorkspaceActor, workspaceId: string, shopId: string, options?: { onProgress?: (progress: { phase: "listings" | "inventory"; fetched: number; checked: number; total: number | null }) => Promise<void> }): Promise<EtsyImportReadResult> {
       const claim = await withOpenConnection(actor, workspaceId, async (tx, access) => {
         const current = await importContext(tx, access, actor, shopId), at = now();
         if (current.link.operationId && current.link.operationExpiresAt && current.link.operationExpiresAt > at) throw new WorkspaceAccessError(409, "An Etsy connection operation is already in progress. Retry after it finishes.");
@@ -323,7 +370,7 @@ export function createEtsyConnectionService(config: { database: PrismaClient; pr
       if (!readError && health.identity) {
         try {
           if (!health.tokens.scopes.includes("listings_r")) throw new WorkspaceAccessError(409, "Etsy's refreshed grant no longer includes listings_r. Reconnect before importing.");
-          try { listings = await listingReader.read(health.tokens.accessToken, claim.link.verifiedShopId!, { beforeRequest }); }
+          try { listings = await listingReader.read(health.tokens.accessToken, claim.link.verifiedShopId!, { beforeRequest, onProgress: options?.onProgress }); }
           catch (error) {
             if (!(error instanceof EtsyProviderError) || error.kind !== "unauthorized" || health.rotated) throw error;
             await connectionOpen(actor, workspaceId);
@@ -332,7 +379,7 @@ export function createEtsyConnectionService(config: { database: PrismaClient; pr
             health = { ...await healthy(refreshed, claim.link.verifiedShopId, () => connectionOpen(actor, workspaceId)), rotated: true };
             if (health.error || !health.identity) throw health.error ?? new EtsyProviderError("invalid_response");
             if (!health.tokens.scopes.includes("listings_r")) throw new WorkspaceAccessError(409, "Etsy's refreshed grant no longer includes listings_r. Reconnect before importing.");
-            listings = await listingReader.read(health.tokens.accessToken, claim.link.verifiedShopId!, { beforeRequest });
+            listings = await listingReader.read(health.tokens.accessToken, claim.link.verifiedShopId!, { beforeRequest, onProgress: options?.onProgress });
           }
         } catch (error) { readError = error; }
       }
@@ -352,6 +399,9 @@ export function createEtsyConnectionService(config: { database: PrismaClient; pr
       return finished;
     },
     start(actor: WorkspaceActor, workspaceId: string, shopId: string, sessionId: string) { return startConsent(actor, workspaceId, shopId, sessionId, "connection"); },
+    startListingReadConsent(actor: WorkspaceActor, workspaceId: string, shopId: string, sessionId: string) { return startConsent(actor, workspaceId, shopId, sessionId, "listing_reads"); },
+    startListingWriteConsent(actor: WorkspaceActor, workspaceId: string, shopId: string, sessionId: string) { return startConsent(actor, workspaceId, shopId, sessionId, "listing_writes"); },
+    startListingDeleteConsent(actor: WorkspaceActor, workspaceId: string, shopId: string, sessionId: string) { return startConsent(actor, workspaceId, shopId, sessionId, "listing_delete"); },
     startReceiptConsent(actor: WorkspaceActor, workspaceId: string, shopId: string, sessionId: string) { return startConsent(actor, workspaceId, shopId, sessionId, "order_reads"); },
     startDispatchConsent(actor: WorkspaceActor, workspaceId: string, shopId: string, sessionId: string) { return startConsent(actor, workspaceId, shopId, sessionId, "shipment_notifications"); },
     async callback(actor: WorkspaceActor, sessionId: string, input: unknown): Promise<CallbackResult> {
@@ -408,7 +458,7 @@ export function createEtsyConnectionService(config: { database: PrismaClient; pr
       try { health = await healthy(decryptTokens(claim.attempt.encryptedCandidateTokens!, context("candidate", workspaceId, shopId, id)), claim.link.verifiedShopId ?? claim.attempt.discoveredShopId, () => connectionOpen(actor, workspaceId)); }
       catch (error) { await failAttempt(actor, claim.attempt, failure(error)); return this.get(actor, workspaceId, shopId, sessionId); }
       return withOpenConnection(actor, workspaceId, async (tx, access) => {
-        await shop(tx, workspaceId, shopId); initiate(actor); const attempt = await tx.etsyOAuthAttempt.findUniqueOrThrow({ where: { id } }); const link = await tx.etsyShopConnection.findUniqueOrThrow({ where: { shopId } }); const at = now();
+        const localShop = await shop(tx, workspaceId, shopId); initiate(actor); const attempt = await tx.etsyOAuthAttempt.findUniqueOrThrow({ where: { id } }); const link = await tx.etsyShopConnection.findUniqueOrThrow({ where: { shopId } }); const at = now();
         if (attempt.status !== "confirming" || link.generation !== attempt.generation || attempt.expiresAt <= at) throw new WorkspaceAccessError(409, "This Etsy confirmation was superseded. Start a current consent attempt.");
         if (health.error || !health.identity) {
           const code = failure(health.error); const retryable = ["provider_unavailable", "provider_forbidden"].includes(code);
@@ -423,6 +473,7 @@ export function createEtsyConnectionService(config: { database: PrismaClient; pr
         if (!metadata) metadata = await tx.marketplaceConnection.create({ data: { id: randomUUID(), shopId, workspaceId, ownerId: access.ownerId, marketplace: "etsy", externalShopId: health.identity.shopId, status: "connected", createdAt: at, updatedAt: at } });
         else await tx.marketplaceConnection.update({ where: { id: metadata.id }, data: { status: "connected", updatedAt: at } });
         await tx.etsyShopConnection.update({ where: { shopId }, data: { connectionId: metadata.id, verifiedShopId: health.identity.shopId, verifiedShopName: health.identity.shopName, etsyUserId: health.identity.userId, appFingerprint, status: "connected", encryptedTokens: encryptTokens(health.tokens, context("tokens", workspaceId, shopId)), credentialVersion: { increment: 1 }, generation: { increment: 1 }, operationId: null, operationExpiresAt: null, lastSuccessfulCheck: at, lastCheckAt: at, checkOutcome: "ok", updatedAt: at } });
+        if (localShop.etsyOnboarding) await tx.shop.update({ where: { id: shopId }, data: { name: health.identity.shopName, etsyOnboarding: false } });
         await tx.etsyOAuthAttempt.update({ where: { id }, data: { status: "bound", encryptedCandidateTokens: null, failureReason: null } });
         await audit(tx, access, actor, shopId, "connected", { etsyShopId: health.identity.shopId, accessLevel: configuration.deployment.accessLevel, approvalReference: configuration.deployment.approvalReference }, at);
         return view(tx, access, actor, shopId, sessionId);

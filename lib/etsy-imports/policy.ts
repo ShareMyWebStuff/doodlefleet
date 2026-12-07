@@ -4,7 +4,7 @@ import { WorkspaceAccessError } from "@/lib/workspaces/access";
 import { listingEditorFields, listingEditorHash, listingEditorId, listingEditorText, listingEditorUuid } from "@/lib/listings/policy";
 
 export type EtsyRemoteVariation = { variationId: string; sku: string | null; properties: { name: string; value: string }[] };
-export type EtsyRemoteListing = { listingId: string; title: string; description?: string; tags?: string[]; state: string; type: "physical" | "digital" | null; inventoryAvailable: boolean; variations: EtsyRemoteVariation[] };
+export type EtsyRemoteListing = { listingId: string; title: string; description?: string; tags?: string[]; url?: string; thumbnailUrl?: string; state: string; type: "physical" | "digital" | null; inventoryAvailable: boolean; variations: EtsyRemoteVariation[] };
 export type EtsyFetchedListings = { shopId: string; shopName: string; externalShopId: string; externalShopName: string; generation: number; connectionId: string; listings: EtsyRemoteListing[] };
 export type EtsyListingFetcher = (actor: WorkspaceActor, workspaceId: string, shopId: string) => Promise<EtsyFetchedListings>;
 export type EtsyImportOutcome = "create" | "match" | "conflict" | "skip";

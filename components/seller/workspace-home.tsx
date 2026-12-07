@@ -10,11 +10,12 @@ import { TASK_STATUS_LABELS, type TaskStatus } from "@/lib/workspaces/task-polic
 type Props = {
   home: HomeRecord; user: { id: string; name: string; role?: string | null };
   isPersonal: boolean; milestoneOptions: { tasks: { id: string; title: string; status: string }[]; currentTaskId: string | null } | null;
+  shopEntry?: { hasConnectedShop: boolean };
 };
 const textLink = "inline-flex min-h-11 items-center font-medium text-primary underline underline-offset-4 [overflow-wrap:anywhere]";
 const card = "min-w-0 rounded-xl border bg-card p-5 text-card-foreground sm:p-6";
 
-export function WorkspaceHome({ home, user, isPersonal, milestoneOptions }: Props) {
+export function WorkspaceHome({ home, user, isPersonal, milestoneOptions, shopEntry }: Props) {
   const { access, permissions, counts } = home;
   const firstRun = home.isEmpty && permissions.canCreateDraft;
   const workspacePath = `/workspaces/${access.id}`;
@@ -32,6 +33,13 @@ export function WorkspaceHome({ home, user, isPersonal, milestoneOptions }: Prop
     <p className="text-sm font-medium text-primary">{isPersonal ? "Personal workspace" : "Workspace Home"}</p>
     <h1 className="mt-2 text-3xl font-semibold tracking-tight">Home</h1>
     <p className="mt-2 text-sm text-muted-foreground [overflow-wrap:anywhere]">Welcome, {user.name}.</p>
+
+    {permissions.canManageShop && shopEntry && !shopEntry.hasConnectedShop && <section className={`${card} mt-7 border-primary/30`} aria-labelledby="shop-start-heading">
+      <h2 id="shop-start-heading" className="text-2xl font-semibold">Do you already have a shop?</h2>
+      <p className="mt-3 max-w-prose text-sm text-muted-foreground">Connect your existing Etsy shop to see its listings, or prepare a new shop in DoodleFleet.</p>
+      <div className="mt-5 flex flex-wrap gap-3"><Button asChild className="min-h-11"><Link href={`${workspacePath}/shops/connect`} prefetch={false}>Connect my Etsy shop</Link></Button><Button asChild variant="outline" className="min-h-11"><Link href={`${workspacePath}/shops/setup`} prefetch={false}>Set up a new shop</Link></Button></div>
+      <p className="mt-4 text-sm text-muted-foreground">You can also <Link href="#create-draft" className={textLink}>start a local draft</Link> while you prepare your shop.</p>
+    </section>}
 
     {!firstRun && home.attention.length > 0 && <section key="attention" className={`${card} mt-7`} aria-labelledby="attention-heading">
       <div className="flex flex-wrap items-center justify-between gap-2"><h2 id="attention-heading" className="text-xl font-semibold">Needs your attention</h2><span className="text-sm text-muted-foreground">{home.attentionCount} {home.attentionCount === 1 ? "action" : "actions"}</span></div>

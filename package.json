@@ -24,6 +24,8 @@
     "service-plan:assign": "node --import tsx scripts/service-plan-access.mjs assign",
     "service-plan:revoke": "node --import tsx scripts/service-plan-access.mjs revoke",
     "verify:journeys": "node --conditions=react-server --import tsx scripts/accessibility-journeys.mjs",
+    "verify:shop-first": "node --conditions=react-server --import tsx scripts/verify-shop-first.mjs",
+    "test:shop-first": "node --conditions=react-server --import tsx --test --test-concurrency=1 tests/shop-navigation.test.ts tests/shop-navigation.integration.test.ts tests/shop-first-connections.integration.test.ts tests/etsy-catalogue.integration.test.ts tests/etsy-lifecycle.integration.test.ts tests/etsy-import-provider.test.ts",
     "benchmark:listings": "node --conditions=react-server --import tsx scripts/benchmark-listing-library.mjs",
     "demo:service-measurements": "node --conditions=react-server --import tsx scripts/demo-service-measurements.mjs",
     "demo:seo-review": "node --conditions=react-server --import tsx scripts/demo-seo-review.mjs",

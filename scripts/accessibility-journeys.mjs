@@ -347,7 +347,9 @@ async function firstRunHomeChecks(fixture, width) {
   const { identity, workspace } = fixture.firstRun;
   await assertEmptyWorkspace(workspace.id, width);
   await cdp.send("Network.clearBrowserCookies");
-  await cdp.navigate(publicBaseURL + "/sign-in");
+  // This regression intentionally exercises workspace Home; ordinary sign-in
+  // now resumes the seller's connected shop instead.
+  await cdp.navigate(publicBaseURL + "/sign-in?returnTo=%2Fdashboard");
   await rendered("Log in");
   await text("#email", identity.email, "First-run seller email");
   await text("#password", fixture.password, "First-run seller password");
@@ -510,7 +512,7 @@ try {
     nextProcess = spawn(process.execPath, ["--import", pathToFileURL(preload).href, resolve(root, "node_modules/next/dist/bin/next"), "start", "-H", "127.0.0.1", "-p", String(appPort)], { cwd: root, windowsHide: true, stdio: ["ignore", "ignore", "ignore"], env: { ...process.env, DATABASE_URL: database.connectionString, BETTER_AUTH_URL: publicBaseURL, BETTER_AUTH_SECRET: secret, AUTH_TRUST_RAILWAY_PROXY: "false", RESEND_API_KEY: "", RESEND_FROM_EMAIL: "", GOOGLE_CLIENT_ID: "", GOOGLE_CLIENT_SECRET: "", R2_ACCOUNT_ID: "a".repeat(32), R2_BUCKET_NAME: "fixture-journey-private", R2_ACCESS_KEY_ID: "fixture-access", R2_SECRET_ACCESS_KEY: "fixture-secret", PRINTSHRIMP_CREDENTIAL_ENCRYPTION_KEY: fixture.readiness.supplierEncryptionKey } });
     await until(async () => { if (nextProcess.exitCode !== null) throw new Error("Production app exited"); try { return (await fetch(publicBaseURL + "/sign-in")).ok; } catch { return false; } }, "production app", 40_000);
     await openBrowser(width);
-    await cdp.navigate(publicBaseURL + "/sign-in"); await rendered("Log in"); await installAnnouncements();
+    await cdp.navigate(publicBaseURL + "/sign-in?returnTo=%2Fdashboard"); await rendered("Log in"); await installAnnouncements();
     await text("#email", fixture.owner.email, "Sign-in email"); await axControl("#email", "Email", width);
     await cdp.press("Tab"); assert.equal((await cdp.active()).id, "password", "Email is followed directly by password in keyboard order");
     await text("#password", fixture.password, "Sign-in password"); await axControl("#password", "Password", width);

@@ -5,7 +5,14 @@ export const ETSY_IMPORT_SCOPES = ["shops_r", "listings_r"] as const;
 export const ETSY_PUBLISH_SCOPES = ["shops_r", "listings_r", "listings_w"] as const;
 export const ETSY_RECEIPT_SCOPES = ["shops_r", "transactions_r"] as const;
 export const ETSY_SHIPMENT_SCOPES = ["shops_r", "transactions_r", "transactions_w"] as const;
-export const ETSY_SUPPORTED_SCOPES = ["shops_r", "listings_r", "listings_w", "transactions_r", "transactions_w"] as const;
+export const ETSY_SUPPORTED_SCOPES = ["shops_r", "listings_r", "listings_w", "listings_d", "transactions_r", "transactions_w"] as const;
+export type EtsyListingConsentPurpose = "read" | "state" | "delete";
+export function etsyListingConsentScopes(config: EtsyConfiguration, purpose: EtsyListingConsentPurpose, previouslyGranted: readonly string[] = []): string[] {
+  const required = ["shops_r", "listings_r", ...(purpose === "state" ? ["listings_w"] : purpose === "delete" ? ["listings_d"] : [])];
+  const scopes = [...new Set([...required, ...previouslyGranted])];
+  if (scopes.some((scope) => !(ETSY_SUPPORTED_SCOPES as readonly string[]).includes(scope) || !config.deployment.approvedScopes.includes(scope))) throw new EtsyConfigurationError(`Record the app's actual approval for ${required.join(", ")} and retained permissions before requesting this consent.`);
+  return scopes;
+}
 // Additional read consent is requested only when the deployment's recorded
 // app approval permits it. An existing token does not inherit that permission.
 export function etsyConsentScopes(config: EtsyConfiguration): string[] { return [...(ETSY_PUBLISH_SCOPES.every((scope) => config.deployment.approvedScopes.includes(scope)) ? ETSY_PUBLISH_SCOPES : config.deployment.approvedScopes.includes("listings_r") ? ETSY_IMPORT_SCOPES : ETSY_SCOPES)]; }

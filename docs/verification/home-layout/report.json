@@ -1,0 +1,841 @@
+{
+  "mode": "acceptance",
+  "checks": [
+    {
+      "name": "Rendered mx-auto comparison isolates the extra desktop centering gap",
+      "viewport": 1920,
+      "note": "Prior mx-auto/max-w-7xl container classes applied to the current fixture; card grid unchanged.",
+      "alignedSidebarGap": 32,
+      "centeredSidebarGap": 224.5,
+      "centeredMarginLeft": "192.5px"
+    },
+    {
+      "name": "Returning Home layout at 1280 CSS pixels",
+      "sidebarGap": 32,
+      "cardsTopAligned": true
+    },
+    {
+      "name": "Returning Home layout at 1920 CSS pixels",
+      "sidebarGap": 32,
+      "cardsTopAligned": true
+    },
+    {
+      "name": "Returning Home layout at 360 CSS pixels",
+      "sidebarGap": null,
+      "cardsTopAligned": false
+    },
+    {
+      "name": "Mobile keyboard order follows In progress then Create a draft"
+    },
+    {
+      "name": "One draft form preserves typed input across mobile and desktop resizing"
+    },
+    {
+      "name": "Returning seller with no drafts has one card without a companion column"
+    },
+    {
+      "name": "Reviewer sees In progress alone with View draft permission"
+    },
+    {
+      "name": "Home title validation remains associated with the single draft form"
+    },
+    {
+      "name": "Empty seller creates one title-only draft, receives success, opens correct editor and retains it after refresh"
+    },
+    {
+      "name": "No browser errors or external provider requests"
+    }
+  ],
+  "geometry": [
+    {
+      "name": "left-aligned-container-1920",
+      "viewport": 1920,
+      "documentWidth": 1905,
+      "sidebar": {
+        "left": 0,
+        "right": 240,
+        "top": 65,
+        "bottom": 1476,
+        "width": 240,
+        "height": 1411
+      },
+      "main": {
+        "left": 240,
+        "right": 1520,
+        "top": 65,
+        "bottom": 1415,
+        "width": 1280,
+        "height": 1350
+      },
+      "heading": {
+        "left": 272,
+        "right": 1488,
+        "top": 133,
+        "bottom": 169,
+        "width": 1216,
+        "height": 36
+      },
+      "progress": {
+        "left": 272,
+        "right": 987.1875,
+        "top": 507,
+        "bottom": 761,
+        "width": 715.1875,
+        "height": 254
+      },
+      "create": {
+        "left": 1011.1875,
+        "right": 1487.984375,
+        "top": 507,
+        "bottom": 773,
+        "width": 476.796875,
+        "height": 266
+      },
+      "attention": {
+        "left": 272,
+        "right": 1488,
+        "top": 225,
+        "bottom": 479,
+        "width": 1216,
+        "height": 254
+      },
+      "milestone": {
+        "left": 272,
+        "right": 1488,
+        "top": 801,
+        "bottom": 1003,
+        "width": 1216,
+        "height": 202
+      },
+      "shops": {
+        "left": 272,
+        "right": 1488,
+        "top": 1031,
+        "bottom": 1205,
+        "width": 1216,
+        "height": 174
+      },
+      "summary": {
+        "left": 272,
+        "right": 1488,
+        "top": 1233,
+        "bottom": 1375,
+        "width": 1216,
+        "height": 142
+      },
+      "mainMarginLeft": "0px",
+      "mainMaxWidth": "1280px",
+      "title": {
+        "left": 1036.1875,
+        "right": 1462.984375,
+        "width": 426.796875,
+        "scrollWidth": 401,
+        "clientWidth": 401
+      },
+      "submit": {
+        "left": 1036.1875,
+        "right": 1201.25,
+        "width": 165.0625,
+        "scrollWidth": 163,
+        "clientWidth": 163
+      },
+      "forms": 1,
+      "gridColumns": "715.188px 476.797px",
+      "progressBeforeCreate": true,
+      "titleWrap": true
+    },
+    {
+      "name": "prior-mx-auto-container-comparison-1920",
+      "viewport": 1920,
+      "documentWidth": 1905,
+      "sidebar": {
+        "left": 0,
+        "right": 240,
+        "top": 65,
+        "bottom": 1476,
+        "width": 240,
+        "height": 1411
+      },
+      "main": {
+        "left": 432.5,
+        "right": 1712.5,
+        "top": 65,
+        "bottom": 1415,
+        "width": 1280,
+        "height": 1350
+      },
+      "heading": {
+        "left": 464.5,
+        "right": 1680.5,
+        "top": 133,
+        "bottom": 169,
+        "width": 1216,
+        "height": 36
+      },
+      "progress": {
+        "left": 464.5,
+        "right": 1179.6875,
+        "top": 507,
+        "bottom": 761,
+        "width": 715.1875,
+        "height": 254
+      },
+      "create": {
+        "left": 1203.6875,
+        "right": 1680.484375,
+        "top": 507,
+        "bottom": 773,
+        "width": 476.796875,
+        "height": 266
+      },
+      "attention": {
+        "left": 464.5,
+        "right": 1680.5,
+        "top": 225,
+        "bottom": 479,
+        "width": 1216,
+        "height": 254
+      },
+      "milestone": {
+        "left": 464.5,
+        "right": 1680.5,
+        "top": 801,
+        "bottom": 1003,
+        "width": 1216,
+        "height": 202
+      },
+      "shops": {
+        "left": 464.5,
+        "right": 1680.5,
+        "top": 1031,
+        "bottom": 1205,
+        "width": 1216,
+        "height": 174
+      },
+      "summary": {
+        "left": 464.5,
+        "right": 1680.5,
+        "top": 1233,
+        "bottom": 1375,
+        "width": 1216,
+        "height": 142
+      },
+      "mainMarginLeft": "192.5px",
+      "mainMaxWidth": "1280px",
+      "title": {
+        "left": 1228.6875,
+        "right": 1655.484375,
+        "width": 426.796875,
+        "scrollWidth": 401,
+        "clientWidth": 401
+      },
+      "submit": {
+        "left": 1228.6875,
+        "right": 1393.75,
+        "width": 165.0625,
+        "scrollWidth": 163,
+        "clientWidth": 163
+      },
+      "forms": 1,
+      "gridColumns": "715.188px 476.797px",
+      "progressBeforeCreate": true,
+      "titleWrap": true
+    },
+    {
+      "name": "returning-1280",
+      "viewport": 1280,
+      "documentWidth": 1265,
+      "sidebar": {
+        "left": 0,
+        "right": 240,
+        "top": 65,
+        "bottom": 1512,
+        "width": 240,
+        "height": 1447
+      },
+      "main": {
+        "left": 240,
+        "right": 1265,
+        "top": 65,
+        "bottom": 1451,
+        "width": 1025,
+        "height": 1386
+      },
+      "heading": {
+        "left": 272,
+        "right": 1233,
+        "top": 133,
+        "bottom": 169,
+        "width": 961,
+        "height": 36
+      },
+      "progress": {
+        "left": 272,
+        "right": 834.1875,
+        "top": 507,
+        "bottom": 809,
+        "width": 562.1875,
+        "height": 302
+      },
+      "create": {
+        "left": 858.1875,
+        "right": 1232.984375,
+        "top": 507,
+        "bottom": 773,
+        "width": 374.796875,
+        "height": 266
+      },
+      "attention": {
+        "left": 272,
+        "right": 1233,
+        "top": 225,
+        "bottom": 479,
+        "width": 961,
+        "height": 254
+      },
+      "milestone": {
+        "left": 272,
+        "right": 1233,
+        "top": 837,
+        "bottom": 1039,
+        "width": 961,
+        "height": 202
+      },
+      "shops": {
+        "left": 272,
+        "right": 1233,
+        "top": 1067,
+        "bottom": 1241,
+        "width": 961,
+        "height": 174
+      },
+      "summary": {
+        "left": 272,
+        "right": 1233,
+        "top": 1269,
+        "bottom": 1411,
+        "width": 961,
+        "height": 142
+      },
+      "mainMarginLeft": "0px",
+      "mainMaxWidth": "1280px",
+      "title": {
+        "left": 883.1875,
+        "right": 1207.984375,
+        "width": 324.796875,
+        "scrollWidth": 299,
+        "clientWidth": 299
+      },
+      "submit": {
+        "left": 883.1875,
+        "right": 1048.25,
+        "width": 165.0625,
+        "scrollWidth": 163,
+        "clientWidth": 163
+      },
+      "forms": 1,
+      "gridColumns": "562.188px 374.797px",
+      "progressBeforeCreate": true,
+      "titleWrap": true
+    },
+    {
+      "name": "returning-1920",
+      "viewport": 1920,
+      "documentWidth": 1905,
+      "sidebar": {
+        "left": 0,
+        "right": 240,
+        "top": 65,
+        "bottom": 1476,
+        "width": 240,
+        "height": 1411
+      },
+      "main": {
+        "left": 240,
+        "right": 1520,
+        "top": 65,
+        "bottom": 1415,
+        "width": 1280,
+        "height": 1350
+      },
+      "heading": {
+        "left": 272,
+        "right": 1488,
+        "top": 133,
+        "bottom": 169,
+        "width": 1216,
+        "height": 36
+      },
+      "progress": {
+        "left": 272,
+        "right": 987.1875,
+        "top": 507,
+        "bottom": 761,
+        "width": 715.1875,
+        "height": 254
+      },
+      "create": {
+        "left": 1011.1875,
+        "right": 1487.984375,
+        "top": 507,
+        "bottom": 773,
+        "width": 476.796875,
+        "height": 266
+      },
+      "attention": {
+        "left": 272,
+        "right": 1488,
+        "top": 225,
+        "bottom": 479,
+        "width": 1216,
+        "height": 254
+      },
+      "milestone": {
+        "left": 272,
+        "right": 1488,
+        "top": 801,
+        "bottom": 1003,
+        "width": 1216,
+        "height": 202
+      },
+      "shops": {
+        "left": 272,
+        "right": 1488,
+        "top": 1031,
+        "bottom": 1205,
+        "width": 1216,
+        "height": 174
+      },
+      "summary": {
+        "left": 272,
+        "right": 1488,
+        "top": 1233,
+        "bottom": 1375,
+        "width": 1216,
+        "height": 142
+      },
+      "mainMarginLeft": "0px",
+      "mainMaxWidth": "1280px",
+      "title": {
+        "left": 1036.1875,
+        "right": 1462.984375,
+        "width": 426.796875,
+        "scrollWidth": 401,
+        "clientWidth": 401
+      },
+      "submit": {
+        "left": 1036.1875,
+        "right": 1201.25,
+        "width": 165.0625,
+        "scrollWidth": 163,
+        "clientWidth": 163
+      },
+      "forms": 1,
+      "gridColumns": "715.188px 476.797px",
+      "progressBeforeCreate": true,
+      "titleWrap": true
+    },
+    {
+      "name": "returning-360",
+      "viewport": 360,
+      "documentWidth": 345,
+      "sidebar": {
+        "left": 0,
+        "right": 0,
+        "top": 0,
+        "bottom": 0,
+        "width": 0,
+        "height": 0
+      },
+      "main": {
+        "left": 0,
+        "right": 345,
+        "top": 65,
+        "bottom": 1955,
+        "width": 345,
+        "height": 1890
+      },
+      "heading": {
+        "left": 16,
+        "right": 329,
+        "top": 125,
+        "bottom": 161,
+        "width": 313,
+        "height": 36
+      },
+      "progress": {
+        "left": 16,
+        "right": 329,
+        "top": 507,
+        "bottom": 897,
+        "width": 313,
+        "height": 390
+      },
+      "create": {
+        "left": 16,
+        "right": 329,
+        "top": 921,
+        "bottom": 1179,
+        "width": 313,
+        "height": 258
+      },
+      "attention": {
+        "left": 16,
+        "right": 329,
+        "top": 217,
+        "bottom": 479,
+        "width": 313,
+        "height": 262
+      },
+      "milestone": {
+        "left": 16,
+        "right": 329,
+        "top": 1207,
+        "bottom": 1405,
+        "width": 313,
+        "height": 198
+      },
+      "shops": {
+        "left": 16,
+        "right": 329,
+        "top": 1433,
+        "bottom": 1643,
+        "width": 313,
+        "height": 210
+      },
+      "summary": {
+        "left": 16,
+        "right": 329,
+        "top": 1671,
+        "bottom": 1923,
+        "width": 313,
+        "height": 252
+      },
+      "mainMarginLeft": "0px",
+      "mainMaxWidth": "1280px",
+      "title": {
+        "left": 37,
+        "right": 308,
+        "width": 271,
+        "scrollWidth": 245,
+        "clientWidth": 245
+      },
+      "submit": {
+        "left": 37,
+        "right": 202.0625,
+        "width": 165.0625,
+        "scrollWidth": 163,
+        "clientWidth": 163
+      },
+      "forms": 1,
+      "gridColumns": "313px",
+      "progressBeforeCreate": true,
+      "titleWrap": true
+    },
+    {
+      "name": "shop-only-single-card",
+      "viewport": 1920,
+      "documentWidth": 1905,
+      "sidebar": {
+        "left": 0,
+        "right": 240,
+        "top": 65,
+        "bottom": 1118,
+        "width": 240,
+        "height": 1053
+      },
+      "main": {
+        "left": 240,
+        "right": 1520,
+        "top": 65,
+        "bottom": 1057,
+        "width": 1280,
+        "height": 992
+      },
+      "heading": {
+        "left": 272,
+        "right": 1488,
+        "top": 133,
+        "bottom": 169,
+        "width": 1216,
+        "height": 36
+      },
+      "progress": null,
+      "create": {
+        "left": 272,
+        "right": 944,
+        "top": 225,
+        "bottom": 491,
+        "width": 672,
+        "height": 266
+      },
+      "attention": null,
+      "milestone": {
+        "left": 272,
+        "right": 1488,
+        "top": 519,
+        "bottom": 645,
+        "width": 1216,
+        "height": 126
+      },
+      "shops": {
+        "left": 272,
+        "right": 1488,
+        "top": 673,
+        "bottom": 847,
+        "width": 1216,
+        "height": 174
+      },
+      "summary": {
+        "left": 272,
+        "right": 1488,
+        "top": 875,
+        "bottom": 1017,
+        "width": 1216,
+        "height": 142
+      },
+      "mainMarginLeft": "0px",
+      "mainMaxWidth": "1280px",
+      "title": {
+        "left": 297,
+        "right": 919,
+        "width": 622,
+        "scrollWidth": 596,
+        "clientWidth": 596
+      },
+      "submit": {
+        "left": 297,
+        "right": 462.0625,
+        "width": 165.0625,
+        "scrollWidth": 163,
+        "clientWidth": 163
+      },
+      "forms": 1,
+      "gridColumns": "1216px",
+      "progressBeforeCreate": null,
+      "titleWrap": null
+    },
+    {
+      "name": "reviewer-single-card",
+      "viewport": 1920,
+      "documentWidth": 1920,
+      "sidebar": {
+        "left": 0,
+        "right": 240,
+        "top": 65,
+        "bottom": 1100,
+        "width": 240,
+        "height": 1035
+      },
+      "main": {
+        "left": 240,
+        "right": 1520,
+        "top": 65,
+        "bottom": 1039,
+        "width": 1280,
+        "height": 974
+      },
+      "heading": {
+        "left": 272,
+        "right": 1488,
+        "top": 133,
+        "bottom": 169,
+        "width": 1216,
+        "height": 36
+      },
+      "progress": {
+        "left": 272,
+        "right": 1488,
+        "top": 225,
+        "bottom": 431,
+        "width": 1216,
+        "height": 206
+      },
+      "create": null,
+      "attention": null,
+      "milestone": null,
+      "shops": null,
+      "summary": {
+        "left": 272,
+        "right": 1488,
+        "top": 459,
+        "bottom": 601,
+        "width": 1216,
+        "height": 142
+      },
+      "mainMarginLeft": "0px",
+      "mainMaxWidth": "1280px",
+      "title": null,
+      "submit": null,
+      "forms": 0,
+      "gridColumns": "1216px",
+      "progressBeforeCreate": null,
+      "titleWrap": true
+    },
+    {
+      "name": "first-run-360",
+      "viewport": 360,
+      "documentWidth": 360,
+      "sidebar": {
+        "left": 0,
+        "right": 0,
+        "top": 0,
+        "bottom": 0,
+        "width": 0,
+        "height": 0
+      },
+      "main": {
+        "left": 0,
+        "right": 360,
+        "top": 65,
+        "bottom": 1039,
+        "width": 360,
+        "height": 974
+      },
+      "heading": {
+        "left": 16,
+        "right": 344,
+        "top": 125,
+        "bottom": 161,
+        "width": 328,
+        "height": 36
+      },
+      "progress": null,
+      "create": {
+        "left": 16,
+        "right": 344,
+        "top": 217,
+        "bottom": 584,
+        "width": 328,
+        "height": 367
+      },
+      "attention": null,
+      "milestone": null,
+      "shops": null,
+      "summary": null,
+      "mainMarginLeft": "0px",
+      "mainMaxWidth": "1280px",
+      "title": {
+        "left": 37,
+        "right": 323,
+        "width": 286,
+        "scrollWidth": 260,
+        "clientWidth": 260
+      },
+      "submit": {
+        "left": 37,
+        "right": 211.6875,
+        "width": 174.6875,
+        "scrollWidth": 173,
+        "clientWidth": 173
+      },
+      "forms": 1,
+      "gridColumns": "328px",
+      "progressBeforeCreate": null,
+      "titleWrap": null
+    },
+    {
+      "name": "first-run-1920",
+      "viewport": 1920,
+      "documentWidth": 1920,
+      "sidebar": {
+        "left": 0,
+        "right": 240,
+        "top": 65,
+        "bottom": 1100,
+        "width": 240,
+        "height": 1035
+      },
+      "main": {
+        "left": 240,
+        "right": 1520,
+        "top": 65,
+        "bottom": 1039,
+        "width": 1280,
+        "height": 974
+      },
+      "heading": {
+        "left": 272,
+        "right": 1488,
+        "top": 133,
+        "bottom": 169,
+        "width": 1216,
+        "height": 36
+      },
+      "progress": null,
+      "create": {
+        "left": 272,
+        "right": 944,
+        "top": 225,
+        "bottom": 588,
+        "width": 672,
+        "height": 363
+      },
+      "attention": null,
+      "milestone": null,
+      "shops": null,
+      "summary": null,
+      "mainMarginLeft": "0px",
+      "mainMaxWidth": "1280px",
+      "title": {
+        "left": 301,
+        "right": 915,
+        "width": 614,
+        "scrollWidth": 588,
+        "clientWidth": 588
+      },
+      "submit": {
+        "left": 301,
+        "right": 475.6875,
+        "width": 174.6875,
+        "scrollWidth": 173,
+        "clientWidth": 173
+      },
+      "forms": 1,
+      "gridColumns": "1216px",
+      "progressBeforeCreate": null,
+      "titleWrap": null
+    }
+  ],
+  "screenshots": [
+    "docs/verification/home-layout/centered-container-comparison-1920.png",
+    "docs/verification/home-layout/returning-1280.png",
+    "docs/verification/home-layout/returning-1920.png",
+    "docs/verification/home-layout/returning-360.png",
+    "docs/verification/home-layout/first-run-360.png",
+    "docs/verification/home-layout/first-run-1920.png",
+    "docs/verification/home-layout/first-draft-saved-1920.png"
+  ],
+  "browserErrors": [],
+  "externalRequests": [],
+  "manualChecks": [
+    "Screen-reader spoken reading order and announcements",
+    "Forced colours and browser zoom"
+  ],
+  "centeringComparison": {
+    "viewport": 1920,
+    "note": "Prior mx-auto/max-w-7xl container classes applied to the current fixture; card grid unchanged.",
+    "alignedSidebarGap": 32,
+    "centeredSidebarGap": 224.5,
+    "centeredMarginLeft": "192.5px"
+  },
+  "keyboardOrder": [
+    {
+      "text": "Open listing library",
+      "name": null,
+      "section": "your-listings"
+    },
+    {
+      "text": "Continue editing",
+      "name": null,
+      "section": "your-listings"
+    },
+    {
+      "text": "",
+      "name": "title",
+      "section": "create-draft"
+    }
+  ],
+  "ok": true,
+  "runtimeCleaned": true
+}

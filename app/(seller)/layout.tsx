@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import { cookies } from "next/headers";
 
 import { SellerFooter } from "@/components/seller/seller-footer";
 import { SellerHeader } from "@/components/seller/seller-header";
@@ -16,6 +17,7 @@ import { getServicePlanService } from "@/lib/service-plans/runtime";
 import { getEbayPilotService } from "@/lib/ebay-pilot/runtime";
 import { getStorefrontPilotService } from "@/lib/storefront-pilot/runtime";
 import type { SellerPilotLink } from "@/lib/seller-navigation";
+import { listSellerShopChoices, parseShopPreference, selectedShop, SELECTED_SHOP_COOKIE } from "@/lib/shops/navigation";
 
 async function optionalPilotLinks(load: () => Promise<SellerPilotLink[]>) {
   try { return await load(); }
@@ -29,6 +31,8 @@ async function optionalPilotLinks(load: () => Promise<SellerPilotLink[]>) {
 async function SellerLayoutContent({ children }: { children: React.ReactNode }) {
   const { user } = await requireWorkspacePageSession();
   const workspaces = await listAccessibleWorkspaces(getDatabase(), user, { includeCover: true });
+  const shops = await listSellerShopChoices(getDatabase(), user);
+  const rememberedShop = selectedShop(user, shops, parseShopPreference((await cookies()).get(SELECTED_SHOP_COOKIE)?.value));
   const intakeAccess = await hasIntakePermission(getDatabase(), user);
   const handoverWorkspaceIds = await getHandoverService().navigation(user);
   const governanceWorkspaceIds = await getGovernanceService().navigation(user);
@@ -51,7 +55,7 @@ async function SellerLayoutContent({ children }: { children: React.ReactNode }) 
       <a href="#main-content" className="absolute top-2 left-4 z-50 -translate-y-24 rounded-lg bg-primary px-4 py-3 text-sm font-medium text-primary-foreground focus:translate-y-0">
         Skip to dashboard
       </a>
-      <SellerHeader portfolioWorkspaceIds={portfolioWorkspaceIds} workspaces={workspaces.map(({ id, name, role }) => ({ id, name, role }))} pilotLinks={pilotLinks} platformRole={user.role} intakeAccess={intakeAccess} servicePlanAccess={servicePlanAccess} fulfilmentWorkspaceIds={fulfilmentWorkspaceIds} caseWorkspaceIds={caseWorkspaceIds} transactionWorkspaceIds={transactionWorkspaceIds} governanceWorkspaceIds={governanceWorkspaceIds} handoverWorkspaceIds={handoverWorkspaceIds}>
+      <SellerHeader shops={shops} rememberedShop={rememberedShop ? { id: rememberedShop.id, workspaceId: rememberedShop.workspaceId } : undefined} portfolioWorkspaceIds={portfolioWorkspaceIds} workspaces={workspaces.map(({ id, name, role }) => ({ id, name, role }))} pilotLinks={pilotLinks} platformRole={user.role} intakeAccess={intakeAccess} servicePlanAccess={servicePlanAccess} fulfilmentWorkspaceIds={fulfilmentWorkspaceIds} caseWorkspaceIds={caseWorkspaceIds} transactionWorkspaceIds={transactionWorkspaceIds} governanceWorkspaceIds={governanceWorkspaceIds} handoverWorkspaceIds={handoverWorkspaceIds}>
         {children}
         <SellerFooter />
       </SellerHeader>

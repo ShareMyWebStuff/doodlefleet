@@ -7,7 +7,7 @@ import { LoaderCircle } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { authClient } from "@/lib/auth-client";
-import { safeInvitationReturnTo } from "@/lib/auth/return-to";
+import { safeInvitationReturnTo, safeSignInReturnTo } from "@/lib/auth/return-to";
 
 const inputClassName = "mt-2 h-12 w-full rounded-lg border border-input bg-background px-3 text-base text-foreground placeholder:text-muted-foreground disabled:opacity-60";
 const textLinkClassName = "rounded-sm font-medium text-primary underline underline-offset-4 hover:text-primary-hover";
@@ -86,7 +86,7 @@ function GoogleSignIn({ enabled, returnTo }: { enabled: boolean; returnTo: strin
 export function SignInForm({ googleEnabled }: { googleEnabled: boolean }) {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const returnTo = safeInvitationReturnTo(searchParams.get("returnTo"));
+  const returnTo = safeSignInReturnTo(searchParams.get("returnTo"));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [needsVerification, setNeedsVerification] = useState(false);

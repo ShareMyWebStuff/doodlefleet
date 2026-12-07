@@ -5,6 +5,7 @@ import { getDatabase } from "@/lib/db";
 import { WorkspaceAccessError } from "@/lib/workspaces/access";
 import { createHomeRepository } from "@/lib/workspaces/home";
 import { requireWorkspacePageSession } from "@/lib/workspaces/pages";
+import { listSellerShopChoices } from "@/lib/shops/navigation";
 
 export const metadata = { title: "Workspace Home | DoodleFleet", robots: { index: false, follow: false } };
 
@@ -17,7 +18,8 @@ async function SharedHome({ params }: { params: Promise<{ workspaceId: string }>
     try {
       const home = await repository.get(user, workspaceId);
       const milestoneOptions = !home.isEmpty && home.permissions.canManageMilestone ? await repository.milestoneOptions(user, workspaceId) : null;
-      return { home, milestoneOptions };
+      const shopEntry = home.permissions.canManageShop ? { hasConnectedShop: (await listSellerShopChoices(database, user)).some((shop) => shop.workspaceId === workspaceId && shop.connected) } : undefined;
+      return { home, milestoneOptions, shopEntry };
     } catch (error) {
       if (error instanceof WorkspaceAccessError) notFound();
       throw error;

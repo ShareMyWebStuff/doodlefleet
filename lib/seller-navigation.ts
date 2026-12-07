@@ -10,6 +10,7 @@ export type SellerNavigationInput = {
   pathname: string;
   hash?: string;
   workspaceId?: string;
+  shopId?: string;
   workspaces?: SellerWorkspace[];
   platformRole?: string | null;
   intakeAccess?: boolean;
@@ -72,7 +73,7 @@ function currentDestination(pathname: string, localPath: string, hash: string): 
     ["connections", /^\/(?:connections(?:\/|$)|shops\/[^/]+\/connections(?:\/|$))/u],
     ["shops", /^\/(?:storefront-pilots|ebay-pilots)(?:\/|$)/u],
     ["listing-profiles", /^\/listing-profiles(?:\/|$)/u],
-    ["your-listings", /^\/(?:listings|etsy-imports)(?:\/|$)/u],
+    ["your-listings", /^\/(?:(?:listings|etsy-imports)(?:\/|$)|shops\/[^/]+\/listings(?:\/|$))/u],
     ["artwork", /^\/(?:studio\/)?artwork(?:\/|$)/u],
     ["mockups", /^\/(?:studio\/)?mockup-templates(?:\/|$)/u],
     ["scenes", /^\/(?:studio\/)?scene-images(?:\/|$)/u],
@@ -116,6 +117,7 @@ export function buildSellerNavigation(input: SellerNavigationInput): SellerNavig
   const homeHref = activeWorkspace ? workspaceHome(activeWorkspace) : platformRole === "admin" ? "/admin" : "/dashboard";
   const base = explicitWorkspaceId ? `/workspaces/${encodeURIComponent(explicitWorkspaceId)}` : null;
   const href = (globalHref: string, localSuffix: string) => base ? `${base}/${localSuffix}` : globalHref;
+  const listingsHref = input.shopId && activeWorkspace ? `/workspaces/${encodeURIComponent(activeWorkspace.id)}/shops/${encodeURIComponent(input.shopId)}/listings` : href("/listings", "listings");
   const grant = (ids: string[] = []) => canOwn || (explicitWorkspaceId ? ids.includes(explicitWorkspaceId) : ids.length > 0);
   const active = currentDestination(pathname, workspaceRoute ? workspaceRoute[2] ?? "/" : "", input.hash ?? "");
   const link = (id: string, label: string, destination: string, visible: boolean): SellerNavigationLink[] => visible
@@ -158,7 +160,7 @@ export function buildSellerNavigation(input: SellerNavigationInput): SellerNavig
       ...link("suppliers", "Suppliers and samples", href("/suppliers", "suppliers"), canEdit),
     ]),
     group("listings", "Listings", [
-      ...link("your-listings", "Your listings", href("/listings", "listings"), canRead),
+      ...link("your-listings", "Your listings", listingsHref, canRead),
       ...link("listing-profiles", "Listing profiles", href("/listing-profiles", "listing-profiles"), canEdit),
       ...link("create-draft", "Create a draft", `${homeHref}#create-draft`, canEdit),
     ]),

@@ -36,7 +36,7 @@ function normalizeListings(value:EtsyFetchedListings):EtsyRemoteListing[] {
       return {variationId:externalId(variation.variationId,"variationId"),sku:variation.sku,properties:variation.properties.map((property)=>({name:importText(property.name,"property",300),value:importText(property.value,"value",2000)}))};
     });
     if(new Set(variations.map((row)=>row.variationId)).size!==variations.length) throw new EtsyImportValidationError("provider","Etsy returned duplicate variation identities.",502);
-    return {listingId:externalId(source.listingId,"listingId"),title:importText(source.title,"title"),state:importText(source.state,"state",40),type:source.type,inventoryAvailable:source.inventoryAvailable,variations,...(typeof source.description==="string"?{description:source.description}:{}),...(Array.isArray(source.tags)?{tags:source.tags}: {})};
+    return {listingId:externalId(source.listingId,"listingId"),title:importText(source.title,"title"),state:importText(source.state,"state",40),type:source.type,inventoryAvailable:source.inventoryAvailable,variations,...(typeof source.description==="string"?{description:source.description}:{}),...(Array.isArray(source.tags)?{tags:source.tags}: {}),...(typeof source.url==="string"?{url:source.url}:{}),...(typeof source.thumbnailUrl==="string"?{thumbnailUrl:source.thumbnailUrl}:{})};
   });
   if(new Set(listings.map((row)=>row.listingId)).size!==listings.length) throw new EtsyImportValidationError("provider","Etsy returned duplicate listing identities. Fetch a stable complete preview again.",502);
   return listings;

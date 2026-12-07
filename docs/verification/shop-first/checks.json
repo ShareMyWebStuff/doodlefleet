@@ -1,0 +1,156 @@
+{
+  "complete": true,
+  "changedFiles": [
+    ".env.example",
+    ".tmp/shop-first-before.prisma",
+    "README.md",
+    "app/(seller)/dashboard/page.tsx",
+    "app/(seller)/layout.tsx",
+    "app/(seller)/seller-home/page.tsx",
+    "app/(seller)/workspaces/[workspaceId]/page.tsx",
+    "app/(seller)/workspaces/[workspaceId]/shops/[shopId]/connections/actions.ts",
+    "app/(seller)/workspaces/[workspaceId]/shops/[shopId]/connections/page.tsx",
+    "app/(seller)/workspaces/[workspaceId]/shops/[shopId]/listings/[externalListingId]/lifecycle/page.tsx",
+    "app/(seller)/workspaces/[workspaceId]/shops/[shopId]/listings/page.tsx",
+    "app/(seller)/workspaces/[workspaceId]/shops/connect/actions.ts",
+    "app/(seller)/workspaces/[workspaceId]/shops/connect/page.tsx",
+    "app/(seller)/workspaces/[workspaceId]/shops/setup/page.tsx",
+    "app/api/seller/selected-shop/route.ts",
+    "app/api/workspaces/[workspaceId]/shops/[shopId]/etsy-catalogue/route.ts",
+    "app/api/workspaces/[workspaceId]/shops/[shopId]/etsy-listings/[externalListingId]/lifecycle/[jobId]/route.ts",
+    "app/api/workspaces/[workspaceId]/shops/[shopId]/etsy-listings/[externalListingId]/lifecycle/route.ts",
+    "components/auth/auth-forms.tsx",
+    "components/etsy-imports/catalogue-controls.tsx",
+    "components/etsy-imports/presentation.tsx",
+    "components/etsy-lifecycle/controls.tsx",
+    "components/etsy-lifecycle/history.tsx",
+    "components/seller/connect-shop-form.tsx",
+    "components/seller/seller-header.tsx",
+    "components/seller/shop-switcher.tsx",
+    "components/seller/workspace-home.tsx",
+    "docs/verification/shop-first/accessibility-journeys-report.json",
+    "docs/verification/shop-first/catalogue-1280.png",
+    "docs/verification/shop-first/catalogue-360.png",
+    "docs/verification/shop-first/checks.json",
+    "docs/verification/shop-first/delete-confirmation-1280.png",
+    "docs/verification/shop-first/delete-confirmation-360.png",
+    "docs/verification/shop-first/filters-1280.png",
+    "docs/verification/shop-first/filters-360.png",
+    "docs/verification/shop-first/lifecycle-confirmation-1280.png",
+    "docs/verification/shop-first/lifecycle-confirmation-360.png",
+    "docs/verification/shop-first/onboarding-1280.png",
+    "docs/verification/shop-first/onboarding-360.png",
+    "docs/verification/shop-first/report.json",
+    "docs/verification/shop-first/switched-shop-1280.png",
+    "docs/verification/shop-first/switched-shop-360.png",
+    "lib/auth/return-to.ts",
+    "lib/etsy-imports/catalogue-runtime.ts",
+    "lib/etsy-imports/catalogue.ts",
+    "lib/etsy-imports/policy.ts",
+    "lib/etsy-imports/service.ts",
+    "lib/etsy-lifecycle/http.ts",
+    "lib/etsy-lifecycle/policy.ts",
+    "lib/etsy-lifecycle/runtime.ts",
+    "lib/etsy-lifecycle/service.ts",
+    "lib/etsy/commands.ts",
+    "lib/etsy/config.ts",
+    "lib/etsy/connections.ts",
+    "lib/etsy/import-provider.ts",
+    "lib/etsy/lifecycle-provider.ts",
+    "lib/seller-navigation.ts",
+    "lib/shops/navigation.ts",
+    "package.json",
+    "prisma/migrations/20261207000000_shop_first_etsy_catalogue/migration.sql",
+    "prisma/schema.prisma",
+    "scripts/accessibility-journeys.mjs",
+    "scripts/verify-shop-first.mjs",
+    "tests/etsy-catalogue.integration.test.ts",
+    "tests/etsy-import-provider.test.ts",
+    "tests/etsy-lifecycle.integration.test.ts",
+    "tests/helpers/etsy-catalogue-runtime-loader.mjs",
+    "tests/helpers/etsy-catalogue-runtime.ts",
+    "tests/helpers/shop-first-browser-fixtures.ts",
+    "tests/shop-first-connections.integration.test.ts",
+    "tests/shop-navigation.integration.test.ts",
+    "tests/shop-navigation.test.ts"
+  ],
+  "checks": [
+    {
+      "command": "npm run lint",
+      "passed": true
+    },
+    {
+      "command": "npm run typecheck",
+      "passed": true
+    },
+    {
+      "command": "npm run build",
+      "passed": true,
+      "note": "Network access used only for the existing build-time Google fonts."
+    },
+    {
+      "command": "npm run test:shop-first",
+      "passed": true,
+      "tests": 41
+    },
+    {
+      "command": "node --conditions=react-server --import tsx --test --test-concurrency=1 tests/etsy-provider.test.ts tests/etsy-connections.integration.test.ts tests/etsy-import.integration.test.ts tests/workspace-home.integration.test.ts tests/seller-navigation.test.ts tests/auth-return.test.ts",
+      "passed": true,
+      "tests": 74
+    },
+    {
+      "command": "npm run verify:shop-first",
+      "passed": true,
+      "checks": 19,
+      "report": "report.json"
+    },
+    {
+      "command": "npm run verify:journeys",
+      "passed": true,
+      "checks": 67,
+      "report": "accessibility-journeys-report.json"
+    },
+    {
+      "command": "git diff --check",
+      "passed": true
+    }
+  ],
+  "migration": {
+    "id": "20261207000000_shop_first_etsy_catalogue",
+    "appliedToValidatedLocalDatabase": true,
+    "existingRecordsRetained": true,
+    "productionCommand": "npm run db:migrate:deploy"
+  },
+  "localRecordedScopes": [
+    "shops_r"
+  ],
+  "requiredActualApprovedScopes": {
+    "catalogue": [
+      "shops_r",
+      "listings_r"
+    ],
+    "saleState": [
+      "shops_r",
+      "listings_r",
+      "listings_w"
+    ],
+    "permanentDeletion": [
+      "shops_r",
+      "listings_r",
+      "listings_d"
+    ]
+  },
+  "configurationNote": "Only record scopes covered by the real app approval, then use the separate owner consent actions. Existing grants are preserved. Live merchant consent and approval were not exercised by these fixture checks.",
+  "fixtures": {
+    "isolatedDatabases": true,
+    "allMarketplaceWritesIntercepted": true,
+    "liveMarketplaceWrites": 0,
+    "runtimeCleaned": true
+  },
+  "manualChecksNotRun": [
+    "Spoken NVDA/JAWS/VoiceOver announcements",
+    "Forced colours and browser text zoom",
+    "Physical touch and magnification"
+  ],
+  "localSteps": "README.md#shop-first-seller-catalogue-and-etsy-sale-controls"
+}

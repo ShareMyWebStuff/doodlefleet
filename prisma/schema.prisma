@@ -119,6 +119,8 @@ model AdminRoleAudit {
 // The unique owner key preserves PP-002 personal workspace provisioning.
 // Delegated grants belong to a workspace, never to the platform role.
 model Workspace {
+  etsyCatalogSyncs EtsyCatalogSync[]
+  etsyLifecycleJobs EtsyLifecycleJob[]
   supplierFallbackAssessments SupplierFallbackAssessment[]
   supplierFallbackPlans SupplierFallbackPlan[]
   supplierFallbackDisruptions SupplierFallbackDisruption[]
@@ -534,6 +536,9 @@ model ApprovalNotification {
 }
 
 model Shop {
+  etsyOnboarding Boolean @default(false) @map("etsy_onboarding")
+  catalogSync EtsyCatalogSync?
+  etsyLifecycleJobs EtsyLifecycleJob[]
   supplierFallbackPlans SupplierFallbackPlan[]
   supplierFallbackDisruptions SupplierFallbackDisruption[]
   storefrontPilot StorefrontPilot?
@@ -3127,7 +3132,84 @@ model EtsyPublishEvent {
 }
 
 
+model EtsyCatalogSync {
+  shopId String @id @map("shop_id")
+  workspaceId String @map("workspace_id")
+  status String @default("idle") @db.VarChar(24)
+  requestKey String? @map("request_key") @db.Uuid
+  connectionId String? @map("connection_id")
+  generation Int?
+  externalShopId String? @map("external_shop_id") @db.VarChar(80)
+  latestBatchId String? @map("latest_batch_id") @db.Uuid
+  lastSuccessfulRefresh DateTime? @map("last_successful_refresh") @db.Timestamptz(6)
+  startedAt DateTime? @map("started_at") @db.Timestamptz(6)
+  lastError String? @map("last_error") @db.VarChar(2000)
+  progress Json @default("{}") @db.JsonB
+  leaseId String? @map("lease_id") @db.Uuid
+  leaseExpiresAt DateTime? @map("lease_expires_at") @db.Timestamptz(6)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  workspace Workspace @relation(fields:[workspaceId],references:[id],onDelete:NoAction,onUpdate:NoAction)
+  shop Shop @relation(fields:[shopId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+  latestBatch EtsyImportBatch? @relation(fields:[latestBatchId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+  @@unique([shopId,workspaceId],map:"etsy_catalog_syncs_scope_key")
+  @@map("etsy_catalog_syncs")
+}
+
+model EtsyLifecycleJob {
+  id String @id @default(uuid()) @db.Uuid
+  workspaceId String @map("workspace_id")
+  shopId String @map("shop_id")
+  externalShopId String @map("external_shop_id") @db.VarChar(80)
+  externalShopName String @map("external_shop_name") @db.VarChar(200)
+  externalListingId String @map("external_listing_id") @db.VarChar(80)
+  title String @db.VarChar(1000)
+  action String @db.VarChar(16)
+  status String @default("preview") @db.VarChar(24)
+  sourceItemId String? @map("source_item_id") @db.Uuid
+  localListingId String? @map("local_listing_id")
+  connectionId String @map("connection_id")
+  generation Int
+  snapshot Json @db.JsonB
+  fingerprint String @db.VarChar(64)
+  requestKey String @map("request_key") @db.Uuid
+  requesterId String @map("requester_id")
+  requesterName String @map("requester_name")
+  leaseId String? @map("lease_id") @db.Uuid
+  leaseExpiresAt DateTime? @map("lease_expires_at") @db.Timestamptz(6)
+  writeAttemptedAt DateTime? @map("write_attempted_at") @db.Timestamptz(6)
+  confirmedAt DateTime? @map("confirmed_at") @db.Timestamptz(6)
+  result Json? @db.JsonB
+  lastError String? @map("last_error") @db.VarChar(2000)
+  errorKind String? @map("error_kind") @db.VarChar(40)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  workspace Workspace @relation(fields:[workspaceId],references:[id],onDelete:NoAction,onUpdate:NoAction)
+  shop Shop @relation(fields:[shopId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+  events EtsyLifecycleEvent[]
+  @@unique([id,workspaceId],map:"etsy_lifecycle_jobs_scope_key")
+  @@unique([workspaceId,requestKey],map:"etsy_lifecycle_jobs_request_key")
+  @@index([workspaceId,shopId,externalListingId,createdAt],map:"etsy_lifecycle_jobs_listing_idx")
+  @@index([status,leaseExpiresAt],map:"etsy_lifecycle_jobs_lease_idx")
+  @@map("etsy_lifecycle_jobs")
+}
+
+model EtsyLifecycleEvent {
+  id String @id @default(uuid()) @db.Uuid
+  workspaceId String @map("workspace_id")
+  jobId String @map("job_id") @db.Uuid
+  actorId String @map("actor_id")
+  actorName String @map("actor_name")
+  event String @db.VarChar(40)
+  details Json @db.JsonB
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  job EtsyLifecycleJob @relation(fields:[jobId,workspaceId],references:[id,workspaceId],onDelete:NoAction,onUpdate:NoAction)
+  @@index([jobId,createdAt],map:"etsy_lifecycle_events_job_idx")
+  @@map("etsy_lifecycle_events")
+}
+
 model EtsyImportBatch {
+  catalogSyncs EtsyCatalogSync[]
   id String @id @default(uuid()) @db.Uuid
   sequence BigInt @default(autoincrement())
   workspaceId String @map("workspace_id")

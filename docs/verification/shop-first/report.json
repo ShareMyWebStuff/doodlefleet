@@ -1,0 +1,293 @@
+{
+  "checks": [
+    {
+      "name": "New seller connects and sees unmatched active Etsy catalogue without prerequisites or marketplace writes at 360",
+      "shopId": "6b161858-454d-410b-9a5c-535d4db5060d"
+    },
+    {
+      "name": "Search and Etsy status filters work by keyboard at 360"
+    },
+    {
+      "name": "Interrupted refresh retries with stable Etsy identities and zero marketplace writes at 360"
+    },
+    {
+      "name": "Visible shop switcher changes catalogue and actions together at 360"
+    },
+    {
+      "name": "Deactivate/reactivate preserve external ID, copy, inventory and images at 360"
+    },
+    {
+      "name": "Deletion requires separate consent and named confirmation; keyboard Cancel sends no write at 360"
+    },
+    {
+      "name": "Uncertain fixture provider response requires read-only reconciliation before success"
+    },
+    {
+      "name": "Subsequent sign-in reopens the exact last accessible shop at 360"
+    },
+    {
+      "name": "New seller connects and sees unmatched active Etsy catalogue without prerequisites or marketplace writes at 1280",
+      "shopId": "dcb1d34b-6bc9-4c93-a55e-2a1789eef9ed"
+    },
+    {
+      "name": "Search and Etsy status filters work by keyboard at 1280"
+    },
+    {
+      "name": "Interrupted refresh retries with stable Etsy identities and zero marketplace writes at 1280"
+    },
+    {
+      "name": "Visible shop switcher changes catalogue and actions together at 1280"
+    },
+    {
+      "name": "Empty Etsy shop offers Create a listing"
+    },
+    {
+      "name": "Deactivate/reactivate preserve external ID, copy, inventory and images at 1280"
+    },
+    {
+      "name": "Deletion requires separate consent and named confirmation; keyboard Cancel sends no write at 1280"
+    },
+    {
+      "name": "Confirmed fixture deletion retains local identity and tombstone after refresh"
+    },
+    {
+      "name": "Subsequent sign-in reopens the exact last accessible shop at 1280"
+    },
+    {
+      "name": "An existing local shop connects by exact ID without creating another shop or draft"
+    },
+    {
+      "name": "Another seller cannot read or change a shop by supplying its IDs"
+    }
+  ],
+  "screenshots": [
+    "docs/verification/shop-first/onboarding-360.png",
+    "docs/verification/shop-first/catalogue-360.png",
+    "docs/verification/shop-first/filters-360.png",
+    "docs/verification/shop-first/switched-shop-360.png",
+    "docs/verification/shop-first/lifecycle-confirmation-360.png",
+    "docs/verification/shop-first/lifecycle-confirmation-360.png",
+    "docs/verification/shop-first/delete-confirmation-360.png",
+    "docs/verification/shop-first/lifecycle-confirmation-360.png",
+    "docs/verification/shop-first/onboarding-1280.png",
+    "docs/verification/shop-first/catalogue-1280.png",
+    "docs/verification/shop-first/filters-1280.png",
+    "docs/verification/shop-first/switched-shop-1280.png",
+    "docs/verification/shop-first/lifecycle-confirmation-1280.png",
+    "docs/verification/shop-first/lifecycle-confirmation-1280.png",
+    "docs/verification/shop-first/delete-confirmation-1280.png"
+  ],
+  "viewports": [
+    {
+      "name": "onboarding-360",
+      "viewport": 360,
+      "document": 345,
+      "body": 345
+    },
+    {
+      "name": "catalogue-360",
+      "viewport": 360,
+      "document": 345,
+      "body": 345
+    },
+    {
+      "name": "filters-360",
+      "viewport": 360,
+      "document": 345,
+      "body": 345
+    },
+    {
+      "name": "switcher-360",
+      "viewport": 360,
+      "document": 345,
+      "body": 345
+    },
+    {
+      "name": "lifecycle-dialog-360",
+      "viewport": 360,
+      "document": 345,
+      "body": 345
+    },
+    {
+      "name": "lifecycle-dialog-360",
+      "viewport": 360,
+      "document": 345,
+      "body": 345
+    },
+    {
+      "name": "delete-dialog-360",
+      "viewport": 360,
+      "document": 345,
+      "body": 345
+    },
+    {
+      "name": "lifecycle-dialog-360",
+      "viewport": 360,
+      "document": 345,
+      "body": 345
+    },
+    {
+      "name": "onboarding-1280",
+      "viewport": 1280,
+      "document": 1265,
+      "body": 1265
+    },
+    {
+      "name": "catalogue-1280",
+      "viewport": 1280,
+      "document": 1265,
+      "body": 1265
+    },
+    {
+      "name": "filters-1280",
+      "viewport": 1280,
+      "document": 1265,
+      "body": 1265
+    },
+    {
+      "name": "switcher-1280",
+      "viewport": 1280,
+      "document": 1265,
+      "body": 1265
+    },
+    {
+      "name": "lifecycle-dialog-1280",
+      "viewport": 1280,
+      "document": 1265,
+      "body": 1265
+    },
+    {
+      "name": "lifecycle-dialog-1280",
+      "viewport": 1280,
+      "document": 1265,
+      "body": 1265
+    },
+    {
+      "name": "delete-dialog-1280",
+      "viewport": 1280,
+      "document": 1265,
+      "body": 1265
+    }
+  ],
+  "oauthScopes": [
+    {
+      "etsyUserId": "100001",
+      "scopes": [
+        "shops_r",
+        "listings_r"
+      ]
+    },
+    {
+      "etsyUserId": "100002",
+      "scopes": [
+        "shops_r",
+        "listings_r"
+      ]
+    },
+    {
+      "etsyUserId": "100001",
+      "scopes": [
+        "shops_r",
+        "listings_r",
+        "listings_w"
+      ]
+    },
+    {
+      "etsyUserId": "100001",
+      "scopes": [
+        "shops_r",
+        "listings_r",
+        "listings_d",
+        "listings_w"
+      ]
+    },
+    {
+      "etsyUserId": "100003",
+      "scopes": [
+        "shops_r",
+        "listings_r"
+      ]
+    },
+    {
+      "etsyUserId": "100004",
+      "scopes": [
+        "shops_r",
+        "listings_r"
+      ]
+    },
+    {
+      "etsyUserId": "100003",
+      "scopes": [
+        "shops_r",
+        "listings_r",
+        "listings_w"
+      ]
+    },
+    {
+      "etsyUserId": "100003",
+      "scopes": [
+        "shops_r",
+        "listings_r",
+        "listings_d",
+        "listings_w"
+      ]
+    },
+    {
+      "etsyUserId": "100005",
+      "scopes": [
+        "shops_r",
+        "listings_r"
+      ]
+    }
+  ],
+  "browserErrors": [],
+  "externalRequests": [],
+  "manualChecks": [
+    "Screen-reader spoken announcements",
+    "Forced colours and browser zoom"
+  ],
+  "fixtureMarketplaceWrites": [
+    {
+      "method": "PATCH",
+      "path": "/v3/application/shops/700001/listings/1800011",
+      "fields": [
+        "state"
+      ]
+    },
+    {
+      "method": "PATCH",
+      "path": "/v3/application/shops/700001/listings/1800011",
+      "fields": [
+        "state"
+      ]
+    },
+    {
+      "method": "PATCH",
+      "path": "/v3/application/shops/700001/listings/1800011",
+      "fields": [
+        "state"
+      ]
+    },
+    {
+      "method": "PATCH",
+      "path": "/v3/application/shops/700003/listings/1800031",
+      "fields": [
+        "state"
+      ]
+    },
+    {
+      "method": "PATCH",
+      "path": "/v3/application/shops/700003/listings/1800031",
+      "fields": [
+        "state"
+      ]
+    },
+    {
+      "method": "DELETE",
+      "path": "/v3/application/listings/1800031",
+      "fields": []
+    }
+  ],
+  "ok": true,
+  "runtimeCleaned": true
+}

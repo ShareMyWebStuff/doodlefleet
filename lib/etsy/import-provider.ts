@@ -5,7 +5,8 @@ import { ETSY_API_ORIGIN, EtsyProviderError } from "@/lib/etsy/provider";
 
 export const ETSY_IMPORT_STATES = ["active", "inactive", "sold_out", "draft", "expired"] as const;
 export type EtsyImportVariation = { variationId: string; sku: string | null; properties: { name: string; value: string }[] };
-export type EtsyImportListing = { listingId: string; title: string; state: typeof ETSY_IMPORT_STATES[number]; type: "physical" | "digital" | null; description?: string; tags?: string[]; inventoryAvailable: boolean; variations: EtsyImportVariation[] };
+export type EtsyImportListing = { listingId: string; title: string; state: typeof ETSY_IMPORT_STATES[number]; type: "physical" | "digital" | null; description?: string; tags?: string[]; url?: string; thumbnailUrl?: string; inventoryAvailable: boolean; variations: EtsyImportVariation[] };
+export type EtsyImportReadProgress = { phase: "listings" | "inventory"; fetched: number; checked: number; total: number | null };
 export type EtsyImportReadResult = { shopId: string; shopName: string; externalShopId: string; externalShopName: string; generation: number; connectionId: string; listings: EtsyImportListing[] };
 export class EtsyImportLimitError extends EtsyProviderError {
   constructor() { super("invalid_response"); this.name = "EtsyImportLimitError"; this.message = "This Etsy import exceeded its safe listing or response-size limit. No partial snapshot was returned; contact the workspace owner to arrange a smaller import."; }
@@ -30,6 +31,15 @@ function text(value: unknown, maximum: number, blank = false): string {
   if (typeof value !== "string" || (!blank && !value.trim()) || value.length > maximum || /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/u.test(value)) throw new EtsyProviderError("invalid_response");
   return value;
 }
+function publicUrl(value: unknown, listingId: string, image = false): string | undefined {
+  if (typeof value !== "string" || value.length > 2048) return;
+  try {
+    const url = new URL(value);
+    if (url.protocol !== "https:" || url.username || url.password || url.port || url.hash) return;
+    if (image ? !url.hostname.endsWith(".etsystatic.com") : !["www.etsy.com", "etsy.com"].includes(url.hostname) || !(url.pathname === `/listing/${listingId}` || url.pathname.startsWith(`/listing/${listingId}/`))) return;
+    return url.href;
+  } catch { return; }
+}
 function after(response: Response): number | null {
   const value = response.headers.get("retry-after");
   if (!value) return null;
@@ -52,7 +62,7 @@ export function createEtsyImportProvider(configuration: EtsyConfiguration, optio
   const fetcher = options.fetch ?? globalThis.fetch, timeoutMs = options.timeoutMs ?? 10_000, pageSize = options.pageSize ?? 100, maximumListings = options.maximumListings ?? 20_000;
   if (!Number.isSafeInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 30_000 || !Number.isSafeInteger(pageSize) || pageSize < 1 || pageSize > 100 || !Number.isSafeInteger(maximumListings) || maximumListings < 1 || maximumListings > 100_000) throw new Error("Use bounded Etsy read settings.");
   return {
-    async read(accessToken: string, externalShopId: string, hooks: { beforeRequest?: () => Promise<void> } = {}): Promise<EtsyImportListing[]> {
+    async read(accessToken: string, externalShopId: string, hooks: { beforeRequest?: () => Promise<void>; onProgress?: (progress: EtsyImportReadProgress) => Promise<void> } = {}): Promise<EtsyImportListing[]> {
       assertEtsyConfigured(configuration);
       if (!configuration.deployment.approvedScopes.includes("listings_r")) throw new EtsyProviderError("forbidden");
       const shopId = id(externalShopId);
@@ -79,10 +89,11 @@ export function createEtsyImportProvider(configuration: EtsyConfiguration, optio
         } finally { if (timer) clearTimeout(timer); }
       }
       const listings: EtsyImportListing[] = [], seen = new Set<string>();
+      await hooks.onProgress?.({ phase: "listings", fetched: 0, checked: 0, total: null });
       for (const state of ETSY_IMPORT_STATES) {
         let offset = 0, total: number | null = null;
         do {
-          const page = await request(`/v3/application/shops/${shopId}/listings?${new URLSearchParams({ state, limit: String(pageSize), offset: String(offset), sort_on: "created", sort_order: "asc", legacy: "false" })}`);
+          const page = await request(`/v3/application/shops/${shopId}/listings?${new URLSearchParams({ state, limit: String(pageSize), offset: String(offset), sort_on: "created", sort_order: "asc", includes: "Images", legacy: "false" })}`);
           if (!page || typeof page.count !== "number" || !Number.isSafeInteger(page.count) || page.count < 0 || !Array.isArray(page.results) || page.results.length > pageSize) throw new EtsyProviderError("invalid_response");
           if (page.count > maximumListings || listings.length + page.results.length > maximumListings) throw new EtsyImportLimitError();
           if (total !== null && total !== page.count) throw new EtsyProviderError("transient");
@@ -96,16 +107,30 @@ export function createEtsyImportProvider(configuration: EtsyConfiguration, optio
             const listing: EtsyImportListing = { listingId, title: text(entry.title, 200), state, type: entry.type === "physical" ? "physical" : entry.type === "download" ? "digital" : null, inventoryAvailable: false, variations: [] };
             if (entry.description !== undefined) listing.description = text(entry.description, 100_000, true);
             if (entry.tags !== undefined) { if (!Array.isArray(entry.tags) || entry.tags.length > 100) throw new EtsyProviderError("invalid_response"); listing.tags = entry.tags.map((tag) => text(tag, 2000, true)); }
+            const url = publicUrl(entry.url, listingId);
+            if (url) listing.url = url;
+            if (Array.isArray(entry.images)) {
+              for (const image of entry.images) {
+                if (!image || typeof image !== "object" || Array.isArray(image)) continue;
+                const source = image as Record<string, unknown>;
+                const thumbnail = publicUrl(source.url_170x135 ?? source.url_75x75 ?? source.url_570xN, listingId, true);
+                if (thumbnail) { listing.thumbnailUrl = thumbnail; break; }
+              }
+            }
             listings.push(listing);
           }
           offset += page.results.length;
+          await hooks.onProgress?.({ phase: "listings", fetched: listings.length, checked: 0, total: null });
         } while (offset < total);
       }
       // getListingInventory has no pagination parameters. Its products array is
       // the complete inventory; product_id (not offering_id) is the variation ID.
+      let checked = 0;
+      await hooks.onProgress?.({ phase: "inventory", fetched: listings.length, checked, total: listings.length });
       for (const listing of listings) {
         const inventory = await request(`/v3/application/listings/${listing.listingId}/inventory?show_deleted=false&legacy=false`, true);
-        if (!inventory || inventory.products === null) continue;
+        checked += 1;
+        if (!inventory || inventory.products === null) { await hooks.onProgress?.({ phase: "inventory", fetched: listings.length, checked, total: listings.length }); continue; }
         if (!Array.isArray(inventory.products) || inventory.products.length > 10_000) throw new EtsyProviderError("invalid_response");
         const products = new Set<string>();
         for (const raw of inventory.products) {
@@ -123,6 +148,7 @@ export function createEtsyImportProvider(configuration: EtsyConfiguration, optio
           listing.variations.push({ variationId, sku: sku?.trim() ? sku : null, properties });
         }
         listing.inventoryAvailable = listing.variations.length > 0;
+        await hooks.onProgress?.({ phase: "inventory", fetched: listings.length, checked, total: listings.length });
       }
       return listings;
     },

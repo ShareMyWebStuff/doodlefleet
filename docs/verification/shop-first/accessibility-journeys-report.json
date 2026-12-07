@@ -1,0 +1,2069 @@
+{
+  "checks": [
+    {
+      "name": "Keyboard sign-in reaches seller Home at 360 CSS pixels"
+    },
+    {
+      "name": "grouped seller shell 360 has no horizontal overflow",
+      "width": 360,
+      "document": 360,
+      "body": 345
+    },
+    {
+      "name": "Compact grouped shell, workspace context and pilot visibility pass at 360 CSS pixels",
+      "height": 117,
+      "width": 345,
+      "workspace": true,
+      "footer": true,
+      "desktopNavInHeader": false
+    },
+    {
+      "name": "Mobile menu closes with Escape and restores its keyboard trigger"
+    },
+    {
+      "name": "draft-validation-360 has no horizontal overflow",
+      "width": 360,
+      "document": 360,
+      "body": 360
+    },
+    {
+      "name": "draft-reopened-360 has no horizontal overflow",
+      "width": 360,
+      "document": 345,
+      "body": 345
+    },
+    {
+      "name": "Draft validation, live save progress, saved identity and keyboard reopen pass at 360 CSS pixels",
+      "workspaceId": "065e7b0d-d88c-4f09-97d5-1dce784b49ff",
+      "listingId": "92533016-0d4e-4992-b84d-be27d9113b55"
+    },
+    {
+      "name": "Mobile menu closes with Escape and restores its keyboard trigger"
+    },
+    {
+      "name": "Contextual hold actions have separate, spaced 44-pixel targets at 360 CSS pixels"
+    },
+    {
+      "name": "mapping-hold-360 has no horizontal overflow",
+      "width": 360,
+      "document": 345,
+      "body": 345
+    },
+    {
+      "name": "mapping-resolved-360 has no horizontal overflow",
+      "width": 360,
+      "document": 345,
+      "body": 345
+    },
+    {
+      "name": "Keyboard mapping correction survives refresh; resolved/open text and independent holds remain correct at 360 CSS pixels",
+      "workspaceId": "065e7b0d-d88c-4f09-97d5-1dce784b49ff",
+      "orderId": "25312b47-75da-4fa8-b619-6f4da8b6b058",
+      "lineId": "691d04bf-cac8-43b7-ab76-3edff860fc44",
+      "resolvedHoldId": "1391a125-ddd9-4785-922e-4e9725d8b948",
+      "retainedHoldId": "d4f1475b-0ee6-4f29-8d4c-ccb188193352"
+    },
+    {
+      "name": "Mobile menu closes with Escape and restores its keyboard trigger"
+    },
+    {
+      "name": "jobs-persisted-360 has no horizontal overflow",
+      "width": 360,
+      "document": 345,
+      "body": 345
+    },
+    {
+      "name": "Waiting, in progress, completed and failed states survive Jobs refresh at 360 CSS pixels",
+      "workspaceId": "065e7b0d-d88c-4f09-97d5-1dce784b49ff",
+      "records": [
+        {
+          "jobId": "6945e353-197c-4d24-b66a-a9fb58b4973d",
+          "status": "completed"
+        },
+        {
+          "jobId": "4ce6a77a-909c-48b6-beb0-7b05ab1a6b82",
+          "status": "failed"
+        },
+        {
+          "jobId": "1e5b059e-1a7e-4b78-ab51-129c14cbb6b0",
+          "status": "running"
+        },
+        {
+          "jobId": "2d0eec0f-ae26-4714-8f9c-f54d421e3b65",
+          "status": "queued"
+        }
+      ]
+    },
+    {
+      "name": "Mobile menu closes with Escape and restores its keyboard trigger"
+    },
+    {
+      "name": "Mobile menu closes with Escape and restores its keyboard trigger"
+    },
+    {
+      "name": "Studio keyboard disclosure, direct-link current state and create-draft anchor pass at 360 CSS pixels"
+    },
+    {
+      "name": "grouped seller shell 360 has no horizontal overflow",
+      "width": 360,
+      "document": 360,
+      "body": 345
+    },
+    {
+      "name": "Compact grouped shell, workspace context and pilot visibility pass at 360 CSS pixels",
+      "height": 117,
+      "width": 345,
+      "workspace": true,
+      "footer": true,
+      "desktopNavInHeader": false
+    },
+    {
+      "name": "Keyboard workspace switching refreshes role visibility and preserves personal/shared Home routes at 360 CSS pixels"
+    },
+    {
+      "name": "Settings and Sign out remain reachable from the keyboard at 360 CSS pixels"
+    },
+    {
+      "name": "Public header remains available from the keyboard at 360 CSS pixels"
+    },
+    {
+      "name": "First-run seller has zero listings, shops, tasks, connections, orders and approvals before sign-in at 360 CSS pixels"
+    },
+    {
+      "name": "home-first-run-360 has no horizontal overflow",
+      "width": 360,
+      "document": 345,
+      "body": 345
+    },
+    {
+      "name": "Home draft saved 360 has no horizontal overflow",
+      "width": 360,
+      "document": 345,
+      "body": 345
+    },
+    {
+      "name": "home-post-save-360 has no horizontal overflow",
+      "width": 360,
+      "document": 345,
+      "body": 345
+    },
+    {
+      "name": "Home draft saved 360 has no horizontal overflow",
+      "width": 360,
+      "document": 360,
+      "body": 360
+    },
+    {
+      "name": "Title-only first-run save updates Home immediately, opens the existing editor and survives one refresh without duplication at 360 CSS pixels",
+      "workspaceId": "3b774c15-4783-4013-8cca-333f576f09e5",
+      "listingId": "f04b6c62-49c0-416a-aee4-ac6645ae1b3a"
+    },
+    {
+      "name": "Unrelated seller Home and direct editor URL remain isolated at 360 CSS pixels"
+    },
+    {
+      "name": "First-run seller has zero listings, shops, tasks, connections, orders and approvals before sign-in at 360 CSS pixels"
+    },
+    {
+      "name": "shop-first Home 360 has no horizontal overflow",
+      "width": 360,
+      "document": 345,
+      "body": 345
+    },
+    {
+      "name": "Home draft saved 360 has no horizontal overflow",
+      "width": 360,
+      "document": 345,
+      "body": 345
+    },
+    {
+      "name": "Shop-first onboarding returns Home and creates its next draft immediately at 360 CSS pixels",
+      "workspaceId": "98d55407-ab75-4c60-97dd-a6092a8a1e6d",
+      "listingId": "b65766b0-d761-457f-a9b9-31c81cda60d2"
+    },
+    {
+      "name": "Home draft saved 360 has no horizontal overflow",
+      "width": 360,
+      "document": 345,
+      "body": 345
+    },
+    {
+      "name": "Shared Home drafts retain workspace ownership and Reviewer Home retains its pending approval at 360 CSS pixels",
+      "workspaceId": "065e7b0d-d88c-4f09-97d5-1dce784b49ff",
+      "listingId": "a37f01ad-ef12-4091-9fe6-5fa6a1ea7fac",
+      "approvalId": "347bb6eb-932c-4d6e-bfcd-df4e78fe3063"
+    },
+    {
+      "name": "Keyboard sign-in reaches seller Home at 1280 CSS pixels"
+    },
+    {
+      "name": "grouped seller shell 1280 has no horizontal overflow",
+      "width": 1280,
+      "document": 1265,
+      "body": 1265
+    },
+    {
+      "name": "Compact grouped shell, workspace context and pilot visibility pass at 1280 CSS pixels",
+      "height": 65,
+      "width": 1265,
+      "workspace": true,
+      "footer": true,
+      "desktopNavInHeader": false
+    },
+    {
+      "name": "draft-validation-1280 has no horizontal overflow",
+      "width": 1280,
+      "document": 1280,
+      "body": 1280
+    },
+    {
+      "name": "draft-reopened-1280 has no horizontal overflow",
+      "width": 1280,
+      "document": 1265,
+      "body": 1265
+    },
+    {
+      "name": "Draft validation, live save progress, saved identity and keyboard reopen pass at 1280 CSS pixels",
+      "workspaceId": "1657b303-2437-4e9b-aa9f-9ce94c5e03bc",
+      "listingId": "31788382-7563-4895-a180-c429cbcaa1de"
+    },
+    {
+      "name": "Contextual hold actions have separate, spaced 44-pixel targets at 1280 CSS pixels"
+    },
+    {
+      "name": "mapping-hold-1280 has no horizontal overflow",
+      "width": 1280,
+      "document": 1265,
+      "body": 1265
+    },
+    {
+      "name": "mapping-resolved-1280 has no horizontal overflow",
+      "width": 1280,
+      "document": 1265,
+      "body": 1265
+    },
+    {
+      "name": "Keyboard mapping correction survives refresh; resolved/open text and independent holds remain correct at 1280 CSS pixels",
+      "workspaceId": "1657b303-2437-4e9b-aa9f-9ce94c5e03bc",
+      "orderId": "a22fcc2b-7b8c-4542-bb16-c02637340b2e",
+      "lineId": "fd3273dd-fff3-4a3a-95aa-76e8dc6c2a13",
+      "resolvedHoldId": "945f42b2-8d97-491d-9b5c-8eed2defeb83",
+      "retainedHoldId": "2321060d-12ca-47c6-af92-375c5a60f084"
+    },
+    {
+      "name": "jobs-persisted-1280 has no horizontal overflow",
+      "width": 1280,
+      "document": 1265,
+      "body": 1265
+    },
+    {
+      "name": "Waiting, in progress, completed and failed states survive Jobs refresh at 1280 CSS pixels",
+      "workspaceId": "1657b303-2437-4e9b-aa9f-9ce94c5e03bc",
+      "records": [
+        {
+          "jobId": "c58e4242-dde5-48b2-b722-b872b494187a",
+          "status": "completed"
+        },
+        {
+          "jobId": "8e31e030-a51d-45d1-91c6-f6a9cecb83e7",
+          "status": "failed"
+        },
+        {
+          "jobId": "b3fdac5c-b182-4dd8-a1fa-036fc5f555c4",
+          "status": "running"
+        },
+        {
+          "jobId": "1b266e28-b3e6-4149-8914-cf7ce38bf0d5",
+          "status": "queued"
+        }
+      ]
+    },
+    {
+      "name": "Studio keyboard disclosure, direct-link current state and create-draft anchor pass at 1280 CSS pixels"
+    },
+    {
+      "name": "grouped seller shell 1280 has no horizontal overflow",
+      "width": 1280,
+      "document": 1265,
+      "body": 1265
+    },
+    {
+      "name": "Compact grouped shell, workspace context and pilot visibility pass at 1280 CSS pixels",
+      "height": 65,
+      "width": 1265,
+      "workspace": true,
+      "footer": true,
+      "desktopNavInHeader": false
+    },
+    {
+      "name": "Keyboard workspace switching refreshes role visibility and preserves personal/shared Home routes at 1280 CSS pixels"
+    },
+    {
+      "name": "Settings and Sign out remain reachable from the keyboard at 1280 CSS pixels"
+    },
+    {
+      "name": "Public header remains available from the keyboard at 1280 CSS pixels"
+    },
+    {
+      "name": "First-run seller has zero listings, shops, tasks, connections, orders and approvals before sign-in at 1280 CSS pixels"
+    },
+    {
+      "name": "home-first-run-1280 has no horizontal overflow",
+      "width": 1280,
+      "document": 1265,
+      "body": 1265
+    },
+    {
+      "name": "Home draft saved 1280 has no horizontal overflow",
+      "width": 1280,
+      "document": 1265,
+      "body": 1265
+    },
+    {
+      "name": "home-post-save-1280 has no horizontal overflow",
+      "width": 1280,
+      "document": 1265,
+      "body": 1265
+    },
+    {
+      "name": "Home draft saved 1280 has no horizontal overflow",
+      "width": 1280,
+      "document": 1280,
+      "body": 1280
+    },
+    {
+      "name": "Title-only first-run save updates Home immediately, opens the existing editor and survives one refresh without duplication at 1280 CSS pixels",
+      "workspaceId": "67f6e35b-c6e7-48e6-97af-8c8f8d266155",
+      "listingId": "c5f5c6d6-61bc-403c-bfb1-c997982c205f"
+    },
+    {
+      "name": "Unrelated seller Home and direct editor URL remain isolated at 1280 CSS pixels"
+    },
+    {
+      "name": "First-run seller has zero listings, shops, tasks, connections, orders and approvals before sign-in at 1280 CSS pixels"
+    },
+    {
+      "name": "shop-first Home 1280 has no horizontal overflow",
+      "width": 1280,
+      "document": 1265,
+      "body": 1265
+    },
+    {
+      "name": "Home draft saved 1280 has no horizontal overflow",
+      "width": 1280,
+      "document": 1265,
+      "body": 1265
+    },
+    {
+      "name": "Shop-first onboarding returns Home and creates its next draft immediately at 1280 CSS pixels",
+      "workspaceId": "df085eb2-2c02-4c22-b26f-1ec5f76a9241",
+      "listingId": "de2ea468-60ea-4bff-9d85-baa847643a32"
+    },
+    {
+      "name": "Home draft saved 1280 has no horizontal overflow",
+      "width": 1280,
+      "document": 1265,
+      "body": 1265
+    },
+    {
+      "name": "Shared Home drafts retain workspace ownership and Reviewer Home retains its pending approval at 1280 CSS pixels",
+      "workspaceId": "1657b303-2437-4e9b-aa9f-9ce94c5e03bc",
+      "listingId": "eac1156a-86af-4ca6-a4d9-11566d64f5ed",
+      "approvalId": "642d1952-b2c9-4e49-b331-66c1e2394281"
+    }
+  ],
+  "screenshots": [
+    "C:\\Users\\dave\\AppData\\Local\\Temp\\doodlefleet-accessible-journeys-OMbki7\\seller-shell-360.png",
+    "C:\\Users\\dave\\AppData\\Local\\Temp\\doodlefleet-accessible-journeys-OMbki7\\seller-sheet-360.png",
+    "C:\\Users\\dave\\AppData\\Local\\Temp\\doodlefleet-accessible-journeys-OMbki7\\draft-validation-360.png",
+    "C:\\Users\\dave\\AppData\\Local\\Temp\\doodlefleet-accessible-journeys-OMbki7\\draft-reopened-360.png",
+    "C:\\Users\\dave\\AppData\\Local\\Temp\\doodlefleet-accessible-journeys-OMbki7\\mapping-hold-360.png",
+    "C:\\Users\\dave\\AppData\\Local\\Temp\\doodlefleet-accessible-journeys-OMbki7\\mapping-resolved-360.png",
+    "C:\\Users\\dave\\AppData\\Local\\Temp\\doodlefleet-accessible-journeys-OMbki7\\jobs-persisted-360.png",
+    "C:\\Users\\dave\\AppData\\Local\\Temp\\doodlefleet-accessible-journeys-OMbki7\\seller-shell-360.png",
+    "C:\\Users\\dave\\AppData\\Local\\Temp\\doodlefleet-accessible-journeys-OMbki7\\seller-sheet-360.png",
+    "C:\\Users\\dave\\AppData\\Local\\Temp\\doodlefleet-accessible-journeys-OMbki7\\home-first-run-360.png",
+    "C:\\Users\\dave\\AppData\\Local\\Temp\\doodlefleet-accessible-journeys-OMbki7\\home-post-save-360.png",
+    "C:\\Users\\dave\\AppData\\Local\\Temp\\doodlefleet-accessible-journeys-OMbki7\\seller-shell-1280.png",
+    "C:\\Users\\dave\\AppData\\Local\\Temp\\doodlefleet-accessible-journeys-OMbki7\\draft-validation-1280.png",
+    "C:\\Users\\dave\\AppData\\Local\\Temp\\doodlefleet-accessible-journeys-OMbki7\\draft-reopened-1280.png",
+    "C:\\Users\\dave\\AppData\\Local\\Temp\\doodlefleet-accessible-journeys-OMbki7\\mapping-hold-1280.png",
+    "C:\\Users\\dave\\AppData\\Local\\Temp\\doodlefleet-accessible-journeys-OMbki7\\mapping-resolved-1280.png",
+    "C:\\Users\\dave\\AppData\\Local\\Temp\\doodlefleet-accessible-journeys-OMbki7\\jobs-persisted-1280.png",
+    "C:\\Users\\dave\\AppData\\Local\\Temp\\doodlefleet-accessible-journeys-OMbki7\\seller-shell-1280.png",
+    "C:\\Users\\dave\\AppData\\Local\\Temp\\doodlefleet-accessible-journeys-OMbki7\\home-first-run-1280.png",
+    "C:\\Users\\dave\\AppData\\Local\\Temp\\doodlefleet-accessible-journeys-OMbki7\\home-post-save-1280.png"
+  ],
+  "viewport": [
+    {
+      "name": "grouped seller shell 360",
+      "width": 360,
+      "document": 360,
+      "body": 345
+    },
+    {
+      "name": "draft-validation-360",
+      "width": 360,
+      "document": 360,
+      "body": 360
+    },
+    {
+      "name": "draft-reopened-360",
+      "width": 360,
+      "document": 345,
+      "body": 345
+    },
+    {
+      "name": "mapping-hold-360",
+      "width": 360,
+      "document": 345,
+      "body": 345
+    },
+    {
+      "name": "mapping-resolved-360",
+      "width": 360,
+      "document": 345,
+      "body": 345
+    },
+    {
+      "name": "jobs-persisted-360",
+      "width": 360,
+      "document": 345,
+      "body": 345
+    },
+    {
+      "name": "grouped seller shell 360",
+      "width": 360,
+      "document": 360,
+      "body": 345
+    },
+    {
+      "name": "home-first-run-360",
+      "width": 360,
+      "document": 345,
+      "body": 345
+    },
+    {
+      "name": "Home draft saved 360",
+      "width": 360,
+      "document": 345,
+      "body": 345
+    },
+    {
+      "name": "home-post-save-360",
+      "width": 360,
+      "document": 345,
+      "body": 345
+    },
+    {
+      "name": "Home draft saved 360",
+      "width": 360,
+      "document": 360,
+      "body": 360
+    },
+    {
+      "name": "shop-first Home 360",
+      "width": 360,
+      "document": 345,
+      "body": 345
+    },
+    {
+      "name": "Home draft saved 360",
+      "width": 360,
+      "document": 345,
+      "body": 345
+    },
+    {
+      "name": "Home draft saved 360",
+      "width": 360,
+      "document": 345,
+      "body": 345
+    },
+    {
+      "name": "grouped seller shell 1280",
+      "width": 1280,
+      "document": 1265,
+      "body": 1265
+    },
+    {
+      "name": "draft-validation-1280",
+      "width": 1280,
+      "document": 1280,
+      "body": 1280
+    },
+    {
+      "name": "draft-reopened-1280",
+      "width": 1280,
+      "document": 1265,
+      "body": 1265
+    },
+    {
+      "name": "mapping-hold-1280",
+      "width": 1280,
+      "document": 1265,
+      "body": 1265
+    },
+    {
+      "name": "mapping-resolved-1280",
+      "width": 1280,
+      "document": 1265,
+      "body": 1265
+    },
+    {
+      "name": "jobs-persisted-1280",
+      "width": 1280,
+      "document": 1265,
+      "body": 1265
+    },
+    {
+      "name": "grouped seller shell 1280",
+      "width": 1280,
+      "document": 1265,
+      "body": 1265
+    },
+    {
+      "name": "home-first-run-1280",
+      "width": 1280,
+      "document": 1265,
+      "body": 1265
+    },
+    {
+      "name": "Home draft saved 1280",
+      "width": 1280,
+      "document": 1265,
+      "body": 1265
+    },
+    {
+      "name": "home-post-save-1280",
+      "width": 1280,
+      "document": 1265,
+      "body": 1265
+    },
+    {
+      "name": "Home draft saved 1280",
+      "width": 1280,
+      "document": 1280,
+      "body": 1280
+    },
+    {
+      "name": "shop-first Home 1280",
+      "width": 1280,
+      "document": 1265,
+      "body": 1265
+    },
+    {
+      "name": "Home draft saved 1280",
+      "width": 1280,
+      "document": 1265,
+      "body": 1265
+    },
+    {
+      "name": "Home draft saved 1280",
+      "width": 1280,
+      "document": 1265,
+      "body": 1265
+    }
+  ],
+  "focus": [
+    {
+      "step": "Sign-in email",
+      "tag": "INPUT",
+      "id": "email",
+      "keyboardFocus": true,
+      "focusIndicator": true,
+      "inViewport": true
+    },
+    {
+      "step": "Sign-in password",
+      "tag": "INPUT",
+      "id": "password",
+      "keyboardFocus": true,
+      "focusIndicator": true,
+      "inViewport": true
+    },
+    {
+      "step": "Log in",
+      "tag": "BUTTON",
+      "id": null,
+      "keyboardFocus": true,
+      "focusIndicator": true,
+      "inViewport": true
+    },
+    {
+      "step": "Open seller menu",
+      "tag": "BUTTON",
+      "id": null,
+      "keyboardFocus": true,
+      "focusIndicator": true,
+      "inViewport": true
+    },
+    {
+      "step": "Open seller menu",
+      "tag": "BUTTON",
+      "id": null,
+      "keyboardFocus": true,
+      "focusIndicator": true,
+      "inViewport": true
+    },
+    {
+      "step": "Expand destination group",
+      "tag": "SUMMARY",
+      "id": null,
+      "keyboardFocus": true,
+      "focusIndicator": true,
+      "inViewport": true
+    },
+    {
+      "step": "Your listings",
+      "tag": "A",
+      "id": null,
+      "keyboardFocus": true,
+      "focusIndicator": true,
+      "inViewport": true
+    },
+    {
+      "step": "Start a listing draft",
+      "tag": "A",
+      "id": null,
+      "keyboardFocus": true,
+      "focusIndicator": true,
+      "inViewport": true
+    },
+    {
+      "step": "Optional source product",
+      "tag": "SELECT",
+      "id": "listing-product",
+      "keyboardFocus": true,
+      "focusIndicator": true,
+      "inViewport": true
+    },
+    {
+      "step": "Create local listing draft",
+      "tag": "BUTTON",
+      "id": null,
+      "keyboardFocus": true,
+      "focusIndicator": true,
+      "inViewport": true
+    },
+    {
+      "step": "draft-validation-360",
+      "tag": "INPUT",
+      "id": "listing-new-title",
+      "keyboardFocus": true,
+      "focusIndicator": true,
+      "inViewport": true
+    },
+    {
+      "step": "Correct listing title",
+      "tag": "INPUT",
+      "id": "listing-new-title",
+      "keyboardFocus": true,
+      "focusIndicator": true,
+      "inViewport": true
+    },
+    {
+      "step": "Save corrected local draft",
+      "tag": "BUTTON",
+      "id": null,
+      "keyboardFocus": true,
+      "focusIndicator": true,
+      "inViewport": true
+    },
+    {
+      "step": "Edit the saved draft title",
+      "tag": "INPUT",
+      "id": "listing-title",
+      "keyboardFocus": true,
+      "focusIndicator": true,
+      "inViewport": true
+    },
+    {
+      "step": "Save local draft",
+      "tag": "BUTTON",
+      "id": null,
+      "keyboardFocus": true,
+      "focusIndicator": true,
+      "inViewport": true
+    },
+    {
+      "step": "Back to Your listings",
+      "tag": "A",
+      "id": null,
+      "keyboardFocus": true,
+      "focusIndicator": true,
+      "inViewport": true
+    },
+    {
+      "step": "Reopen saved listing",
+      "tag": "A",
+      "id": null,
+      "keyboardFocus": true,
+      "focusIndicator": true,
+      "inViewport": true
+    },
+    {
+      "step": "draft-reopened-360",
+      "tag": "INPUT",
+      "id": "listing-title",
+      "keyboardFocus": true,
+      "focusIndicator": true,
+      "inViewport": true
+    },
+    {
+      "step": "Open seller menu",
+      "tag": "BUTTON",
+      "id": null,
+      "keyboardFocus": true,
+      "focusIndicator": true,
+      "inViewport": true
+    },
+    {
+      "step": "Expand destination group",
+      "tag": "SUMMARY",
+      "id": null,
+      "keyboardFocus": true,
+      "focusIndicator": true,
+      "inViewport": true
+    },
+    {
+      "step": "Expand destination group",
+      "tag": "SUMMARY",
+      "id": null,
+      "keyboardFocus": true,
+      "focusIndicator": true,
+      "inViewport": true
+    },
+    {
+      "step": "All orders",
+      "tag": "A",
+      "id": null,
+      "keyboardFocus": true,
+      "focusIndicator": true,
+      "inViewport": true
+    },
+    {
+      "step": "Open imported receipt",
+      "tag": "A",
+      "id": null,
+      "keyboardFocus": true,
+      "focusIndicator": true,
+      "inViewport": true
+    },
+    {
+      "step": "Find SKU-specific supplier-mapping hold",
+      "tag": "A",
+      "id": null,
+      "keyboardFocus": true,
+      "focusIndicator": true,
+      "inViewport": true
+    },
+    {
+      "step": "mapping-hold-360",
+      "tag": "LI",
+      "id": "hold-1391a125-ddd9-4785-922e-4e9725d8b948",
+      "keyboardFocus": true,
+      "focusIndicator": true,
+      "inViewport": true
+    },
+    {
+      "step": "Resolve the affected SKU mapping",
+      "tag": "A",
+      "id": null,
+      "keyboardFocus": true,
+      "focusIndicator": true,
+      "inViewport": true
+    },
+    {
+      "step": "Compatible supplier option",
+      "tag": "SELECT",
+      "id": null,
+      "keyboardFocus": true,
+      "focusIndicator": true,
+      "inViewport": true
+    },
+    {
+      "step": "Exact approved print file",
+      "tag": "SELECT",
+      "id": null,
+      "keyboardFocus": true,
+      "focusIndicator": true,
+      "inViewport": true
+    },
+    {
+      "step": "Save market mapping",
+      "tag": "BUTTON",
+      "id": null,
+      "keyboardFocus": true,
+      "focusIndicator": true,
+      "inViewport": true
+    },
+    {
+      "step": "Remaining unrelated wording hold",
+      "tag": "A",
+      "id": null,
+      "keyboardFocus": true,
+      "focusIndicator": true,
+      "inViewport": true
+    },
+    {
+      "step": "mapping-resolved-360",
+      "tag": "LI",
+      "id": "hold-d4f1475b-0ee6-4f29-8d4c-ccb188193352",
+      "keyboardFocus": true,
+      "focusIndicator": true,
+      "inViewport": true
+    },
+    {
+      "step": "Open seller menu",
+      "tag": "BUTTON",
+      "id": null,
+      "keyboardFocus": true,
+      "focusIndicator": true,
+      "inViewport": true
+    },
+    {
+      "step": "Expand destination group",
+      "tag": "SUMMARY",
+      "id": null,
+      "keyboardFocus": true,
+      "focusIndicator": true,
+      "inViewport": true
+    },
+    {
+      "step": "Jobs and alerts",
+      "tag": "A",
+      "id": null,
+      "keyboardFocus": true,
+      "focusIndicator": true,
+      "inViewport": true
+    },
+    {
+      "step": "jobs-persisted-360",
+      "tag": "A",
+      "id": null,
+      "keyboardFocus": true,
+      "focusIndicator": true,
+      "inViewport": true
+    },
+    {
+      "step": "Open seller menu",
+      "tag": "BUTTON",
+      "id": null,
+      "keyboardFocus": true,
+      "focusIndicator": true,
+      "inViewport": true
+    },
+    {
+      "step": "Expand destination group",
+      "tag": "SUMMARY",
+      "id": null,
+      "keyboardFocus": true,
+      "focusIndicator": true,
+      "inViewport": true
+    },
+    {
+      "step": "Open Studio artwork",
+      "tag": "A",
+      "id": null,
+      "keyboardFocus": true,
+      "focusIndicator": true,
+      "inViewport": true
+    },
+    {
+      "step": "Open seller menu",
+      "tag": "BUTTON",
+      "id": null,
+      "keyboardFocus": true,
+      "focusIndicator": true,
+      "inViewport": true
+    },
+    {
+      "step": "Studio group keyboard control",
+      "tag": "SUMMARY",
+      "id": null,
+      "keyboardFocus": true,
+      "focusIndicator": true,
+      "inViewport": true
+    },
+    {
+      "step": "Open seller menu",
+      "tag": "BUTTON",
+      "id": null,
+      "keyboardFocus": true,
+      "focusIndicator": true,
+      "inViewport": true
+    },
+    {
+      "step": "Expand destination group",
+      "tag": "SUMMARY",
+      "id": null,
+      "keyboardFocus": true,
+      "focusIndicator": true,
+      "inViewport": true
+    },
+    {
+      "step": "Create a draft anchor",
+      "tag": "A",
+      "id": null,
+      "keyboardFocus": true,
+      "focusIndicator": true,
+      "inViewport": true
+    },
+    {
+      "step": "Open seller menu",
+      "tag": "BUTTON",
+      "id": null,
+      "keyboardFocus": true,
+      "focusIndicator": true,
+      "inViewport": true
+    },
+    {
+      "step": "Switch to assigned workspace",
+      "tag": "SELECT",
+      "id": "seller-workspace",
+      "keyboardFocus": true,
+      "focusIndicator": true,
+      "inViewport": true
+    },
+    {
+      "step": "Open seller menu",
+      "tag": "BUTTON",
+      "id": null,
+      "keyboardFocus": true,
+      "focusIndicator": true,
+      "inViewport": true
+    },
+    {
+      "step": "Return to personal workspace",
+      "tag": "SELECT",
+      "id": "seller-workspace",
+      "keyboardFocus": true,
+      "focusIndicator": true,
+      "inViewport": true
+    },
+    {
+      "step": "Open seller menu",
+      "tag": "BUTTON",
+      "id": null,
+      "keyboardFocus": true,
+      "focusIndicator": true,
+      "inViewport": true
+    },
+    {
+      "step": "Open seller menu",
+      "tag": "BUTTON",
+      "id": null,
+      "keyboardFocus": true,
+      "focusIndicator": true,
+      "inViewport": true
+    },
+    {
+      "step": "Settings remains easy to reach",
+      "tag": "A",
+      "id": null,
+      "keyboardFocus": true,
+      "focusIndicator": true,
+      "inViewport": true
+    },
+    {
+      "step": "Sign out from seller navigation",
+      "tag": "BUTTON",
+      "id": null,
+      "keyboardFocus": true,
+      "focusIndicator": true,
+      "inViewport": true
+    },
+    {
+      "step": "Public DoodleFleet home link",
+      "tag": "A",
+      "id": null,
+      "keyboardFocus": true,
+      "focusIndicator": true,
+      "inViewport": true
+    },
+    {
+      "step": "First-run seller email",
+      "tag": "INPUT",
+      "id": "email",
+      "keyboardFocus": true,
+      "focusIndicator": true,
+      "inViewport": true
+    },
+    {
+      "step": "First-run seller password",
+      "tag": "INPUT",
+      "id": "password",
+      "keyboardFocus": true,
+      "focusIndicator": true,
+      "inViewport": true
+    },
+    {
+      "step": "First-run seller signs in",
+      "tag": "BUTTON",
+      "id": null,
+      "keyboardFocus": true,
+      "focusIndicator": true,
+      "inViewport": true
+    },
+    {
+      "step": "home-first-run-360",
+      "tag": "INPUT",
+      "id": "listing-title",
+      "keyboardFocus": true,
+      "focusIndicator": true,
+      "inViewport": true
+    },
+    {
+      "step": "Reject a whitespace-only first listing title",
+      "tag": "INPUT",
+      "id": "listing-title",
+      "keyboardFocus": true,
+      "focusIndicator": true,
+      "inViewport": true
+    },
+    {
+      "step": "Validate the first draft title on the server",
+      "tag": "BUTTON",
+      "id": null,
+      "keyboardFocus": true,
+      "focusIndicator": true,
+      "inViewport": true
+    },
+    {
+      "step": "First listing title only",
+      "tag": "INPUT",
+      "id": "listing-title",
+      "keyboardFocus": true,
+      "focusIndicator": true,
+      "inViewport": true
+    },
+    {
+      "step": "Create my first draft once",
+      "tag": "BUTTON",
+      "id": null,
+      "keyboardFocus": true,
+      "focusIndicator": true,
+      "inViewport": true
+    },
+    {
+      "step": "home-post-save-360",
+      "tag": "A",
+      "id": null,
+      "keyboardFocus": true,
+      "focusIndicator": true,
+      "inViewport": true
+    },
+    {
+      "step": "Return to personal Home after first draft",
+      "tag": "A",
+      "id": null,
+      "keyboardFocus": true,
+      "focusIndicator": true,
+      "inViewport": true
+    },
+    {
+      "step": "Choose shop setup before a draft",
+      "tag": "A",
+      "id": null,
+      "keyboardFocus": true,
+      "focusIndicator": true,
+      "inViewport": true
+    },
+    {
+      "step": "Shop-first local shop name",
+      "tag": "INPUT",
+      "id": "local-shop-name",
+      "keyboardFocus": true,
+      "focusIndicator": true,
+      "inViewport": true
+    },
+    {
+      "step": "Save the first local shop",
+      "tag": "BUTTON",
+      "id": null,
+      "keyboardFocus": true,
+      "focusIndicator": true,
+      "inViewport": true
+    },
+    {
+      "step": "Return Home after shop-first setup",
+      "tag": "A",
+      "id": null,
+      "keyboardFocus": true,
+      "focusIndicator": true,
+      "inViewport": true
+    },
+    {
+      "step": "Create a listing after shop-first setup",
+      "tag": "INPUT",
+      "id": "listing-title",
+      "keyboardFocus": true,
+      "focusIndicator": true,
+      "inViewport": true
+    },
+    {
+      "step": "Save the shop-first seller's draft once",
+      "tag": "BUTTON",
+      "id": null,
+      "keyboardFocus": true,
+      "focusIndicator": true,
+      "inViewport": true
+    },
+    {
+      "step": "Create a shared workspace draft",
+      "tag": "INPUT",
+      "id": "_R_1nav5ubraivb_",
+      "keyboardFocus": true,
+      "focusIndicator": true,
+      "inViewport": true
+    },
+    {
+      "step": "Save the shared Home draft once",
+      "tag": "BUTTON",
+      "id": null,
+      "keyboardFocus": true,
+      "focusIndicator": true,
+      "inViewport": true
+    },
+    {
+      "step": "Continue editing the shared workspace draft",
+      "tag": "A",
+      "id": null,
+      "keyboardFocus": true,
+      "focusIndicator": true,
+      "inViewport": true
+    },
+    {
+      "step": "Reviewer opens the saved read-only draft",
+      "tag": "A",
+      "id": null,
+      "keyboardFocus": true,
+      "focusIndicator": true,
+      "inViewport": true
+    },
+    {
+      "step": "Reviewer returns to workspace Home",
+      "tag": "A",
+      "id": null,
+      "keyboardFocus": true,
+      "focusIndicator": true,
+      "inViewport": true
+    },
+    {
+      "step": "Open the reviewer's pending title approval",
+      "tag": "A",
+      "id": null,
+      "keyboardFocus": true,
+      "focusIndicator": true,
+      "inViewport": true
+    },
+    {
+      "step": "Sign-in email",
+      "tag": "INPUT",
+      "id": "email",
+      "keyboardFocus": true,
+      "focusIndicator": true,
+      "inViewport": true
+    },
+    {
+      "step": "Sign-in password",
+      "tag": "INPUT",
+      "id": "password",
+      "keyboardFocus": true,
+      "focusIndicator": true,
+      "inViewport": true
+    },
+    {
+      "step": "Log in",
+      "tag": "BUTTON",
+      "id": null,
+      "keyboardFocus": true,
+      "focusIndicator": true,
+      "inViewport": true
+    },
+    {
+      "step": "Expand destination group",
+      "tag": "SUMMARY",
+      "id": null,
+      "keyboardFocus": true,
+      "focusIndicator": true,
+      "inViewport": true
+    },
+    {
+      "step": "Your listings",
+      "tag": "A",
+      "id": null,
+      "keyboardFocus": true,
+      "focusIndicator": true,
+      "inViewport": true
+    },
+    {
+      "step": "Start a listing draft",
+      "tag": "A",
+      "id": null,
+      "keyboardFocus": true,
+      "focusIndicator": true,
+      "inViewport": true
+    },
+    {
+      "step": "Optional source product",
+      "tag": "SELECT",
+      "id": "listing-product",
+      "keyboardFocus": true,
+      "focusIndicator": true,
+      "inViewport": true
+    },
+    {
+      "step": "Create local listing draft",
+      "tag": "BUTTON",
+      "id": null,
+      "keyboardFocus": true,
+      "focusIndicator": true,
+      "inViewport": true
+    },
+    {
+      "step": "draft-validation-1280",
+      "tag": "INPUT",
+      "id": "listing-new-title",
+      "keyboardFocus": true,
+      "focusIndicator": true,
+      "inViewport": true
+    },
+    {
+      "step": "Correct listing title",
+      "tag": "INPUT",
+      "id": "listing-new-title",
+      "keyboardFocus": true,
+      "focusIndicator": true,
+      "inViewport": true
+    },
+    {
+      "step": "Save corrected local draft",
+      "tag": "BUTTON",
+      "id": null,
+      "keyboardFocus": true,
+      "focusIndicator": true,
+      "inViewport": true
+    },
+    {
+      "step": "Edit the saved draft title",
+      "tag": "INPUT",
+      "id": "listing-title",
+      "keyboardFocus": true,
+      "focusIndicator": true,
+      "inViewport": true
+    },
+    {
+      "step": "Save local draft",
+      "tag": "BUTTON",
+      "id": null,
+      "keyboardFocus": true,
+      "focusIndicator": true,
+      "inViewport": true
+    },
+    {
+      "step": "Back to Your listings",
+      "tag": "A",
+      "id": null,
+      "keyboardFocus": true,
+      "focusIndicator": true,
+      "inViewport": true
+    },
+    {
+      "step": "Reopen saved listing",
+      "tag": "A",
+      "id": null,
+      "keyboardFocus": true,
+      "focusIndicator": true,
+      "inViewport": true
+    },
+    {
+      "step": "draft-reopened-1280",
+      "tag": "INPUT",
+      "id": "listing-title",
+      "keyboardFocus": true,
+      "focusIndicator": true,
+      "inViewport": true
+    },
+    {
+      "step": "Expand destination group",
+      "tag": "SUMMARY",
+      "id": null,
+      "keyboardFocus": true,
+      "focusIndicator": true,
+      "inViewport": true
+    },
+    {
+      "step": "Expand destination group",
+      "tag": "SUMMARY",
+      "id": null,
+      "keyboardFocus": true,
+      "focusIndicator": true,
+      "inViewport": true
+    },
+    {
+      "step": "All orders",
+      "tag": "A",
+      "id": null,
+      "keyboardFocus": true,
+      "focusIndicator": true,
+      "inViewport": true
+    },
+    {
+      "step": "Open imported receipt",
+      "tag": "A",
+      "id": null,
+      "keyboardFocus": true,
+      "focusIndicator": true,
+      "inViewport": true
+    },
+    {
+      "step": "Find SKU-specific supplier-mapping hold",
+      "tag": "A",
+      "id": null,
+      "keyboardFocus": true,
+      "focusIndicator": true,
+      "inViewport": true
+    },
+    {
+      "step": "mapping-hold-1280",
+      "tag": "LI",
+      "id": "hold-945f42b2-8d97-491d-9b5c-8eed2defeb83",
+      "keyboardFocus": true,
+      "focusIndicator": true,
+      "inViewport": true
+    },
+    {
+      "step": "Resolve the affected SKU mapping",
+      "tag": "A",
+      "id": null,
+      "keyboardFocus": true,
+      "focusIndicator": true,
+      "inViewport": true
+    },
+    {
+      "step": "Compatible supplier option",
+      "tag": "SELECT",
+      "id": null,
+      "keyboardFocus": true,
+      "focusIndicator": true,
+      "inViewport": true
+    },
+    {
+      "step": "Exact approved print file",
+      "tag": "SELECT",
+      "id": null,
+      "keyboardFocus": true,
+      "focusIndicator": true,
+      "inViewport": true
+    },
+    {
+      "step": "Save market mapping",
+      "tag": "BUTTON",
+      "id": null,
+      "keyboardFocus": true,
+      "focusIndicator": true,
+      "inViewport": true
+    },
+    {
+      "step": "Remaining unrelated wording hold",
+      "tag": "A",
+      "id": null,
+      "keyboardFocus": true,
+      "focusIndicator": true,
+      "inViewport": true
+    },
+    {
+      "step": "mapping-resolved-1280",
+      "tag": "LI",
+      "id": "hold-2321060d-12ca-47c6-af92-375c5a60f084",
+      "keyboardFocus": true,
+      "focusIndicator": true,
+      "inViewport": true
+    },
+    {
+      "step": "Expand destination group",
+      "tag": "SUMMARY",
+      "id": null,
+      "keyboardFocus": true,
+      "focusIndicator": true,
+      "inViewport": true
+    },
+    {
+      "step": "Jobs and alerts",
+      "tag": "A",
+      "id": null,
+      "keyboardFocus": true,
+      "focusIndicator": true,
+      "inViewport": true
+    },
+    {
+      "step": "jobs-persisted-1280",
+      "tag": "A",
+      "id": null,
+      "keyboardFocus": true,
+      "focusIndicator": true,
+      "inViewport": true
+    },
+    {
+      "step": "Expand destination group",
+      "tag": "SUMMARY",
+      "id": null,
+      "keyboardFocus": true,
+      "focusIndicator": true,
+      "inViewport": true
+    },
+    {
+      "step": "Open Studio artwork",
+      "tag": "A",
+      "id": null,
+      "keyboardFocus": true,
+      "focusIndicator": true,
+      "inViewport": true
+    },
+    {
+      "step": "Studio group keyboard control",
+      "tag": "SUMMARY",
+      "id": null,
+      "keyboardFocus": true,
+      "focusIndicator": true,
+      "inViewport": true
+    },
+    {
+      "step": "Expand destination group",
+      "tag": "SUMMARY",
+      "id": null,
+      "keyboardFocus": true,
+      "focusIndicator": true,
+      "inViewport": true
+    },
+    {
+      "step": "Create a draft anchor",
+      "tag": "A",
+      "id": null,
+      "keyboardFocus": true,
+      "focusIndicator": true,
+      "inViewport": true
+    },
+    {
+      "step": "Switch to assigned workspace",
+      "tag": "SELECT",
+      "id": "seller-workspace",
+      "keyboardFocus": true,
+      "focusIndicator": true,
+      "inViewport": true
+    },
+    {
+      "step": "Return to personal workspace",
+      "tag": "SELECT",
+      "id": "seller-workspace",
+      "keyboardFocus": true,
+      "focusIndicator": true,
+      "inViewport": true
+    },
+    {
+      "step": "Settings remains easy to reach",
+      "tag": "A",
+      "id": null,
+      "keyboardFocus": true,
+      "focusIndicator": true,
+      "inViewport": true
+    },
+    {
+      "step": "Sign out from seller navigation",
+      "tag": "BUTTON",
+      "id": null,
+      "keyboardFocus": true,
+      "focusIndicator": true,
+      "inViewport": true
+    },
+    {
+      "step": "Public DoodleFleet home link",
+      "tag": "A",
+      "id": null,
+      "keyboardFocus": true,
+      "focusIndicator": true,
+      "inViewport": true
+    },
+    {
+      "step": "First-run seller email",
+      "tag": "INPUT",
+      "id": "email",
+      "keyboardFocus": true,
+      "focusIndicator": true,
+      "inViewport": true
+    },
+    {
+      "step": "First-run seller password",
+      "tag": "INPUT",
+      "id": "password",
+      "keyboardFocus": true,
+      "focusIndicator": true,
+      "inViewport": true
+    },
+    {
+      "step": "First-run seller signs in",
+      "tag": "BUTTON",
+      "id": null,
+      "keyboardFocus": true,
+      "focusIndicator": true,
+      "inViewport": true
+    },
+    {
+      "step": "home-first-run-1280",
+      "tag": "INPUT",
+      "id": "listing-title",
+      "keyboardFocus": true,
+      "focusIndicator": true,
+      "inViewport": true
+    },
+    {
+      "step": "Reject a whitespace-only first listing title",
+      "tag": "INPUT",
+      "id": "listing-title",
+      "keyboardFocus": true,
+      "focusIndicator": true,
+      "inViewport": true
+    },
+    {
+      "step": "Validate the first draft title on the server",
+      "tag": "BUTTON",
+      "id": null,
+      "keyboardFocus": true,
+      "focusIndicator": true,
+      "inViewport": true
+    },
+    {
+      "step": "First listing title only",
+      "tag": "INPUT",
+      "id": "listing-title",
+      "keyboardFocus": true,
+      "focusIndicator": true,
+      "inViewport": true
+    },
+    {
+      "step": "Create my first draft once",
+      "tag": "BUTTON",
+      "id": null,
+      "keyboardFocus": true,
+      "focusIndicator": true,
+      "inViewport": true
+    },
+    {
+      "step": "home-post-save-1280",
+      "tag": "A",
+      "id": null,
+      "keyboardFocus": true,
+      "focusIndicator": true,
+      "inViewport": true
+    },
+    {
+      "step": "Return to personal Home after first draft",
+      "tag": "A",
+      "id": null,
+      "keyboardFocus": true,
+      "focusIndicator": true,
+      "inViewport": true
+    },
+    {
+      "step": "Choose shop setup before a draft",
+      "tag": "A",
+      "id": null,
+      "keyboardFocus": true,
+      "focusIndicator": true,
+      "inViewport": true
+    },
+    {
+      "step": "Shop-first local shop name",
+      "tag": "INPUT",
+      "id": "local-shop-name",
+      "keyboardFocus": true,
+      "focusIndicator": true,
+      "inViewport": true
+    },
+    {
+      "step": "Save the first local shop",
+      "tag": "BUTTON",
+      "id": null,
+      "keyboardFocus": true,
+      "focusIndicator": true,
+      "inViewport": true
+    },
+    {
+      "step": "Return Home after shop-first setup",
+      "tag": "A",
+      "id": null,
+      "keyboardFocus": true,
+      "focusIndicator": true,
+      "inViewport": true
+    },
+    {
+      "step": "Create a listing after shop-first setup",
+      "tag": "INPUT",
+      "id": "listing-title",
+      "keyboardFocus": true,
+      "focusIndicator": true,
+      "inViewport": true
+    },
+    {
+      "step": "Save the shop-first seller's draft once",
+      "tag": "BUTTON",
+      "id": null,
+      "keyboardFocus": true,
+      "focusIndicator": true,
+      "inViewport": true
+    },
+    {
+      "step": "Create a shared workspace draft",
+      "tag": "INPUT",
+      "id": "_R_1nav5ubraivb_",
+      "keyboardFocus": true,
+      "focusIndicator": true,
+      "inViewport": true
+    },
+    {
+      "step": "Save the shared Home draft once",
+      "tag": "BUTTON",
+      "id": null,
+      "keyboardFocus": true,
+      "focusIndicator": true,
+      "inViewport": true
+    },
+    {
+      "step": "Continue editing the shared workspace draft",
+      "tag": "A",
+      "id": null,
+      "keyboardFocus": true,
+      "focusIndicator": true,
+      "inViewport": true
+    },
+    {
+      "step": "Reviewer opens the saved read-only draft",
+      "tag": "A",
+      "id": null,
+      "keyboardFocus": true,
+      "focusIndicator": true,
+      "inViewport": true
+    },
+    {
+      "step": "Reviewer returns to workspace Home",
+      "tag": "A",
+      "id": null,
+      "keyboardFocus": true,
+      "focusIndicator": true,
+      "inViewport": true
+    },
+    {
+      "step": "Open the reviewer's pending title approval",
+      "tag": "A",
+      "id": null,
+      "keyboardFocus": true,
+      "focusIndicator": true,
+      "inViewport": true
+    }
+  ],
+  "announcements": [
+    {
+      "width": 360,
+      "role": "status",
+      "text": "Signing in...",
+      "atomic": "true",
+      "live": "polite"
+    },
+    {
+      "width": 360,
+      "role": "alert",
+      "text": "Enter a listing title, or choose a source product.",
+      "atomic": "true",
+      "live": null
+    },
+    {
+      "width": 360,
+      "role": "status",
+      "text": "Saving changes...",
+      "atomic": "true",
+      "live": "polite"
+    },
+    {
+      "width": 360,
+      "role": "status",
+      "text": "Saving changes...",
+      "atomic": "true",
+      "live": "polite"
+    },
+    {
+      "width": 360,
+      "role": "status",
+      "text": "Local draft saved. Open the saved preview to inspect these values.",
+      "atomic": "true",
+      "live": "polite"
+    },
+    {
+      "width": 360,
+      "role": "status",
+      "text": "Saving changes...",
+      "atomic": "true",
+      "live": "polite"
+    },
+    {
+      "width": 360,
+      "role": "status",
+      "text": "Mapping saved for this market. Current production readiness is shown above.",
+      "atomic": "true",
+      "live": "polite"
+    },
+    {
+      "width": 360,
+      "role": "status",
+      "text": "Your draft listing has been created.",
+      "atomic": "true",
+      "live": "polite"
+    },
+    {
+      "width": 1280,
+      "role": "status",
+      "text": "Signing in...",
+      "atomic": "true",
+      "live": "polite"
+    },
+    {
+      "width": 1280,
+      "role": "alert",
+      "text": "Enter a listing title, or choose a source product.",
+      "atomic": "true",
+      "live": null
+    },
+    {
+      "width": 1280,
+      "role": "status",
+      "text": "Saving changes...",
+      "atomic": "true",
+      "live": "polite"
+    },
+    {
+      "width": 1280,
+      "role": "status",
+      "text": "Saving changes...",
+      "atomic": "true",
+      "live": "polite"
+    },
+    {
+      "width": 1280,
+      "role": "status",
+      "text": "Local draft saved. Open the saved preview to inspect these values.",
+      "atomic": "true",
+      "live": "polite"
+    },
+    {
+      "width": 1280,
+      "role": "status",
+      "text": "Saving changes...",
+      "atomic": "true",
+      "live": "polite"
+    },
+    {
+      "width": 1280,
+      "role": "status",
+      "text": "Mapping saved for this market. Current production readiness is shown above.",
+      "atomic": "true",
+      "live": "polite"
+    },
+    {
+      "width": 1280,
+      "role": "status",
+      "text": "Your draft listing has been created.",
+      "atomic": "true",
+      "live": "polite"
+    }
+  ],
+  "accessibility": [
+    {
+      "width": 360,
+      "selector": "#email",
+      "role": "textbox",
+      "name": "Email",
+      "properties": [
+        {
+          "name": "invalid",
+          "value": "false"
+        },
+        {
+          "name": "required",
+          "value": true
+        }
+      ]
+    },
+    {
+      "width": 360,
+      "selector": "#password",
+      "role": "textbox",
+      "name": "Password",
+      "properties": [
+        {
+          "name": "invalid",
+          "value": "false"
+        },
+        {
+          "name": "required",
+          "value": true
+        }
+      ]
+    },
+    {
+      "width": 360,
+      "selector": "#listing-new-title",
+      "role": "textbox",
+      "name": "Listing title",
+      "properties": [
+        {
+          "name": "invalid",
+          "value": "false"
+        },
+        {
+          "name": "required",
+          "value": true
+        }
+      ]
+    },
+    {
+      "width": 360,
+      "selector": "#listing-new-title",
+      "role": "textbox",
+      "name": "Listing title",
+      "properties": [
+        {
+          "name": "invalid",
+          "value": "true"
+        },
+        {
+          "name": "required",
+          "value": true
+        }
+      ]
+    },
+    {
+      "width": 360,
+      "selector": "[aria-label=\"Seller mobile navigation\"] [data-navigation-group=\"studio\"] > summary",
+      "role": "DisclosureTriangle",
+      "name": "Studio",
+      "properties": []
+    },
+    {
+      "width": 360,
+      "selector": "[data-seller-header] select[aria-label=\"Switch workspace\"]",
+      "role": "combobox",
+      "name": "Switch workspace",
+      "properties": [
+        {
+          "name": "invalid",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "width": 1280,
+      "selector": "#email",
+      "role": "textbox",
+      "name": "Email",
+      "properties": [
+        {
+          "name": "invalid",
+          "value": "false"
+        },
+        {
+          "name": "required",
+          "value": true
+        }
+      ]
+    },
+    {
+      "width": 1280,
+      "selector": "#password",
+      "role": "textbox",
+      "name": "Password",
+      "properties": [
+        {
+          "name": "invalid",
+          "value": "false"
+        },
+        {
+          "name": "required",
+          "value": true
+        }
+      ]
+    },
+    {
+      "width": 1280,
+      "selector": "#listing-new-title",
+      "role": "textbox",
+      "name": "Listing title",
+      "properties": [
+        {
+          "name": "invalid",
+          "value": "false"
+        },
+        {
+          "name": "required",
+          "value": true
+        }
+      ]
+    },
+    {
+      "width": 1280,
+      "selector": "#listing-new-title",
+      "role": "textbox",
+      "name": "Listing title",
+      "properties": [
+        {
+          "name": "invalid",
+          "value": "true"
+        },
+        {
+          "name": "required",
+          "value": true
+        }
+      ]
+    },
+    {
+      "width": 1280,
+      "selector": "[aria-label=\"Seller navigation\"] [data-navigation-group=\"studio\"] > summary",
+      "role": "DisclosureTriangle",
+      "name": "Studio",
+      "properties": []
+    },
+    {
+      "width": 1280,
+      "selector": "[data-seller-header] select[aria-label=\"Switch workspace\"]",
+      "role": "combobox",
+      "name": "Switch workspace",
+      "properties": [
+        {
+          "name": "invalid",
+          "value": "false"
+        }
+      ]
+    }
+  ],
+  "actionTargets": [
+    {
+      "width": 360,
+      "count": 2,
+      "contextualName": true,
+      "heights": [
+        76,
+        44
+      ],
+      "separated": true
+    },
+    {
+      "width": 1280,
+      "count": 2,
+      "contextualName": true,
+      "heights": [
+        44,
+        44
+      ],
+      "separated": true
+    }
+  ],
+  "browserErrors": [],
+  "postRequests": [
+    {
+      "method": "POST",
+      "path": "/api/auth/sign-in/email"
+    },
+    {
+      "method": "POST",
+      "path": "/api/workspaces/065e7b0d-d88c-4f09-97d5-1dce784b49ff/listing-library"
+    },
+    {
+      "method": "POST",
+      "path": "/api/workspaces/065e7b0d-d88c-4f09-97d5-1dce784b49ff/products/7b8d6467-1c5e-4952-98bc-4aac32c5d610/variants/73e1ba25-4b56-4b64-804a-036ee0a8c4b7/supplier-mapping"
+    },
+    {
+      "method": "POST",
+      "path": "/api/auth/sign-out"
+    },
+    {
+      "method": "POST",
+      "path": "/api/auth/sign-in/email"
+    },
+    {
+      "method": "POST",
+      "path": "/dashboard"
+    },
+    {
+      "method": "POST",
+      "path": "/dashboard"
+    },
+    {
+      "method": "POST",
+      "path": "/workspaces/98d55407-ab75-4c60-97dd-a6092a8a1e6d/shops/setup"
+    },
+    {
+      "method": "POST",
+      "path": "/api/seller/selected-shop"
+    },
+    {
+      "method": "POST",
+      "path": "/dashboard"
+    },
+    {
+      "method": "POST",
+      "path": "/workspaces/065e7b0d-d88c-4f09-97d5-1dce784b49ff"
+    },
+    {
+      "method": "POST",
+      "path": "/api/auth/sign-in/email"
+    },
+    {
+      "method": "POST",
+      "path": "/api/workspaces/1657b303-2437-4e9b-aa9f-9ce94c5e03bc/listing-library"
+    },
+    {
+      "method": "POST",
+      "path": "/api/workspaces/1657b303-2437-4e9b-aa9f-9ce94c5e03bc/products/25fef224-253d-454c-b483-442164c9b5a8/variants/a300904d-b12b-48e6-a9d8-a1a1af00ca54/supplier-mapping"
+    },
+    {
+      "method": "POST",
+      "path": "/api/auth/sign-out"
+    },
+    {
+      "method": "POST",
+      "path": "/api/auth/sign-in/email"
+    },
+    {
+      "method": "POST",
+      "path": "/dashboard"
+    },
+    {
+      "method": "POST",
+      "path": "/dashboard"
+    },
+    {
+      "method": "POST",
+      "path": "/workspaces/df085eb2-2c02-4c22-b26f-1ec5f76a9241/shops/setup"
+    },
+    {
+      "method": "POST",
+      "path": "/api/seller/selected-shop"
+    },
+    {
+      "method": "POST",
+      "path": "/dashboard"
+    },
+    {
+      "method": "POST",
+      "path": "/workspaces/1657b303-2437-4e9b-aa9f-9ce94c5e03bc"
+    }
+  ],
+  "externalRequests": [],
+  "manualChecks": [
+    "NVDA/JAWS or VoiceOver spoken announcements and reading order",
+    "High-contrast/forced-colours and text zoom",
+    "Touchscreen and magnification behaviour"
+  ],
+  "lastCommand": "Browser.close",
+  "ok": true,
+  "runtimeCleaned": true
+}

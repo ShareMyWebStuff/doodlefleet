@@ -3,7 +3,7 @@ import { createHash, randomBytes, randomUUID } from "node:crypto";
 import test from "node:test";
 import { ETSY_SCOPES, type EtsyConfiguration } from "../lib/etsy/config";
 import { createEtsyProvider, EtsyProviderError } from "../lib/etsy/provider";
-import { createEtsyImportProvider, ETSY_IMPORT_STATES } from "../lib/etsy/import-provider";
+import { createEtsyImportProvider, ETSY_IMPORT_STATES, type EtsyImportReadProgress } from "../lib/etsy/import-provider";
 
 function configuration(): EtsyConfiguration { return { clientId: "import-fixture-key", sharedSecret: "import-fixture-shared-secret", encryptionKey: randomBytes(32).toString("base64"), redirectUri: "https://doodlefleet.example.test/api/etsy/callback", deployment: { accessLevel: "commercial", approvalReference: "Read-only import fixture approval", approvedAt: "2026-11-20", approvedScopes: ["shops_r", "listings_r"], allowedUserIds: [], allowedEtsyUserIds: [] } }; }
 const token = "424242.private-import-access-token";
@@ -35,6 +35,29 @@ test("PP027 provider traverses every listing state/page and retains exact produc
   assert.equal(rows.at(-1)!.inventoryAvailable, false); assert.deepEqual(rows.at(-1)!.variations, []);
   assert.equal(rows[0].description,"Original Etsy wording"); assert.deepEqual(rows[0].tags,["Kingfisher"]);
   assert.doesNotMatch(JSON.stringify(rows), /private-import-access-token|import-fixture-shared-secret/u);
+});
+
+test("shop catalogue retains optional Etsy links and thumbnails and reports bounded read progress", async () => {
+  const progress: EtsyImportReadProgress[] = [];
+  const rows = [
+    { ...listing(1), url: "https://www.etsy.com/listing/1/nursery-print", images: [{ url_170x135: "https://i.etsystatic.com/fixture/il_170x135.jpg" }] },
+    { ...listing(2), url: "https://untrusted.example.test/listing/2", images: [{ url_170x135: "javascript:unsafe" }] },
+  ];
+  const provider = createEtsyImportProvider(configuration(), { fetch: async (input, init) => {
+    const url = new URL(String(input)); assert.equal(init?.method, "GET");
+    if (url.pathname.endsWith("/listings")) {
+      assert.equal(url.searchParams.get("includes"), "Images");
+      const entries = url.searchParams.get("state") === "active" ? rows : [];
+      return Response.json({ count: entries.length, results: entries });
+    }
+    return Response.json({ products: [] });
+  } });
+  const result = await provider.read(token, "10101", { onProgress: async (value) => { progress.push(value); } });
+  assert.equal(result[0].url, rows[0].url); assert.equal(result[0].thumbnailUrl, "https://i.etsystatic.com/fixture/il_170x135.jpg");
+  assert.equal(result[1].url, undefined); assert.equal(result[1].thumbnailUrl, undefined);
+  assert.deepEqual(progress[0], { phase: "listings", fetched: 0, checked: 0, total: null });
+  assert.deepEqual(progress.at(-1), { phase: "inventory", fetched: 2, checked: 2, total: 2 });
+  assert.ok(progress.every((entry) => entry.checked <= entry.fetched));
 });
 
 test("PP027 provider fetches past the first 100 rows without paginating the complete inventory products array", async () => {
